@@ -89,6 +89,9 @@ export function formatSize(bytes) {
 // the command or start another on a line of its own.
 const escapeData = text => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escapeProperty = text => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+// A log line that is no workflow command, kept to one line. On such a line the runner also reads
+// the older form, ##[name]data, wherever it starts, so a file name cannot hold that either.
+const escapeLine = text => escapeData(text).replace(/##\[/g, '##%5B');
 
 // A file name as a Markdown code span: nothing in it renders as a link or as HTML. The report
 // lists the names rather than putting them in a table, so a pipe needs no escape.
@@ -228,7 +231,7 @@ export async function compress({ sharp, root, label, ignore, imageQuality, pngQu
       found = readFound(file);
       if (found === null) continue;
       if (await isAnimated(sharp, found.data, format)) {
-        console.log(escapeData(`Left ${name} as it is: an animation, which sharp would flatten to one frame`));
+        console.log(escapeLine(`Left ${name} as it is: an animation, which sharp would flatten to one frame`));
         animated += 1;
         continue;
       }
@@ -245,7 +248,7 @@ export async function compress({ sharp, root, label, ignore, imageQuality, pngQu
     if (saved >= MIN_BYTES && (saved / before) * 100 >= MIN_PERCENT) {
       replace(file, result.data, found.mode);
       compressed.push({ name, before, after });
-      console.log(escapeData(`Compressed ${name}: ${formatSize(before)} -> ${formatSize(after)}`));
+      console.log(escapeLine(`Compressed ${name}: ${formatSize(before)} -> ${formatSize(after)}`));
     } else {
       unchanged += 1;
     }

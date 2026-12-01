@@ -217,6 +217,11 @@ runs:
         ram: ${{ inputs.ram }}
         threads: ${{ inputs.threads }}
 
+    # Autobuild, the build mode compiled languages get by default, runs the repository's build,
+    # and with build mode none the analysis resolves Java and C# dependencies through the
+    # repository's Gradle, Maven or MSBuild files: code that can print any workflow command itself,
+    # so no output in this action is fenced or escaped against one, as security-scan's scanner
+    # output is.
     - name: Autobuild
       uses: github/codeql-action/autobuild@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       if: ${{ steps.set-build-mode.outputs.build-mode == 'autobuild' }}

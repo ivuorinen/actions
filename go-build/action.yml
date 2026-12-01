@@ -271,6 +271,8 @@ runs:
         fi
         echo "Build completed successfully"
 
+    # go test runs the repository's code, which can print any workflow command itself, so no
+    # output in this action is fenced or escaped against one, as security-scan's scanner output is.
     - name: Run Tests
       id: test
       shell: sh

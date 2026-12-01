@@ -220,6 +220,10 @@ runs:
         fi
         printf 'result=%s\n' "found" >> "$GITHUB_OUTPUT"
 
+    # The flake8 --version check at the end of this step already loads the local plugins the
+    # repository's config names, as every flake8 run after it does: code that can print any
+    # workflow command itself, so no output in this action is fenced or escaped against one, as
+    # security-scan's scanner output is.
     - name: Install Dependencies
       if: steps.check-files.outputs.result == 'found'
       id: install
@@ -356,11 +360,12 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment.
+        # from this step's environment, for the GitHub server alone: a URL the repository names for
+        # another host, such as an LFS server, gets no token.
         GIT_CONFIG_COUNT: '2'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
-        GIT_CONFIG_KEY_1: credential.helper
+        GIT_CONFIG_KEY_1: credential.${{ github.server_url }}.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: apply python lint fixes'

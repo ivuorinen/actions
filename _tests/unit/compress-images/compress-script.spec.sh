@@ -313,6 +313,20 @@ The stdout should include "::warning file=x%0A%3A%3Aerror%3A%3Aforged.png::"
 The stdout should not include "$(printf '\n::error::forged')"
 End
 
+# On a line that is no workflow command the runner reads ##[name]data wherever it starts.
+It "keeps a file name from holding the older command form in the lines it logs"
+image 'x##[error]forged.png' 20000
+mkdir -p anim
+printf 'anim.png\0\0\0\0acTL' >'anim/y##[error]forged.png'
+head -c 20000 /dev/zero >>'anim/y##[error]forged.png'
+export STUB_SIZES='{"x##[error]forged.png": 1, "y##[error]forged.png": 1}'
+When call run_script
+The status should be success
+The stdout should include "Compressed x##%5Berror]forged.png: "
+The stdout should include "Left anim/y##%5Berror]forged.png as it is: an animation"
+The stdout should satisfy no_workflow_command
+End
+
 # Renaming a new file over the old one changes the path only, not a file it shares an inode with.
 It "never writes through a hard link to a file elsewhere"
 image "${SHELLSPEC_TEST_TEMP_DIR}/outside/original.png" 20000

@@ -357,6 +357,7 @@ runs:
       if: ${{ !cancelled() && steps.install-tools.outputs.jactionlint != '' && steps.check-configs.outputs.run_actionlint == 'true' }}
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         JACTIONLINT: ${{ steps.install-tools.outputs.jactionlint }}
         JACTIONLINT_CONFIG: ${{ steps.check-configs.outputs.jactionlint_config }}
         PROFILE: ${{ inputs.jactionlint-profile }}
@@ -396,15 +397,18 @@ runs:
         # comments still apply; --no-ignores would drop the config's too, which actionlint kept. Its
         # github-script-syntax check parses github-script scripts with node --check when the runner
         # has node. A blank jactionlint-profile is the default, correctness. Findings fail this step.
+        # Its findings quote the workflows' file names and content, which the pull request writes,
+        # so they go through fence_output.sh and cannot start a workflow command.
         profile=$(printf '%s' "$PROFILE" | tr -d '[:space:]')
         cd "$lint_dir"
-        "$JACTIONLINT" --shellcheck= --pyflakes= --no-online --no-baseline --profile "${profile:-correctness}" \
-          --config-file "$JACTIONLINT_CONFIG" "$@"
+        sh "$ACTION_PATH/fence_output.sh" "$JACTIONLINT" --shellcheck= --pyflakes= --no-online --no-baseline \
+          --profile "${profile:-correctness}" --config-file "$JACTIONLINT_CONFIG" "$@"
 
     - name: Run Gitleaks
       if: ${{ !cancelled() && steps.install-tools.outputs.gitleaks != '' && steps.check-configs.outputs.run_gitleaks == 'true' }}
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         GITLEAKS: ${{ steps.install-tools.outputs.gitleaks }}
         GITLEAKS_CONFIG_PATH: ${{ steps.check-configs.outputs.gitleaks_config }}
         GITLEAKS_RANGE: ${{ steps.check-configs.outputs.gitleaks_range }}
@@ -453,7 +457,10 @@ runs:
         fi
         status=0
         "$GITLEAKS" git "$@" "$workspace" 2>"$log" || status=$?
-        cat "$log" >&2
+        # Its log relays git's errors, which can name the pull request's files.
+        if [ -s "$log" ]; then
+          sh "$ACTION_PATH/fence_output.sh" cat -- "$log"
+        fi
         # When git log writes anything but a known harmless warning to stderr, as a git too old
         # for --remerge-diff or a missing commit does, Gitleaks logs it as an error, stops, and
         # still exits 0 with a report that found nothing. An error in its log fails this step.
@@ -492,6 +499,7 @@ runs:
       if: ${{ !cancelled() && steps.install-tools.outputs.trivy != '' && steps.check-configs.outputs.run_trivy == 'true' }}
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         TRIVY: ${{ steps.install-tools.outputs.trivy }}
         CACHE_DIR: ${{ steps.install-tools.outputs.trivy_cache }}
         SCAN_DIR: ${{ steps.check-configs.outputs.scan_dir }}
@@ -517,9 +525,11 @@ runs:
         fi
         # Trivy reads trivy.yaml, .trivyignore and trivy-secret.yaml, and the paths inside them,
         # relative to the working directory: SCAN_DIR, as for Gitleaks. It scans the checkout.
-        # Findings do not fail this step; Analyze Results counts the critical ones.
+        # Findings do not fail this step; Analyze Results counts the critical ones. Its log names
+        # files it could not read, so it goes through fence_output.sh.
         cd "$SCAN_DIR"
-        "$TRIVY" "$@" --cache-dir "$CACHE_DIR" --format sarif --output "${workspace}/trivy-results.sarif" "$workspace"
+        sh "$ACTION_PATH/fence_output.sh" "$TRIVY" "$@" --cache-dir "$CACHE_DIR" --format sarif \
+          --output "${workspace}/trivy-results.sarif" "$workspace"
 
     - name: Verify SARIF files
       id: verify-sarif
@@ -538,22 +548,45 @@ runs:
         # valid REPORT: REPORT exists and holds one SARIF document with the runs array the
         # upload and Analyze Results read; an empty one is a scan that found nothing.
         valid() { [ -f "$1" ] && jq -e -s 'length == 1 and (.[0] | type == "object" and (.runs | type == "array"))' <"$1" >/dev/null 2>&1; }
+        # encode REPORT PATHS: make each URI in REPORT a valid URI reference. codeql-action's
+        # upload logs a URI it finds invalid as it is, so a file name could put a workflow command
+        # in that log. Every character a path cannot hold raw is percent-encoded, as is a colon
+        # in the first segment, which would read as a scheme; a file:// URI keeps its own. PATHS
+        # says how the scanner writes them: raw, as Gitleaks does, so a % is the file name's own
+        # and is encoded too, or escaped, as Trivy does, so a %XX stays. biome-lint's check step
+        # encodes Biome's raw paths the same way.
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to rewrite the scan reports"; exit 1; }
+        encode() {
+          _encoded=$(mktemp "$RUNNER_TEMP/security-scan-report.XXXXXX") || return 1
+          jq -c --arg paths "$2" 'walk(if type == "object" and (.uri | type) == "string"
+            then .uri |= (gsub(if $paths == "raw" then "(?<c>[^A-Za-z0-9._~!$&()*+,;=:@/-])"
+                else "(?<c>%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9._~!$&()*+,;=:@/%-])" end; .c | @uri)
+              | if test("^file://") then . else sub("^(?<s>[^/]+)"; .s | gsub(":"; "%3A")) end)
+            else . end)' "$1" >"$_encoded" || { rm -f "$_encoded"; return 1; }
+          mv -f "$_encoded" "$1"
+        }
         has_trivy=false
         has_gitleaks=false
         missing=false
         if [ "$RUN_TRIVY" = "true" ]; then
-          if valid trivy-results.sarif; then
+          if ! valid trivy-results.sarif; then
+            printf '::error::Trivy left no valid report - the scan did not run or did not finish\n'
+            missing=true
+          elif encode trivy-results.sarif escaped; then
             has_trivy=true
           else
-            printf '::error::Trivy left no valid report - the scan did not run or did not finish\n'
+            printf '::error::jq could not encode the URIs in the Trivy report\n'
             missing=true
           fi
         fi
         if [ "$RUN_GITLEAKS" = "true" ]; then
-          if valid results.sarif; then
+          if ! valid results.sarif; then
+            printf '::error::Gitleaks left no valid report - the scan did not run or did not finish\n'
+            missing=true
+          elif encode results.sarif raw; then
             has_gitleaks=true
           else
-            printf '::error::Gitleaks left no valid report - the scan did not run or did not finish\n'
+            printf '::error::jq could not encode the URIs in the Gitleaks report\n'
             missing=true
           fi
         fi

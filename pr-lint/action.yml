@@ -191,6 +191,12 @@ runs:
     # install_node_dependencies.sh says how for each package manager. Installed on every run,
     # never restored: a run under the default branch's cache scope could save a node_modules
     # that a later run's linters would load.
+    # The install, for a repository with a package.json, can already run the repository's own
+    # code: Yarn loads its yarnPath, plugins and exec: dependencies, as install_node_dependencies.sh
+    # says. MegaLinter later runs the PRE_COMMANDS its config names, and its linters load the
+    # repository's config files, JavaScript ones among them, and the plugins they name. That code
+    # can print any workflow command itself, so no output in this action is fenced or escaped
+    # against one, as security-scan's scanner output is.
     - name: Install Node Dependencies
       id: install-node
       if: steps.detect-node.outputs.found == 'true'

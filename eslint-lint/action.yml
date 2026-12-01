@@ -211,6 +211,10 @@ runs:
     # Installed on every run, never restored: a run that lints pull-request code under the
     # default branch's cache scope, such as pull_request_target, could save a node_modules
     # that a later run would execute.
+    # The install can already run the repository's own code: Yarn loads its yarnPath, plugins and
+    # exec: dependencies, as install_node_dependencies.sh says. ESLint later runs its config files
+    # and the plugins they load. That code can print any workflow command itself, so no output in
+    # this action is fenced or escaped against one, as security-scan's scanner output is.
     - name: Install Dependencies
       id: install-deps
       shell: sh
@@ -261,8 +265,12 @@ runs:
         # owns sets found_in to node_modules or package.json, saying how it found the copy,
         # found_dir to the directory it found it in, and manifest_dir to the nearest directory
         # with a package.json, whose package Yarn 2 and later resolve binaries for.
+        # The walk compares physical paths, since the step runs in the physical working
+        # directory and the workspace path can go through a symlink. A working directory that
+        # resolves outside the checkout, through a symlink, is the only one it reads.
+        checkout=$(cd -P -- "${GITHUB_WORKSPACE:-.}" && pwd)
         owns() {
-          _dir=$PWD
+          _dir=$(pwd -P)
           manifest_dir=
           while :; do
             found_dir=$_dir
@@ -278,7 +286,7 @@ runs:
               found_in=package.json
               return 0
             fi
-            case "$_dir" in "${GITHUB_WORKSPACE:-$PWD}" | /) return 1 ;; esac
+            case "$_dir" in "$checkout"/*) ;; *) return 1 ;; esac
             _dir=$(dirname -- "$_dir")
           done
         }
@@ -570,11 +578,12 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment.
+        # from this step's environment, for the GitHub server alone: a URL the repository names for
+        # another host, such as an LFS server, gets no token.
         GIT_CONFIG_COUNT: '2'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
-        GIT_CONFIG_KEY_1: credential.helper
+        GIT_CONFIG_KEY_1: credential.${{ github.server_url }}.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: autofix ESLint violations'

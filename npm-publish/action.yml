@@ -154,6 +154,10 @@ runs:
 
     # Always a clean install from the lockfile: this job holds publish credentials,
     # so it must not run anything restored from the Actions cache.
+    # The install runs the lifecycle scripts of the package and its dependencies, as npm publish
+    # does: code the repository chooses, which can print any workflow command itself, so no output
+    # in this action is fenced or escaped against one, as security-scan's scanner output is. The
+    # version check only keeps package.json's version on its error's one line.
     - name: Install Dependencies
       shell: sh
       env:
@@ -210,7 +214,10 @@ runs:
         sanitized_version=$(echo "$input_version" | sed -E 's/^[[:space:]]*[vV]//' | sed -E 's/[[:space:]]*$//')
 
         if [ "$pkg_version" != "$sanitized_version" ]; then
-          echo "::error::Version mismatch: package.json ($pkg_version) != input (sanitized: $sanitized_version, original: $input_version)"
+          # package.json's version loses its control characters, so the error stays on one line.
+          shown_version=$(printf '%s' "$pkg_version" | tr -d '\000-\037\177')
+          printf '::error::Version mismatch: package.json (%s) != input (sanitized: %s, original: %s)\n' \
+            "$shown_version" "$sanitized_version" "$input_version"
           exit 1
         fi
 

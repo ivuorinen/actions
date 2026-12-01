@@ -176,6 +176,11 @@ runs:
     # code under the default branch's cache scope, and a later run there would restore and run
     # what it saved. Both steps need a lock file, which the key hashes, and take the folder NuGet
     # reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
+    # From the first dotnet call on, here or in the restore when there is no lock file, the
+    # repository's global.json picks the SDK, which a .NET 10 host can load from the checkout
+    # itself, and restore and build run the targets and tasks its project files define: code that
+    # can print any workflow command itself, so no output in this action is fenced or escaped
+    # against one, as security-scan's scanner output is.
     - name: Locate NuGet Packages
       id: nuget-folder
       if: hashFiles('**/packages.lock.json') != ''

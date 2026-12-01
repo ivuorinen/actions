@@ -49,12 +49,14 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\N{LINE SEPARATOR}\N{PARAGRAPH SEPARA
 
 
 def _clean(text: str) -> str:
-    """Replace control characters so a manifest/repo-derived value stays on one log line.
+    """Keep a manifest/repo-derived value on one log line, holding no workflow command.
 
     The runner parses stdout and stderr for ``::command::`` lines, so a newline or
     escape character inside a label name could otherwise start a workflow command.
+    On a line it does not read as a ``::`` command it also reads the older
+    ``##[command]`` form wherever it starts, so that loses its bracket too.
     """
-    return _CONTROL.sub("?", text)
+    return _CONTROL.sub("?", text).replace("##[", "##?")
 
 
 def fail(message: str) -> NoReturn:

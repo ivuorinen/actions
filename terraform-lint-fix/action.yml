@@ -188,6 +188,11 @@ runs:
         dir=$(mktemp -d "${RUNNER_TEMP:?}/terraform-lint-fix-plugins.XXXXXX")
         printf 'dir=%s\n' "$dir" >> "$GITHUB_OUTPUT"
 
+    # This step installs the plugins the repository's config names, printing their names as the
+    # config gives them, and Run TFLint runs them: code that can print any workflow command itself,
+    # so no output from here on is fenced as security-scan's scanner output is. The syntax step,
+    # before any of it runs, escapes the names it prints; fmt names no file it rewrites, only one it
+    # cannot parse.
     - name: Initialize TFLint
       if: steps.check-files.outputs.found == 'true'
       id: init
@@ -309,7 +314,9 @@ runs:
           shift
           for file do
             if ! terraform fmt -check "$file" >/dev/null 2>&1; then
-              terraform fmt "$file"
+              # -list=false: fmt would print the name of each file it rewrote, and a name can hold
+              # a workflow command; the tally counts the files instead.
+              terraform fmt -list=false "$file"
               printf "fixed\n" >> "$tally"
             fi
           done
@@ -326,11 +333,12 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment.
+        # from this step's environment, for the GitHub server alone: a URL the repository names for
+        # another host, such as an LFS server, gets no token.
         GIT_CONFIG_COUNT: '2'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
-        GIT_CONFIG_KEY_1: credential.helper
+        GIT_CONFIG_KEY_1: credential.${{ github.server_url }}.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: apply terraform formatting fixes'

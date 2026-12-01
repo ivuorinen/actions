@@ -182,6 +182,10 @@ runs:
 
     # Always a clean install from the lockfile: this job holds release credentials,
     # so it must not run anything restored from the Actions cache.
+    # The install runs the lifecycle scripts of the package and its dependencies, and
+    # semantic-release then loads the plugins and config the repository names: code the
+    # repository chooses, which can print any workflow command itself, so no output in this
+    # action is fenced or escaped against one, as security-scan's scanner output is.
     - name: Install Dependencies
       shell: sh
       env:
