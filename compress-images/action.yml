@@ -188,14 +188,18 @@ runs:
         body=$(mktemp "$RUNNER_TEMP/compress-images-body.XXXXXX")
         hooks=$(mktemp -d "$RUNNER_TEMP/compress-images-hooks.XXXXXX")
         # On every exit after the branch is made, the checkout goes back to the branch it was on,
-        # as create-pull-request left it, so later steps of the job see the workflow's branch.
+        # as create-pull-request left it, so later steps of the job see the workflow's branch. A
+        # switch that fails is reported and fails the step, which keeps an earlier failure's status.
         base=
         switched=
         cleanup() {
-          if [ -n "$switched" ]; then
-            g switch -q "$base" >/dev/null 2>&1 || true
+          status=$?
+          if [ -n "$switched" ] && ! g switch -q "$base" 2>"$log"; then
+            say error "git switch back failed"
+            [ "$status" -ne 0 ] || status=1
           fi
           rm -rf "$log" "$body" "$hooks"
+          exit "$status"
         }
         trap cleanup EXIT
         # Every git call runs with hooks from an empty directory of this step's own, so a hook a

@@ -118,11 +118,16 @@ Describe "running it"
 # Stand-ins for git and gh record each call to CALLS, one per line, git's -c options included.
 # git says main is checked out unless STUB_SYMBOLIC names another exit status, reports staged
 # changes unless STUB_STAGED names another, writes STUB_<SUBCOMMAND>_STDERR to stderr, and fails
-# with STUB_<SUBCOMMAND>_EXIT; gh copies its --body-file to BODY.
+# with STUB_<SUBCOMMAND>_EXIT; the switch back to main takes STUB_BACK_STDERR and STUB_BACK_EXIT
+# instead. gh copies its --body-file to BODY.
 before_run() {
   stubs="${SHELLSPEC_TEST_TEMP_DIR}/stubs"
   mkdir -p "$stubs"
   printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$CALLS"' 'while [ "$1" = -c ]; do shift 2; done' \
+    'if [ "$1" = switch ] && [ "$3" != -c ]; then' \
+    '  [ -z "${STUB_BACK_STDERR:-}" ] || printf "%s\n" "$STUB_BACK_STDERR" >&2' \
+    '  exit "${STUB_BACK_EXIT:-0}"' \
+    'fi' \
     'sub=$(printf "%s" "$1" | tr "a-z-" "A-Z_")' \
     'eval "stderr=\${STUB_${sub}_STDERR:-}; status=\${STUB_${sub}_EXIT:-0}"' \
     '[ -z "$stderr" ] || printf "%s\n" "$stderr" >&2' \
@@ -132,6 +137,7 @@ before_run() {
     'esac' 'exit "$status"' >"$stubs/git"
   printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$CALLS"' \
     'while [ $# -gt 0 ]; do [ "$1" != --body-file ] || cp "$2" "$BODY"; shift; done' \
+    '[ "${STUB_GH_EXIT:-0}" = 0 ] || exit "$STUB_GH_EXIT"' \
     'echo "https://github.com/acme/widget/pull/1"' >"$stubs/gh"
   chmod +x "$stubs/git" "$stubs/gh"
   export CALLS="${SHELLSPEC_TEST_TEMP_DIR}/calls" BODY="${SHELLSPEC_TEST_TEMP_DIR}/body"
@@ -207,6 +213,23 @@ export STUB_SYMBOLIC=128 STUB_SYMBOLIC_REF_STDERR="fatal: detected dubious owner
 When call run_pr_step
 The status should be failure
 The output should equal "::error::git symbolic-ref failed: fatal: detected dubious ownership in repository "
+End
+
+# A pull request opened is no excuse to leave later steps on the compression branch.
+It "fails when it cannot switch back to the workflow's branch, after opening the pull request"
+export STUB_BACK_EXIT=1 STUB_BACK_STDERR="fatal: Unable to create index.lock"
+When call run_pr_step
+The status should be failure
+The line 1 of output should equal "https://github.com/acme/widget/pull/1"
+The line 2 of output should equal "::error::git switch back failed: fatal: Unable to create index.lock "
+End
+
+# gh's own exit status, 4 here, is the step's when the switch back fails after it.
+It "keeps an earlier failure's status when the switch back fails too"
+export STUB_GH_EXIT=4 STUB_BACK_EXIT=1 STUB_BACK_STDERR="fatal: locked"
+When call run_pr_step
+The status should equal 4
+The output should equal "::error::git switch back failed: fatal: locked "
 End
 
 It "stops with git's own error when it cannot stage the images"
