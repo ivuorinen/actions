@@ -157,6 +157,12 @@ not_called() {
   ! called "$1"
 }
 
+# back_on_main: true when the last git call switched the checkout back to main, as the step does
+# on every exit after making its branch.
+back_on_main() {
+  grep -v '^pr create ' "$CALLS" | tail -n 1 | grep -Eqx -e "${G}switch -q main"
+}
+
 It "commits the images to a new branch, pushes it and opens a pull request against the checked-out branch"
 When call run_pr_step
 The status should be success
@@ -168,6 +174,7 @@ Assert called "${G}commit -q -m chore: compress images"
 Assert called "${G}push -q origin HEAD:refs/heads/${BRANCH}"
 Assert called "pr create --repo github.com/acme/widget --base main --head ${BRANCH} --title chore: compress images --body-file .*"
 The contents of file "$BODY" should equal "$REPORT"
+Assert back_on_main
 End
 
 It "runs git with hooks from a directory that is empty, and gone afterwards"
@@ -208,6 +215,7 @@ When call run_pr_step
 The status should be failure
 The output should equal "::error::git add failed: fatal: pathspec failed "
 Assert not_called "${G}commit .*"
+Assert back_on_main
 End
 
 It "stops when git cannot tell whether anything is staged"
@@ -253,6 +261,7 @@ The output should equal "No compressed image is left to commit"
 Assert not_called "${G}commit .*"
 Assert not_called "${G}push .*"
 Assert not_called "pr create .*"
+Assert back_on_main
 End
 
 # git names a file as it is in its warnings, and a name can hold a workflow command.

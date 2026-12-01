@@ -187,7 +187,17 @@ runs:
         log=$(mktemp "$RUNNER_TEMP/compress-images-git.XXXXXX")
         body=$(mktemp "$RUNNER_TEMP/compress-images-body.XXXXXX")
         hooks=$(mktemp -d "$RUNNER_TEMP/compress-images-hooks.XXXXXX")
-        trap 'rm -rf "$log" "$body" "$hooks"' EXIT
+        # On every exit after the branch is made, the checkout goes back to the branch it was on,
+        # as create-pull-request left it, so later steps of the job see the workflow's branch.
+        base=
+        switched=
+        cleanup() {
+          if [ -n "$switched" ]; then
+            g switch -q "$base" >/dev/null 2>&1 || true
+          fi
+          rm -rf "$log" "$body" "$hooks"
+        }
+        trap cleanup EXIT
         # Every git call runs with hooks from an empty directory of this step's own, so a hook a
         # step before it set up does not run with the token, and takes the workspace as safe, as a
         # container job's checkout needs and create-pull-request did.
@@ -233,6 +243,7 @@ runs:
         branch="compress-images/$(date -u +%Y%m%d%H%M%S)-${GITHUB_RUN_ID}"
 
         quietly "git switch" g switch -q -c "$branch"
+        switched=yes
         quietly "git add" g add -A
         staged=0
         g diff --cached --quiet 2>"$log" || staged=$?
