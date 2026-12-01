@@ -175,6 +175,11 @@ runs:
     # code under the default branch's cache scope, and a later run there would restore and run
     # what it saved. Both steps need a lock file, which the key hashes, and take the folder NuGet
     # reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
+    # From the first dotnet call on, here or in the restore when there is no lock file, the
+    # repository's global.json picks the SDK, which a .NET 10 host can load from the checkout
+    # itself, and restore, build and pack run the targets and tasks its project files define: code
+    # that can print any workflow command itself, so no output in this action is fenced or escaped
+    # against one, as security-scan's scanner output is.
     - name: Locate NuGet Packages
       id: nuget-folder
       if: hashFiles('**/packages.lock.json') != ''
@@ -238,18 +243,27 @@ runs:
         set -eu
 
         command -v dotnet >/dev/null 2>&1 || { echo "::error::dotnet is required to pack the solution"; exit 1; }
-        dotnet pack ${PROJECT:+"$PROJECT"} --configuration Release --no-build --no-restore --output ./artifacts
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to hold the packages"; exit 1; }
+        # The packages go to a new directory of this step's own, outside the checkout, and the
+        # later steps read only that one: a .nupkg the repository commits would otherwise be
+        # pushed as if this run had packed it.
+        packages=$(mktemp -d "$RUNNER_TEMP/csharp-publish-packages.XXXXXX")
+        dotnet pack ${PROJECT:+"$PROJECT"} --configuration Release --no-build --no-restore --output "$packages"
+        printf 'dir=%s\n' "$packages" >> "$GITHUB_OUTPUT"
 
     - name: Extract Package Version
       id: extract-version
       shell: sh
+      env:
+        PACKAGES_DIR: ${{ steps.pack.outputs.dir }}
       run: |
         set -eu
 
+        [ -n "$PACKAGES_DIR" ] || { echo "::error::the pack step named no package directory"; exit 1; }
         # Find the newest .nupkg file by modification time and extract version
         # Uses POSIX -nt test instead of GNU find -printf (macOS/BSD compatible)
         PACKAGE_FILE=""
-        for _f in ./artifacts/*.nupkg; do
+        for _f in "$PACKAGES_DIR"/*.nupkg; do
           [ -f "$_f" ] || continue
           if [ -z "$PACKAGE_FILE" ] || [ "$_f" -nt "$PACKAGE_FILE" ]; then
             PACKAGE_FILE="$_f"
@@ -272,15 +286,18 @@ runs:
         API_KEY: ${{ inputs.token || github.token }}
         NAMESPACE: ${{ inputs.namespace }}
         ACTOR: ${{ github.actor }}
+        PACKAGES_DIR: ${{ steps.pack.outputs.dir }}
       run: |
         set -eu
 
         PACKAGE_URL="https://github.com/$NAMESPACE/packages/nuget"
         printf 'package_url=%s\n' "$PACKAGE_URL" >> "$GITHUB_OUTPUT"
 
-        _nupkg_count=$(find ./artifacts -name "*.nupkg" -type f 2>/dev/null | wc -l)
-        if [ "$_nupkg_count" -eq 0 ]; then
-          echo "::error::No .nupkg files found in ./artifacts — pack step may have failed"
+        [ -n "$PACKAGES_DIR" ] || { echo "::error::the pack step named no package directory"; exit 1; }
+        # The packages this run packed, the ones the loop below pushes.
+        set -- "$PACKAGES_DIR"/*.nupkg
+        if [ ! -f "$1" ]; then
+          echo "::error::No .nupkg files found in the pack step's directory — pack step may have failed"
           exit 1
         fi
 
@@ -291,7 +308,6 @@ runs:
         # feed URL and lives in a temp dir outside the workspace, removed on exit.
         # `dotnet nuget push --configfile` needs .NET 9+, so the config is found by
         # running the push from that directory instead.
-        _work=$PWD
         command -v dotnet >/dev/null 2>&1 || { echo "::error::dotnet is required to push the packages"; exit 1; }
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to create the NuGet config directory"; exit 1; }
         _cfgdir=$(mktemp -d)
@@ -302,7 +318,7 @@ runs:
         export NuGetPackageSourceCredentials_github
         cd "$_cfgdir"
 
-        for _pkg in "$_work"/artifacts/*.nupkg; do
+        for _pkg do
           # First attempt
           if ! dotnet nuget push "$_pkg" \
             --source github \

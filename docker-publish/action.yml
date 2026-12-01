@@ -265,6 +265,10 @@ runs:
         username: ${{ github.actor }}
         password: ${{ inputs.token || github.token }}
 
+    # BuildKit runs the Dockerfile's RUN instructions, and the build log relays their output:
+    # code the repository chooses, which can print any workflow command itself, so no output in
+    # this action is fenced or escaped against one, as security-scan's scanner output is.
+    #
     # timeout-minutes is set at the calling workflow level
     - name: Build and Push Docker Image
       id: build

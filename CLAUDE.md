@@ -175,6 +175,11 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - A lint action commits fixes, writes counts and names a report to upload only after a run its tool finished, as
   the tool's exit status shows; a run that did not finish fails the step whatever fail-on-error says. Issues that
   remain end the job only after the fixes are committed and the report is uploaded
+- A tool whose output names or quotes the repository's files prints through `fence_output.sh`, the same file in
+  security-scan and biome-lint, when no code of the repository's in that action can write to the log; Biome runs the
+  repository's plugins only in a runtime with no output of its own. Inside the fence the runner reads no workflow
+  command in either form: a line starting with `::` after any white space, or `##[` anywhere in a line. An action that runs
+  the repository's code says so where that code first runs, since that code can print any command itself
 - Required error handling, POSIX-compliant scripts
 
 ### Action References

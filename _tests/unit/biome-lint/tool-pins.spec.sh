@@ -210,8 +210,9 @@ printf '%s\n' '#!/bin/sh' 'echo "biome.json: String values must be double quoted
 export INPUT_FAIL_ON_ERROR="false"
 When call run_step "${ACTION_DIR}" "check"
 The status should equal 1
-The stderr should include "String values must be double quoted"
+The stdout should include "String values must be double quoted"
 The stdout should include "::error::Biome did not scan the code (exit status 1); see its diagnostics above"
+The stdout should satisfy no_workflow_command '^::error::Biome did not scan the code '
 The path "biome-report.sarif" should not be exist
 The contents of file "$GITHUB_OUTPUT" should not include "sarif_file="
 Assert expect_output status failure
@@ -237,6 +238,25 @@ Assert expect_output errors 1
 Assert expect_output warnings 1
 End
 
+# codeql-action's upload logs a URI it finds invalid as it is. Biome writes paths raw, so a % in
+# one is the file name's own, and a colon in the first segment would read as a scheme.
+It "makes each report URI a valid URI reference, encoding the raw paths Biome writes"
+result_at() {
+  printf '{"ruleId":"lint/a","level":"error","message":{"text":"a"},"locations":[{"physicalLocation":'
+  printf '{"artifactLocation":{"uri":"%s"}}}]}' "$1"
+}
+uris="$(result_at 'x\n::warning::f ##[warning]l.js'),$(result_at 'a%20b c.js'),$(result_at 'c:d.js')"
+report=$(findings_report "${uris},$(result_at 'file:x.js'),$(result_at 'file:///w/a b.js')")
+printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$report" 'EOF' 'exit 1' >"$dir/biome"
+export INPUT_FAIL_ON_ERROR="false"
+When call run_step "${ACTION_DIR}" "check"
+The status should be success
+The stdout should include "::error::Biome check found 5 errors and 0 warnings"
+The value "$(jq -r '[.runs[].results[].locations[].physicalLocation.artifactLocation.uri] | join(" ")' biome-report.sarif)" \
+  should equal 'x%0A%3A%3Awarning%3A%3Af%20%23%23%5Bwarning%5Dl.js a%2520b%20c.js c%3Ad.js file%3Ax.js file:///w/a%20b.js'
+Assert expect_output sarif_file "biome-report.sarif"
+End
+
 # Biome writes a report of no results when it processed no files, and exits 1 as for findings.
 It "fails when Biome processed no files, uploading nothing"
 printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$(findings_report '')" 'EOF' \
@@ -244,7 +264,7 @@ printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$(findings_report '')" 'EOF' \
 export INPUT_FAIL_ON_ERROR="false"
 When call run_step "${ACTION_DIR}" "check"
 The status should equal 1
-The stderr should include "No files were processed"
+The stdout should include "No files were processed"
 The stdout should include "::error::Biome did not scan the code (exit status 1)"
 The path "biome-report.sarif" should not be exist
 The contents of file "$GITHUB_OUTPUT" should not include "sarif_file="
@@ -260,7 +280,7 @@ printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$report" 'EOF' \
 export INPUT_FAIL_ON_ERROR="false"
 When call run_step "${ACTION_DIR}" "check"
 The status should equal 1
-The stderr should include "No files were processed"
+The stdout should include "No files were processed"
 The stdout should include "::error::Biome did not scan the code (exit status 1)"
 The path "biome-report.sarif" should not be exist
 The contents of file "$GITHUB_OUTPUT" should not include "sarif_file="
@@ -274,7 +294,7 @@ printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$(findings_report '')" 'EOF' \
   'echo "Fixture note: No files were processed by the fixture generator" >&2' >"$dir/biome"
 When call run_step "${ACTION_DIR}" "check"
 The status should be success
-The stderr should include "Fixture note"
+The stdout should include "Fixture note"
 The stdout should include "Biome check completed: 0 errors, 0 warnings"
 Assert expect_output sarif_file "biome-report.sarif"
 Assert expect_output status success
@@ -288,9 +308,57 @@ printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$report" 'EOF' \
 export INPUT_FAIL_ON_ERROR="false"
 When call run_step "${ACTION_DIR}" "check"
 The status should be success
-The stderr should include "Fixture note"
+The stdout should include "Fixture note"
 The stdout should include "::error::Biome check found 1 errors and 0 warnings"
 Assert expect_output sarif_file "biome-report.sarif"
+End
+
+# Biome's diagnostics name the repository's files, and a name can hold a newline followed by a
+# workflow command.
+It "prints the check's diagnostics inside a fence, so a line of them starts no workflow command"
+printf '%s\n' '#!/bin/sh' "cat <<'EOF'" "$(findings_report '')" 'EOF' \
+  "printf 'x\n::warning::forged' >&2" >"$dir/biome"
+When call run_step "${ACTION_DIR}" "check"
+The status should be success
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
+Assert expect_output status success
+End
+
+It "prints the fix's output inside a fence, so a line of it starts no workflow command"
+printf '%s\n' '#!/bin/sh' "printf 'Fixed x\n::warning::forged\n'" >"$dir/biome"
+mock_command git "diff --name-only" "a.js"
+When call run_step "${ACTION_DIR}" "fix"
+The status should be success
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
+Assert expect_output files_changed 1
+End
+
+# git warns with a file's name as it is when the file's line endings or encoding will change. The
+# harness mocks print stdout only, so the step's script runs with a stand-in git on PATH.
+It "prints git's warnings inside a fence, so a line of them starts no workflow command"
+warning_git="${SHELLSPEC_TEST_TEMP_DIR}/warning-git"
+mkdir -p "$warning_git"
+printf '%s\n' '#!/bin/sh' 'echo a.js' \
+  "printf '%s\\n' \"failed to encode 'x\" \"::warning::forged ##[warning]y.js' from UTF-8 to UTF-16\" >&2" >"$warning_git/git"
+chmod +x "$warning_git/git"
+run_fix_script() {
+  PATH="${warning_git}:${PATH}" ACTION_PATH="$ACTION_DIR" BIOME_BIN="$dir/biome" \
+    sh -c "$(step_value "$ACTION_DIR" fix run)"
+}
+When call run_fix_script
+The status should be success
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
+The stderr should equal ""
+Assert expect_output files_changed 1
+End
+
+# security-scan's fence-output.spec.sh tests the script; this keeps biome-lint's copy that script.
+It "ships security-scan's fence_output.sh unchanged"
+When call cmp "${ACTION_DIR}/fence_output.sh" "${PROJECT_ROOT}/security-scan/fence_output.sh"
+The status should be success
 End
 
 # The report must be the one SARIF document Biome writes: other output on stdout, or a JSON

@@ -188,6 +188,53 @@ Assert expect_output command ""
 Assert expect_output bin "$bin"
 End
 
+# The runner starts the step in the physical working directory, as cd -P does here, while the
+# workspace path it names can go through a symlink.
+It "looks no higher than the checkout when the workspace path goes through a symlink"
+use_package_manager npm
+mkdir -p node_modules/eslint "node_modules/${FORMATTER}" checkout/src
+ln -s checkout link
+export GITHUB_WORKSPACE="$PWD/link" INPUT_REPORT_FORMAT="stylish"
+cd -P link/src || return 1
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be success
+The stdout should include "Running ESLint v10.14.0"
+Assert expect_output command ""
+Assert expect_output bin "$bin"
+End
+
+# A working directory that is a symlink out of the checkout runs where it points.
+It "reads no parent of a working directory that resolves outside the checkout"
+use_package_manager npm
+mkdir -p checkout outside/node_modules/eslint "outside/node_modules/${FORMATTER}" outside/app
+ln -s ../outside/app checkout/app
+export GITHUB_WORKSPACE="$PWD/checkout" INPUT_REPORT_FORMAT="stylish"
+cd -P checkout/app || return 1
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be success
+The stdout should include "Running ESLint v10.14.0"
+Assert expect_output command ""
+Assert expect_output bin "$bin"
+End
+
+It "still reads that working directory itself"
+use_package_manager npm
+mkdir -p checkout outside/app/node_modules/eslint "outside/app/node_modules/${FORMATTER}"
+ln -s ../outside/app checkout/app
+export GITHUB_WORKSPACE="$PWD/checkout"
+cd -P checkout/app || return 1
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be success
+Assert expect_output command "npx --no-install eslint"
+Assert expect_output formatter "$FORMATTER"
+End
+
 It "takes the SARIF formatter from the action's lockfile when the repository's own ESLint has none"
 use_package_manager npm
 mkdir -p node_modules/eslint

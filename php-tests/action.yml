@@ -356,6 +356,9 @@ runs:
     # An installer plugin can move a package here, which reinstalls it. With no token, that
     # reinstall must come from Composer's cache, so --no-cache or --prefer-source fail for
     # private packages; giving this step the token would hand it to plugins and scripts.
+    # This install runs the scripts composer.json names, and the steps after it run artisan and
+    # the tests: the repository's code, which can print any workflow command itself, so no output
+    # in this action is fenced or escaped against one, as security-scan's scanner output is.
     - name: Install Composer Dependencies
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
       env:

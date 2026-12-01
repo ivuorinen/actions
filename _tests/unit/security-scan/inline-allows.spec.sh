@@ -93,9 +93,14 @@ const github = {
     return process.env.EXISTING ? [{ id: 7, body: process.env.EXISTING, user: author }] : [];
   },
 };
+// setFailed prints the error command as @actions/core does, its data escaped.
 const core = {
   info: (message) => console.log(`info: ${message}`),
   warning: (message, at) => console.log(`warning: ${message}${at ? ` [${at.file}:${at.startLine}]` : ''}`),
+  setFailed: (message) => {
+    console.log(`::error::${message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
+    process.exitCode = 1;
+  },
 };
 const context = { repo: { owner: 'octo', repo: 'demo' }, payload: { pull_request: { number: 5 } }, serverUrl: 'https://github.com' };
 await run({ github, context, core });
@@ -235,6 +240,33 @@ The status should be success
 The contents of file "$CALLS" should include '[`app.txt:3`]'
 The contents of file "$CALLS" should include '/app.txt#L3)'
 End
+End
+End
+
+Describe "when git cannot diff"
+# git_failing_diff: put a git first on PATH that runs the real one, but fails a diff with an error
+# naming a file that holds a workflow command, as git names a file it cannot read.
+git_failing_diff() {
+  local real bin
+  real=$(command -v git)
+  bin="${SHELLSPEC_TEST_TEMP_DIR}/failing-git"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nfor a do [ "$a" = diff ] && { printf "fatal: x\\n::warning::forged\\n" >&2; exit 128; }; done\nexec "%s" "$@"\n' \
+    "$real" >"$bin/git"
+  chmod +x "$bin/git"
+  export PATH="${bin}:${PATH}"
+}
+
+# github-script prints a thrown error as it is, so git's stderr must not reach it raw.
+It "fails with git's error on one escaped line, where it starts no workflow command"
+in_base .gitleaks.toml 'title = "base"'
+in_pr app.txt "$(printf 'one\nvalue # gitleaks:allow')"
+git_failing_diff
+When call run_module
+The status should be failure
+The stdout should include "::error::git could not diff ${BASE_SHA}...${HEAD_SHA}: fatal: x%0A::warning::forged%0A"
+The stdout should satisfy no_workflow_command '^::error::git could not diff '
+The stderr should equal ""
 End
 End
 

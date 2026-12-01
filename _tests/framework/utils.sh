@@ -278,8 +278,39 @@ fixture_repo() {
   git -C "$dir" config tag.gpgSign false
 }
 
+# no_workflow_command [REGEX]: as a ShellSpec satisfy check, true when no line of the subject
+# holds a workflow command the runner would read, other than a line that matches the Python
+# REGEX once its leading white space is gone. The runner splits output into lines at \r\n, \r
+# and \n (StreamReader.ReadLine), reads a line that starts with :: after its leading white space
+# as a command when it names one, and otherwise reads ##[...] anywhere in the line
+# (ActionCommand.TryParseV2, which calls TrimStart, then TryParse); the check takes every such ::
+# line for a command. The runner reads none inside a fence, from ::stop-commands::<32 hex digits>
+# to ::<those digits>::, as fence_output.sh prints it; a fence left open fails the check, and a
+# fence the subject prints of its own counts as one, since the check cannot tell who printed it.
+no_workflow_command() {
+  printf '%s' "$SHELLSPEC_SUBJECT" | python3 -c '
+import re
+import sys
+
+allowed = sys.argv[1]
+token = None
+bad = False
+for line in re.split(r"\r\n|\r|\n", sys.stdin.buffer.read().decode("utf-8", "surrogateescape")):
+    if token is not None:
+        if line == "::" + token + "::":
+            token = None
+    elif re.fullmatch(r"::stop-commands::[0-9a-f]{32}", line):
+        token = line[len("::stop-commands::"):]
+    elif line.lstrip().startswith("::"):
+        bad = bad or not (allowed and re.search(allowed, line.lstrip()))
+    elif re.search(r"##\[[^]]*\]", line):
+        bad = True
+sys.exit(1 if bad or token is not None else 0)
+' "${1:-}"
+}
+
 # Export all functions
 export -f validate_action_yml get_action_inputs get_action_outputs get_action_name get_action_runs_using is_input_required
 export -f test_action_outputs
 export -f requirements_lock_problems package_lock_problems nuget_cache_steps hook_run hook_field
-export -f fixture_repo
+export -f fixture_repo no_workflow_command

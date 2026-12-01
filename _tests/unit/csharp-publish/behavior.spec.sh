@@ -20,15 +20,28 @@ ACTION_DIR="${PROJECT_ROOT}/csharp-publish"
 before() {
   shellspec_setup_test_env "csharp-publish-behavior-$$"
   harness_reset
+  # The directory the pack step names for the packages it wrote, which the later steps read.
   mkdir -p artifacts
+  packed_in "${PWD}/artifacts"
 }
 BeforeEach 'before'
 
 after() {
+  unset HARNESS_STEP_OUTPUTS
   shellspec_cleanup_test_env "csharp-publish-behavior-$$"
   harness_reset
 }
 AfterEach 'after'
+
+# packed_in DIR: seed the pack step's dir output, as the step would set it.
+packed_in() {
+  export HARNESS_STEP_OUTPUTS="{\"pack\":{\"outputs\":{\"dir\":\"$1\"}}}"
+}
+
+# pack_dir: the directory the pack step named in its dir output.
+pack_dir() {
+  sed -n 's/^dir=//p' "$GITHUB_OUTPUT"
+}
 
 Describe "Restore Dependencies"
 It "fails when dotnet restore fails"
@@ -80,17 +93,28 @@ End
 
 It "packs the given project"
 export INPUT_PROJECT="src/App.csproj"
-mock_command dotnet "pack src/App.csproj --configuration Release --no-build --no-restore --output ./artifacts" ""
+mock_command dotnet "pack src/App.csproj --configuration Release --no-build --no-restore --output ${RUNNER_TEMP}/csharp-publish-packages.*" ""
 
 When call run_step "${ACTION_DIR}" "pack"
 The status should be success
 End
 
 It "packs the repository root when no project is given"
-mock_command dotnet "pack --configuration Release --no-build --no-restore --output ./artifacts" ""
+mock_command dotnet "pack --configuration Release --no-build --no-restore --output ${RUNNER_TEMP}/csharp-publish-packages.*" ""
 
 When call run_step "${ACTION_DIR}" "pack"
 The status should be success
+End
+
+# A .nupkg the repository commits, as under ./artifacts, is not one this run packed.
+It "packs into a new directory outside the checkout, and names it"
+mock_command dotnet "pack --configuration Release --no-build --no-restore --output *" ""
+
+When call run_step "${ACTION_DIR}" "pack"
+The status should be success
+Assert test -d "$(pack_dir)"
+Assert test -z "$(ls -A "$(pack_dir)")"
+The value "$(pack_dir)" should start with "${RUNNER_TEMP}/csharp-publish-packages."
 End
 End
 
@@ -115,7 +139,7 @@ It "extracts the version from a single .nupkg filename"
 When call run_step "${ACTION_DIR}" "extract-version"
 The status should be success
 Assert expect_output version "1.2.3"
-Assert expect_output package_file "./artifacts/Acme.Widgets.1.2.3.nupkg"
+Assert expect_output package_file "${PWD}/artifacts/Acme.Widgets.1.2.3.nupkg"
 End
 
 It "keeps the prerelease suffix in the extracted version"
@@ -149,7 +173,7 @@ When call run_step "${ACTION_DIR}" "extract-version"
 The status should be success
 # newest by mtime is the 2.0.0 file, NOT the highest version number
 Assert expect_output version "2.0.0"
-Assert expect_output package_file "./artifacts/Acme.Widgets.2.0.0.nupkg"
+Assert expect_output package_file "${PWD}/artifacts/Acme.Widgets.2.0.0.nupkg"
 End
 
 It "reports version=unknown when no package exists"
@@ -157,6 +181,26 @@ When call run_step "${ACTION_DIR}" "extract-version"
 The status should be success
 Assert expect_output version "unknown"
 Assert expect_output package_file ""
+End
+
+It "reads the version only from the pack step's directory, never from the checkout"
+mkdir -p "${RUNNER_TEMP}/packed"
+: >"${RUNNER_TEMP}/packed/Acme.Widgets.1.2.3.nupkg"
+: >artifacts/Acme.Widgets.9.9.9.nupkg
+touch -t 203001010000 artifacts/Acme.Widgets.9.9.9.nupkg
+packed_in "${RUNNER_TEMP}/packed"
+
+When call run_step "${ACTION_DIR}" "extract-version"
+The status should be success
+Assert expect_output version "1.2.3"
+End
+
+It "fails when the pack step named no directory"
+packed_in ""
+
+When call run_step "${ACTION_DIR}" "extract-version"
+The status should be failure
+The stdout should include "::error::the pack step named no package directory"
 End
 End
 
@@ -173,6 +217,30 @@ setup_inputs
 When call run_step "${ACTION_DIR}" "publish-package"
 The status should be failure
 The stdout should include "::error::No .nupkg files found"
+End
+
+It "fails when the pack step named no directory"
+setup_inputs
+packed_in ""
+
+When call run_step "${ACTION_DIR}" "publish-package"
+The status should be failure
+The stdout should include "::error::the pack step named no package directory"
+End
+
+It "pushes only what the pack step packed, never a package the checkout holds"
+setup_inputs
+mkdir -p "${RUNNER_TEMP}/packed"
+: >"${RUNNER_TEMP}/packed/Acme.Widgets.1.2.3.nupkg"
+: >artifacts/Committed.9.9.9.nupkg
+packed_in "${RUNNER_TEMP}/packed"
+mock_command dotnet "nuget push */packed/Acme.Widgets.1.2.3.nupkg *" "pushed Acme.Widgets"
+mock_command dotnet "nuget push */artifacts/Committed.9.9.9.nupkg *" "pushed Committed"
+
+When call run_step "${ACTION_DIR}" "publish-package"
+The status should be success
+The stdout should include "pushed Acme.Widgets"
+The stdout should not include "pushed Committed"
 End
 
 It "pushes each package to the namespace feed and records the package URL"
@@ -211,7 +279,8 @@ credentials_seen_by_dotnet() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$NuGetPackageSourceCredentials_github" >"$CREDENTIALS_LOG"\n' >"$fake_dir/dotnet"
   chmod +x "$fake_dir/dotnet"
   script=$(step_value "$ACTION_DIR" publish-package run)
-  CREDENTIALS_LOG="$CREDENTIALS_LOG" PATH="$fake_dir:$PATH" API_KEY="the-token" NAMESPACE="acme" ACTOR="octocat" sh -c "$script"
+  CREDENTIALS_LOG="$CREDENTIALS_LOG" PATH="$fake_dir:$PATH" API_KEY="the-token" NAMESPACE="acme" ACTOR="octocat" \
+    PACKAGES_DIR="${PWD}/artifacts" sh -c "$script"
 }
 CREDENTIALS_LOG="${SHELLSPEC_TMPBASE}/credentials"
 : >artifacts/Acme.Widgets.1.2.3.nupkg
@@ -221,8 +290,8 @@ The status should be success
 The contents of file "$CREDENTIALS_LOG" should equal "Username=octocat;Password=the-token"
 End
 
-It "pushes every package when the artifacts directory holds several"
-# The action loops `for _pkg in ./artifacts/*.nupkg`. A single-package test
+It "pushes every package when the pack step's directory holds several"
+# The action loops over every .nupkg in that directory. A single-package test
 # cannot tell that loop apart from one that pushes only the first match, so
 # each package gets its own exact-filename mock: if any one is not pushed, its
 # mock goes unused and the *other* files still succeed — which is why the

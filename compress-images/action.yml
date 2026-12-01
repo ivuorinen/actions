@@ -139,6 +139,13 @@ runs:
     - name: Create New Pull Request If Needed
       if: steps.compress.outputs.images_compressed == 'true'
       uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+      env:
+        # The action runs git with this environment and shows its output. core.safecrlf off keeps
+        # git from warning that a file's line endings will change, a warning that prints the
+        # file's name as it is, and a name can hold a workflow command.
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.safecrlf
+        GIT_CONFIG_VALUE_0: 'false'
       with:
         token: ${{ inputs.token || github.token }}
         title: 'chore: compress images'

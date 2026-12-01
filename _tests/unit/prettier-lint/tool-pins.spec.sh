@@ -167,6 +167,52 @@ Assert expect_output command ""
 Assert expect_output bin "$bin"
 End
 
+# The runner starts the step in the physical working directory, as cd -P does here, while the
+# workspace path it names can go through a symlink.
+It "looks no higher than the checkout when the workspace path goes through a symlink"
+use_package_manager npm
+mkdir -p node_modules/prettier checkout/src
+ln -s checkout link
+export GITHUB_WORKSPACE="$PWD/link"
+cd -P link/src || return 1
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be success
+The stdout should include "Running Prettier 3.9.10 from $bin"
+Assert expect_output command ""
+Assert expect_output bin "$bin"
+End
+
+# A working directory that is a symlink out of the checkout runs where it points.
+It "reads no parent of a working directory that resolves outside the checkout"
+use_package_manager npm
+mkdir -p checkout outside/node_modules/prettier outside/app
+ln -s ../outside/app checkout/app
+export GITHUB_WORKSPACE="$PWD/checkout"
+cd -P checkout/app || return 1
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be success
+The stdout should include "Running Prettier 3.9.10 from $bin"
+Assert expect_output command ""
+Assert expect_output bin "$bin"
+End
+
+It "still reads that working directory itself"
+use_package_manager npm
+mkdir -p checkout outside/app/node_modules/prettier
+ln -s ../outside/app checkout/app
+export GITHUB_WORKSPACE="$PWD/checkout"
+cd -P checkout/app || return 1
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be success
+Assert expect_output command "npx --no-install prettier"
+End
+
 Describe "when the repository has no copy"
 before_missing() {
   use_package_manager npm

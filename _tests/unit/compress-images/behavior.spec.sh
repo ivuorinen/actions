@@ -75,6 +75,13 @@ When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Nee
 The output should equal "steps.compress.outputs.images_compressed == 'true' \${{ steps.compress.outputs.compression_report }}"
 End
 
+# git warns with a file's name as it is when its line endings will change, and the action shows
+# git's output; push_step.spec.sh shows the setting keeps git add quiet.
+It "keeps the pull request step's git from warning about line endings"
+When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | .env | to_entries | map("\(.key)=\(.value)") | join(" ")' "${ACTION_DIR}/action.yml"
+The output should equal "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.safecrlf GIT_CONFIG_VALUE_0=false"
+End
+
 # The username and email inputs name who commits the compressed images.
 It "commits as the username and email the caller gives"
 identity="\${{ format('{0} <{1}>', inputs.username || 'github-actions', inputs.email || 'github-actions@github.com') }}"

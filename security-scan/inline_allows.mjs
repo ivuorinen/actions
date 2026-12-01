@@ -16,12 +16,14 @@ export const MARKER = '<!-- ivuorinen/actions security-scan: inline gitleaks:all
 const ALLOW = 'gitleaks:allow';
 
 // git ARGS, with attributes read from the base commit like the Gitleaks scan: a -diff the
-// pull request adds would otherwise hide a file's changes.
+// pull request adds would otherwise hide a file's changes. git's stderr, which can name the
+// pull request's files, is kept from the log; the error thrown carries it.
 function git(args, base) {
   return execFileSync('git', args, {
     encoding: 'utf8',
     env: { ...process.env, GIT_ATTR_SOURCE: base },
     maxBuffer: 1024 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
 
@@ -160,7 +162,15 @@ export default async function run({ github, context, core }) {
 
   // The prefixes and the empty context are set here, because diff.noprefix,
   // diff.mnemonicPrefix and diff.interHunkContext would otherwise change what the reader gets.
-  const diff = git(['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U0', '--inter-hunk-context=0', `${base}...${head}`], base);
+  let diff;
+  try {
+    diff = git(['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U0', '--inter-hunk-context=0', `${base}...${head}`], base);
+  } catch (error) {
+    // github-script would print a thrown error as it is, git's stderr and all; setFailed prints
+    // it as a workflow command's data, escaped, where it cannot start a command of its own.
+    core.setFailed(`git could not diff ${base}...${head}: ${error.stderr || error.message}`);
+    return;
+  }
   const allows = addedAllows(diff);
   const { owner, repo } = context.repo;
   const issue_number = context.payload.pull_request.number;

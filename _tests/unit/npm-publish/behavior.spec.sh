@@ -153,6 +153,16 @@ The status should be failure
 The stdout should include "::error::Version mismatch"
 End
 
+It "prints the manifest version on one line, so a newline in it starts no workflow command"
+setup_inputs "1.0.0"
+mock_manifest_version "$(printf '1.0.1\n::warning::forged')"
+
+When call run_step "${ACTION_DIR}" "publish"
+The status should be failure
+The stdout should include "::error::Version mismatch: package.json (1.0.1::warning::forged)"
+The stdout should satisfy no_workflow_command '^::(add-mask::|error::Version mismatch: )'
+End
+
 It "strips a leading v before comparing against the manifest version"
 setup_inputs "v1.0.0"
 mock_manifest_version "1.0.0"

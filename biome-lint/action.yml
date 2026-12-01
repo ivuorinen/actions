@@ -4,7 +4,9 @@
 #   - security-events: write  # Required for check mode to upload SARIF
 ---
 name: Biome Lint
-description: 'Run Biome linter in check or fix mode'
+description: >-
+  Run Biome linter in check or fix mode. A repository holding a symlink whose target is absolute or climbs with ..
+  fails the run, since Biome could follow it out of the checkout.
 author: Ismo Vuorinen
 
 branding:
@@ -40,7 +42,7 @@ inputs:
 outputs:
   status:
     description: 'Overall status (success/failure)'
-    value: ${{ steps.check.outputs.status || steps.fix.outputs.status }}
+    value: ${{ steps.check.outputs.status || steps.fix.outputs.status || steps.links.outputs.status }}
   errors_count:
     description: 'Number of errors found (check mode only)'
     value: ${{ steps.check.outputs.errors }}
@@ -79,6 +81,28 @@ runs:
         # The token reaches git only in the step that pushes, from that step's environment, so
         # code that runs before it finds none in .git/config.
         persist-credentials: false
+
+    # Biome follows symlinks, so a link the repository commits could hand it a file elsewhere on
+    # the runner: check mode would quote that file in its diagnostics and in the report it
+    # uploads, and fix mode would rewrite it. outside_links.py names each link whose target is
+    # absolute or climbs with .., the links Biome could follow out of the checkout, and one such
+    # link stops the run before Biome starts.
+    - name: Refuse Symlinks Out of the Checkout
+      id: links
+      shell: sh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -eu
+        command -v python3 >/dev/null 2>&1 || {
+          echo "::error::python3 is required to look for symlinks out of the checkout"
+          printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
+          exit 1
+        }
+        if ! python3 -I "$ACTION_PATH/outside_links.py"; then
+          printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
 
     - name: Setup Node.js
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -143,6 +167,7 @@ runs:
       id: check
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         BIOME_BIN: ${{ steps.install-biome.outputs.bin }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
       run: |
@@ -175,7 +200,12 @@ runs:
         diagnostics=$(mktemp "$RUNNER_TEMP/biome-lint-diagnostics.XXXXXX")
         biome_exit_code=0
         "$BIOME_BIN" check . --reporter=sarif > biome-report.sarif 2> "$diagnostics" || biome_exit_code=$?
-        cat "$diagnostics" >&2
+        # The diagnostics name the repository's files, so they go through fence_output.sh and
+        # cannot start a workflow command. Biome runs the repository's GritQL and JavaScript
+        # plugins in a runtime of its own, with no output but these diagnostics.
+        if [ -s "$diagnostics" ]; then
+          sh "$ACTION_PATH/fence_output.sh" cat -- "$diagnostics"
+        fi
 
         # Biome exits 1 for findings, and also for a configuration it rejects (with no report) or
         # for a run that processed no files (with a report of no results, or only of a file it
@@ -208,6 +238,23 @@ runs:
           [ "$biome_exit_code" -ne 0 ] || biome_exit_code=1
           exit "$biome_exit_code"
         fi
+        # codeql-action's upload logs a URI it finds invalid as it is, and Biome writes file
+        # paths into the report raw, so a file name could put a workflow command in that log.
+        # Each URI becomes a valid URI reference: every character a path cannot hold raw is
+        # percent-encoded, % included, as is a colon in the first segment, which would read as
+        # a scheme; a file:// URI keeps its own. security-scan's Verify SARIF files step encodes
+        # Gitleaks' report, which also holds raw paths, the same way.
+        encoded=$(mktemp "$RUNNER_TEMP/biome-lint-report.XXXXXX")
+        jq -c 'walk(if type == "object" and (.uri | type) == "string"
+          then .uri |= (gsub("(?<c>[^A-Za-z0-9._~!$&()*+,;=:@/-])"; .c | @uri)
+            | if test("^file://") then . else sub("^(?<s>[^/]+)"; .s | gsub(":"; "%3A")) end)
+          else . end)' biome-report.sarif >"$encoded" || {
+          rm -f biome-report.sarif "$encoded"
+          echo "::error::jq could not encode the report's URIs"
+          printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
+          exit 1
+        }
+        mv -f "$encoded" biome-report.sarif
         printf 'sarif_file=%s\n' "biome-report.sarif" >> "$GITHUB_OUTPUT"
 
         # Biome reports error-severity diagnostics at SARIF level "error" and warn-severity ones
@@ -241,6 +288,7 @@ runs:
       id: fix
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         BIOME_BIN: ${{ steps.install-biome.outputs.bin }}
       run: |
         set -eu
@@ -249,6 +297,11 @@ runs:
 
         command -v git >/dev/null 2>&1 || {
           echo "::error::git is required to count the files Biome changes"
+          printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
+          exit 1
+        }
+        command -v mktemp >/dev/null 2>&1 || {
+          echo "::error::mktemp is required to hold git's warnings"
           printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
           exit 1
         }
@@ -261,11 +314,19 @@ runs:
           printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
           exit 1
         }
+        # Its output names the files it fixes, so it goes through fence_output.sh.
         biome_exit_code=0
-        "$BIOME_BIN" check --write . || biome_exit_code=$?
+        sh "$ACTION_PATH/fence_output.sh" "$BIOME_BIN" check --write . || biome_exit_code=$?
 
-        # Count changed files using git diff
-        files_changed=$(git diff --name-only | wc -l | tr -d ' ')
+        # Count changed files using git diff. Its warnings, such as one that a file's line endings
+        # or encoding will change, print the file's name as it is, so they go through
+        # fence_output.sh.
+        git_warnings=$(mktemp "$RUNNER_TEMP/biome-lint-git.XXXXXX")
+        files_changed=$(git diff --name-only 2>"$git_warnings" | wc -l | tr -d ' ')
+        if [ -s "$git_warnings" ]; then
+          sh "$ACTION_PATH/fence_output.sh" cat -- "$git_warnings"
+        fi
+        rm -f "$git_warnings"
 
         # Fix mode commits what the tool fixed only when its exit status shows the run finished,
         # as eslint-lint does. ESLint tells problems it could not fix (1) from a failed run (2);
@@ -295,12 +356,16 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment.
-        GIT_CONFIG_COUNT: '2'
+        # from this step's environment. core.safecrlf off keeps git add from warning that a file's
+        # line endings will change: the warning prints the file's name as it is, and a name can
+        # hold a workflow command. The commit's summary names no file it modifies.
+        GIT_CONFIG_COUNT: '3'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
         GIT_CONFIG_KEY_1: credential.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+        GIT_CONFIG_KEY_2: core.safecrlf
+        GIT_CONFIG_VALUE_2: 'false'
       with:
         commit_message: 'style: autofix Biome violations'
         commit_user_name: ${{ inputs.username }}

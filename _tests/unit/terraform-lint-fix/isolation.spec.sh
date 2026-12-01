@@ -21,10 +21,8 @@ after() {
 }
 AfterEach 'after'
 
-# True when no output line starts a workflow command other than the action's own warning.
-no_injected_command() {
-  ! printf '%s\n' "$SHELLSPEC_SUBJECT" | grep -E '^::' | grep -Ev '^::warning::.* is not formatted, or is not valid Terraform$'
-}
+# The one workflow command the syntax step prints of its own.
+syntax_warning='^::warning::.* is not formatted, or is not valid Terraform$'
 
 Describe "Validate Terraform Syntax"
 It "keeps a filename with a newline from starting a workflow command"
@@ -33,7 +31,7 @@ printf 'a = 1\n' >"${injected}.tf"
 mock_command terraform "fmt -check=true *" "" 1
 When call run_step "${ACTION_DIR}" "syntax"
 The status should be success
-The stdout should satisfy no_injected_command
+The stdout should satisfy no_workflow_command "$syntax_warning"
 End
 
 It "still reports the file by name"
@@ -56,7 +54,8 @@ mock_command terraform "fmt *" "" 0
 When call run_step "${ACTION_DIR}" "fix"
 The status should be success
 Assert expect_output fixed_count 2
-Assert expect_argv terraform fmt "./${nl_name}"
+# -list=false keeps fmt from printing the names of the files it rewrote.
+Assert expect_argv terraform fmt -list=false "./${nl_name}"
 End
 
 # terraform fmt follows a symlink and rewrites its target, which can lie outside the workspace.

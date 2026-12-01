@@ -320,6 +320,19 @@ When call out_shape
 The output should eq "1 0 0"
 End
 
+# A progress line does not start with ::, so the runner would read ##[name]data anywhere in it.
+It "keeps a label name from holding the older command form when creating, updating and pruning"
+printf '%s' '[{"name":"new##[error]x","color":"d73a4a"},{"name":"upd##[error]x","color":"d73a4a"}]' >".github/labels.json"
+export INPUT_LABELS=".github/labels.json"
+export GH_LIST_JSON='[{"name":"upd##[error]x","color":"cccccc","description":""},{"name":"old##[error]x","color":"cccccc","description":""}]'
+When call run_sync
+The status should be success
+The output should include "+ created 'new##?error]x'"
+The output should include "~ updated 'upd##?error]x'"
+The output should include "- deleted 'old##?error]x'"
+The output should satisfy no_workflow_command '^::notice::sync-labels: '
+End
+
 It "says there is nothing to sync when the manifest is missing"
 export INPUT_LABELS="absent.yml"
 When call run_sync

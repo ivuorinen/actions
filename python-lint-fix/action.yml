@@ -220,6 +220,10 @@ runs:
         fi
         printf 'result=%s\n' "found" >> "$GITHUB_OUTPUT"
 
+    # The flake8 --version check at the end of this step already loads the local plugins the
+    # repository's config names, as every flake8 run after it does: code that can print any
+    # workflow command itself, so no output in this action is fenced or escaped against one, as
+    # security-scan's scanner output is.
     - name: Install Dependencies
       if: steps.check-files.outputs.result == 'found'
       id: install
@@ -356,12 +360,16 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment.
-        GIT_CONFIG_COUNT: '2'
+        # from this step's environment. core.safecrlf off keeps git add from warning that a file's
+        # line endings will change: the warning prints the file's name as it is, and a name can
+        # hold a workflow command. The commit's summary names no file it modifies.
+        GIT_CONFIG_COUNT: '3'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
         GIT_CONFIG_KEY_1: credential.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+        GIT_CONFIG_KEY_2: core.safecrlf
+        GIT_CONFIG_VALUE_2: 'false'
       with:
         commit_message: 'style: apply python lint fixes'
         commit_user_name: ${{ inputs.username }}

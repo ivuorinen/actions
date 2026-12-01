@@ -38,25 +38,39 @@ When call grep -l 'zizmor: ignore' "${PROJECT_ROOT}"/*/action.yml
 The status should be failure
 End
 
-Describe "the push step's credential helper"
+Describe "the push step's git config"
+# with_push_config COMMAND...: run COMMAND with the push step's GIT_CONFIG_* entries and a GH_TOKEN.
+with_push_config() {
+  local -a config
+  mapfile -t config < <(push_env ansible-lint-fix |
+    jq -r 'to_entries[] | select(.key | startswith("GIT_CONFIG_")) | "\(.key)=\(.value)"')
+  env GH_TOKEN=step-token GIT_TERMINAL_PROMPT=0 "${config[@]}" "$@"
+}
+
 # fill_credential: git's answer to a credential request for github.com, in a repository whose own
-# config names another helper, with the push step's GIT_CONFIG_* entries and GH_TOKEN set.
+# config names another helper.
 fill_credential() {
-  local env_json repo
-  env_json=$(push_env ansible-lint-fix)
+  local repo
   repo=$(mktemp -d "${SHELLSPEC_TMPBASE}/credential.XXXXXX")
   git -C "$repo" init -q
   git -C "$repo" config credential.helper '!f() { echo username=other; echo password=other-token; }; f'
-  printf 'protocol=https\nhost=github.com\n\n' | (
-    cd "$repo" &&
-      env GH_TOKEN=step-token GIT_TERMINAL_PROMPT=0 \
-        GIT_CONFIG_COUNT="$(jq -r .GIT_CONFIG_COUNT <<<"$env_json")" \
-        GIT_CONFIG_KEY_0="$(jq -r .GIT_CONFIG_KEY_0 <<<"$env_json")" \
-        GIT_CONFIG_VALUE_0="$(jq -r .GIT_CONFIG_VALUE_0 <<<"$env_json")" \
-        GIT_CONFIG_KEY_1="$(jq -r .GIT_CONFIG_KEY_1 <<<"$env_json")" \
-        GIT_CONFIG_VALUE_1="$(jq -r .GIT_CONFIG_VALUE_1 <<<"$env_json")" \
-        git credential fill
-  )
+  printf 'protocol=https\nhost=github.com\n\n' | (cd "$repo" && with_push_config git credential fill)
+}
+
+# add_with_new_line_endings: what git add -u prints for a file whose line endings it will change,
+# in a repository whose .gitattributes asks for CRLF, as the push step stages a fixer's LF output.
+add_with_new_line_endings() {
+  local repo name
+  repo=$(mktemp -d "${SHELLSPEC_TMPBASE}/safecrlf.XXXXXX")
+  fixture_repo "$repo"
+  name="$(printf 'a\n::warning::forged ##[warning]legacy.js')"
+  printf '* text eol=crlf\n' >"$repo/.gitattributes"
+  printf 'x\r\n' >"$repo/$name"
+  # The fixture's own commit, quiet about .gitattributes' LF endings.
+  git -C "$repo" -c core.safecrlf=false add -A
+  git -C "$repo" commit -q -m one
+  printf 'y\n' >"$repo/$name"
+  (cd "$repo" && with_push_config git add -u 2>&1 && git diff --cached --name-only | wc -l | tr -d ' ')
 }
 
 It "answers with the step's token, not a helper the repository configures"
@@ -65,5 +79,12 @@ The status should be success
 The output should include "username=x-access-token"
 The output should include "password=step-token"
 The output should not include "other-token"
+End
+
+# git warns with the file's name as it is, and a name can hold a workflow command.
+It "stages a file whose line endings change without printing its name"
+When call add_with_new_line_endings
+The status should be success
+The output should equal "1"
 End
 End

@@ -94,14 +94,14 @@ history() {
 # run_gitleaks [CONFIG] [BASE_SHA] [RANGE]: run the Gitleaks step as check-configs and the
 # install step would set it up, with the stand-in in place of the binary.
 run_gitleaks() {
-  GITLEAKS="${RUNNER_TEMP}/gitleaks" GITLEAKS_CONFIG_PATH="${1:-}" BASE_SHA="${2:-}" GITLEAKS_RANGE="${3:-}" \
-    SCAN_DIR="$SCAN_DIR" sh -c "$(step_value "$ACTION_DIR" 'Run Gitleaks' run)"
+  ACTION_PATH="$ACTION_DIR" GITLEAKS="${RUNNER_TEMP}/gitleaks" GITLEAKS_CONFIG_PATH="${1:-}" BASE_SHA="${2:-}" \
+    GITLEAKS_RANGE="${3:-}" SCAN_DIR="$SCAN_DIR" sh -c "$(step_value "$ACTION_DIR" 'Run Gitleaks' run)"
 }
 
 # run_trivy: run the Trivy step with the stand-in and the action's default inputs, which a
 # spec overrides by setting SCANNERS, SEVERITY or SCAN_TIMEOUT, empty included.
 run_trivy() {
-  TRIVY="${RUNNER_TEMP}/trivy" CACHE_DIR="${RUNNER_TEMP}/trivy-cache" SCAN_DIR="$SCAN_DIR" \
+  ACTION_PATH="$ACTION_DIR" TRIVY="${RUNNER_TEMP}/trivy" CACHE_DIR="${RUNNER_TEMP}/trivy-cache" SCAN_DIR="$SCAN_DIR" \
     SCANNERS="${SCANNERS-vuln,misconfig,secret}" SEVERITY="${SEVERITY-CRITICAL,HIGH}" SCAN_TIMEOUT="${SCAN_TIMEOUT-10m}" \
     sh -c "$(step_value "$ACTION_DIR" 'Run Trivy vulnerability scanner' run)"
 }
@@ -122,8 +122,9 @@ octopus_history() {
 # run_jactionlint [CONFIG] [PROFILE]: run the jactionlint step with the stand-in, the config
 # check-configs would pass and the jactionlint-profile input, correctness by default.
 run_jactionlint() {
-  JACTIONLINT="${RUNNER_TEMP}/jactionlint" JACTIONLINT_CONFIG="${1:-${RUNNER_TEMP}/jactionlint.yaml}" \
-    PROFILE="${2:-correctness}" sh -c "$(step_value "$ACTION_DIR" 'Run jactionlint' run)"
+  ACTION_PATH="$ACTION_DIR" JACTIONLINT="${RUNNER_TEMP}/jactionlint" \
+    JACTIONLINT_CONFIG="${1:-${RUNNER_TEMP}/jactionlint.yaml}" PROFILE="${2:-correctness}" \
+    sh -c "$(step_value "$ACTION_DIR" 'Run jactionlint' run)"
 }
 
 # linted_in_copy: the stand-in ran in a new directory of the step's own under RUNNER_TEMP, a copy
@@ -280,6 +281,7 @@ history
 fake_tool gitleaks
 When call run_gitleaks "" "" "$RANGE"
 The status should be success
+# A Gitleaks that logs nothing leaves no fence either.
 The output should equal ""
 Assert test "$(recorded gitleaks args)" = "$(lines git --no-banner --redact --report-format sarif \
   --report-path "${PWD}/results.sarif" --log-opts "--remerge-diff ${RANGE}" "$PWD")"
@@ -299,7 +301,9 @@ fake_tool gitleaks 0 "$(printf '3:07PM ERR [git] fatal: unrecognized argument: -
 When call run_gitleaks
 The status should be failure
 The stdout should include "::error::Gitleaks could not read the whole history"
-The stderr should include "ERR [git] fatal: unrecognized argument"
+The stdout should include "ERR [git] fatal: unrecognized argument"
+# The log ends without a newline, and the fence still closes before the step's own error.
+The stdout should satisfy no_workflow_command '^::error::Gitleaks could not read the whole history'
 End
 
 # Gitleaks writes a valid report of what it read before git log failed.
@@ -310,7 +314,7 @@ fake_tool gitleaks 0 "$(printf '3:07PM ERR [git] fatal: unrecognized argument: -
 When call run_gitleaks
 The status should be failure
 The stdout should include "::error::Gitleaks could not read the whole history"
-The stderr should include "ERR [git] fatal: unrecognized argument"
+The stdout should include "ERR [git] fatal: unrecognized argument"
 Assert no_path results.sarif
 End
 
@@ -319,8 +323,19 @@ history
 fake_tool gitleaks 1 "$(printf '3:07PM WRN exhaustive rename detection was skipped due to too many files.\n3:07PM WRN leaks found: 1\n')"
 When call run_gitleaks
 The status should equal 1
-The stdout should equal ""
-The stderr should include "WRN leaks found: 1"
+The stdout should include "WRN leaks found: 1"
+The stdout should satisfy no_workflow_command
+End
+
+# Gitleaks relays git's errors, and git names the files it could not read; a name can hold a
+# newline followed by a workflow command.
+It "prints its log inside a fence, so a line of it starts no workflow command"
+history
+fake_tool gitleaks 0 "$(printf '3:07PM WRN cannot read x\n::warning::forged\n')"
+When call run_gitleaks
+The status should be success
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
 End
 
 It "fails a range holding a merge of more than two parents, whose own changes it cannot scan"
@@ -395,6 +410,7 @@ It "scans the checkout into a SARIF report limited to trivy-severity, with its c
 fake_tool trivy
 When call run_trivy
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded trivy args)" = "$(lines fs --scanners vuln,misconfig,secret --severity CRITICAL,HIGH \
   --timeout 10m --cache-dir "${RUNNER_TEMP}/trivy-cache" --format sarif --output "${PWD}/trivy-results.sarif" "$PWD")"
 End
@@ -403,6 +419,7 @@ It "runs in the scan directory, where it reads trivy.yaml, .trivyignore and triv
 fake_tool trivy
 When call run_trivy
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded trivy cwd)" = "$(cd "$SCAN_DIR" && pwd)"
 End
 
@@ -411,6 +428,7 @@ fake_tool trivy
 SCANNERS="vuln, misconfig" SEVERITY=" CRITICAL , HIGH"
 When call run_trivy
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded trivy args | sed -n '/^--scanners$/{n;p;}')" = "vuln,misconfig"
 Assert test "$(recorded trivy args | sed -n '/^--severity$/{n;p;}')" = "CRITICAL,HIGH"
 End
@@ -420,6 +438,7 @@ fake_tool trivy
 SCANNERS="" SEVERITY="" SCAN_TIMEOUT=""
 When call run_trivy
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded trivy args)" = "$(lines fs --cache-dir "${RUNNER_TEMP}/trivy-cache" --format sarif \
   --output "${PWD}/trivy-results.sarif" "$PWD")"
 End
@@ -428,6 +447,17 @@ It "fails the step when Trivy cannot scan"
 fake_tool trivy 1
 When call run_trivy
 The status should be failure
+The stdout should satisfy no_workflow_command
+End
+
+# Trivy's log names the files it could not read, and a name can hold a newline followed by a
+# workflow command.
+It "prints its log inside a fence, so a line of it starts no workflow command"
+fake_tool trivy 0 "$(printf 'WARN cannot read x\n::warning::forged\n')"
+When call run_trivy
+The status should be success
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
 End
 End
 
@@ -438,6 +468,7 @@ printf 'name: ci\n' >.github/workflows/ci.yml
 fake_tool jactionlint
 When call run_jactionlint
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
   --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml)"
 Assert linted_in_copy
@@ -451,6 +482,7 @@ touch .github/workflows/ci.yml
 fake_tool jactionlint
 When call run_jactionlint "${RUNNER_TEMP}/jactionlint.yaml" " "
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
   --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml)"
 End
@@ -461,6 +493,7 @@ touch .github/workflows/ci.yml
 fake_tool jactionlint
 When call run_jactionlint "${RUNNER_TEMP}/base.yaml" default
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile default \
   --config-file "${RUNNER_TEMP}/base.yaml" .github/workflows/ci.yml)"
 End
@@ -473,6 +506,7 @@ printf 'jobs: {a: {steps: [{uses: ./act}]}}\n' >.github/workflows/ci.yml
 fake_tool jactionlint
 When call run_jactionlint
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert linted_in_copy
 Assert no_path "$(recorded jactionlint cwd)/act"
 End
@@ -486,6 +520,7 @@ printf '{"entries": []}\n' >.github/jactionlint-baseline.json
 fake_tool jactionlint
 When call run_jactionlint "${PWD}/.github/jactionlint.yaml"
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
   --config-file "${PWD}/.github/jactionlint.yaml" .github/workflows/ci.yml)"
 Assert no_path "$(recorded jactionlint cwd)/.github/jactionlint-baseline.json"
@@ -499,6 +534,7 @@ ln -s "${RUNNER_TEMP}/outside.yml" .github/workflows/link.yml
 fake_tool jactionlint
 When call run_jactionlint
 The status should be success
+The stdout should satisfy no_workflow_command
 Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
   --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml .github/workflows/release.yaml)"
 Assert no_path "$(recorded jactionlint cwd)/.github/workflows/link.yml"
@@ -550,10 +586,44 @@ touch .github/workflows/ci.yml
 fake_tool jactionlint 1
 When call run_jactionlint
 The status should be failure
+The stdout should satisfy no_workflow_command
+End
+
+# A finding quotes the workflow's own lines and names its file, and the pull request writes both.
+It "prints its findings inside a fence, so a line of them starts no workflow command"
+mkdir -p .github/workflows
+touch .github/workflows/ci.yml
+fake_tool jactionlint 1 "$(printf 'ci.yml:1:1: finding\n::warning::forged\n')"
+When call run_jactionlint
+The status should be failure
+The stdout should include "::warning::forged"
+The stdout should satisfy no_workflow_command
 End
 End
 
 Context "when verifying reports"
+# reported_uris REPORT: each URI in REPORT, one per line.
+reported_uris() {
+  jq -r '.. | objects | select(has("uri")) | .uri' "$1"
+}
+
+# codeql-action's upload logs a URI it finds invalid as it is. Gitleaks writes paths raw, so a %
+# in one is the file name's own; Trivy writes them escaped, so its %XX stays.
+It "makes each report URI a valid URI reference, as Gitleaks' raw and Trivy's escaped paths need"
+uris='["x\n::warning::f ##[warning]l.js", "a%20b c.js", "c:d.env", "dir/c:d.env", "file:///w/a b.js", "file:x.env"]'
+jq -n --argjson uris "$uris" '{runs: [{results: [$uris[] | {locations: [{physicalLocation: {artifactLocation: {uri: .}}}]}]}]}' \
+  >results.sarif
+jq -n --argjson uris "$uris" '{runs: [{artifacts: [$uris[] | {location: {uri: .}}], results: []}]}' >trivy-results.sarif
+When call run_verify
+The status should be success
+Assert test "$(reported_uris results.sarif)" = "$(lines 'x%0A%3A%3Awarning%3A%3Af%20%23%23%5Bwarning%5Dl.js' \
+  'a%2520b%20c.js' 'c%3Ad.env' 'dir/c:d.env' 'file:///w/a%20b.js' 'file%3Ax.env')"
+Assert test "$(reported_uris trivy-results.sarif)" = "$(lines 'x%0A%3A%3Awarning%3A%3Af%20%23%23%5Bwarning%5Dl.js' \
+  'a%20b%20c.js' 'c%3Ad.env' 'dir/c:d.env' 'file:///w/a%20b.js' 'file%3Ax.env')"
+Assert expect_output has_gitleaks "true"
+Assert expect_output has_trivy "true"
+End
+
 It "accepts the reports both scanners write"
 write_gitleaks_report 0
 write_trivy_report
