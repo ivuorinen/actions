@@ -70,24 +70,199 @@ When call yq -r '.outputs | [.images_compressed.value, .compression_report.value
 The output should equal "\${{ steps.compress.outputs.images_compressed || 'false' }} \${{ steps.compress.outputs.compression_report }}"
 End
 
-It "opens a pull request only when an image got smaller, with the report as its body"
-When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | [.if, .with.body] | join(" ")' "${ACTION_DIR}/action.yml"
-The output should equal "steps.compress.outputs.images_compressed == 'true' \${{ steps.compress.outputs.compression_report }}"
+# The runner applies a problem matcher to every later line that is not a workflow command, and
+# setup-node adds three; a line naming an image could match one.
+It "removes setup-node's problem matchers in the step right after setting up Node.js"
+matchers_step() {
+  yq -r '.runs.steps[].name' "${ACTION_DIR}/action.yml" | grep -x -A1 'Setup Node.js' | tail -n 1
+  sh -c "$(step_value "$ACTION_DIR" "Remove setup-node's Problem Matchers" run)"
+}
+When call matchers_step
+The output should equal "$(printf '%s\n' "Remove setup-node's Problem Matchers" '::remove-matcher owner=tsc::' \
+  '::remove-matcher owner=eslint-stylish::' '::remove-matcher owner=eslint-compact::')"
 End
 
-# git warns with a file's name as it is when its line endings will change, and the action shows
-# git's output; push_step.spec.sh shows the setting keeps git add quiet.
-It "keeps the pull request step's git from warning about line endings"
-When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | .env | to_entries | map("\(.key)=\(.value)") | join(" ")' "${ACTION_DIR}/action.yml"
-The output should equal "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.safecrlf GIT_CONFIG_VALUE_0=false"
+It "opens a pull request only when an image got smaller, with the report as its body"
+When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | [.if, .env.REPORT] | join(" ")' "${ACTION_DIR}/action.yml"
+The output should equal "steps.compress.outputs.images_compressed == 'true' \${{ steps.compress.outputs.compression_report }}"
 End
 
 # The username and email inputs name who commits the compressed images.
 It "commits as the username and email the caller gives"
-identity="\${{ format('{0} <{1}>', inputs.username || 'github-actions', inputs.email || 'github-actions@github.com') }}"
-When call yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | (.with.author, .with.committer)' "${ACTION_DIR}/action.yml"
-The line 1 of output should equal "$identity"
-The line 2 of output should equal "$identity"
+identities() {
+  yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | .env |
+    (.GIT_AUTHOR_NAME, .GIT_AUTHOR_EMAIL, .GIT_COMMITTER_NAME, .GIT_COMMITTER_EMAIL)' "${ACTION_DIR}/action.yml"
+}
+When call identities
+The line 1 of output should equal "\${{ inputs.username || 'github-actions' }}"
+The line 2 of output should equal "\${{ inputs.email || 'github-actions@github.com' }}"
+The line 3 of output should equal "\${{ inputs.username || 'github-actions' }}"
+The line 4 of output should equal "\${{ inputs.email || 'github-actions@github.com' }}"
+End
+
+# The checkout keeps no token; the step answers git's credential request from its own environment.
+It "pushes with the credential helper the lint actions' push steps use, never git config"
+step_helpers() {
+  yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | .env |
+    (.GIT_CONFIG_KEY_0, .GIT_CONFIG_VALUE_0, .GIT_CONFIG_KEY_1, .GIT_CONFIG_VALUE_1)' "${ACTION_DIR}/action.yml"
+}
+push_helpers() {
+  yq -r '.runs.steps[] | select((.uses // "") | test("^stefanzweifel/git-auto-commit-action@")) | .env |
+    (.GIT_CONFIG_KEY_0, .GIT_CONFIG_VALUE_0, .GIT_CONFIG_KEY_1, .GIT_CONFIG_VALUE_1)' "${PROJECT_ROOT}/ansible-lint-fix/action.yml"
+}
+When call step_helpers
+The output should equal "$(push_helpers)"
+End
+
+Describe "running it"
+# Stand-ins for git and gh record each call to CALLS, one per line, git's -c options included.
+# git says main is checked out unless STUB_SYMBOLIC names another exit status, reports staged
+# changes unless STUB_STAGED names another, writes STUB_<SUBCOMMAND>_STDERR to stderr, and fails
+# with STUB_<SUBCOMMAND>_EXIT; gh copies its --body-file to BODY.
+before_run() {
+  stubs="${SHELLSPEC_TEST_TEMP_DIR}/stubs"
+  mkdir -p "$stubs"
+  printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$CALLS"' 'while [ "$1" = -c ]; do shift 2; done' \
+    'sub=$(printf "%s" "$1" | tr "a-z-" "A-Z_")' \
+    'eval "stderr=\${STUB_${sub}_STDERR:-}; status=\${STUB_${sub}_EXIT:-0}"' \
+    '[ -z "$stderr" ] || printf "%s\n" "$stderr" >&2' \
+    'case "$1" in' \
+    '  symbolic-ref) [ "${STUB_SYMBOLIC:-0}" = 0 ] || exit "$STUB_SYMBOLIC"; echo main ;;' \
+    '  diff) exit "${STUB_STAGED:-1}" ;;' \
+    'esac' 'exit "$status"' >"$stubs/git"
+  printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$CALLS"' \
+    'while [ $# -gt 0 ]; do [ "$1" != --body-file ] || cp "$2" "$BODY"; shift; done' \
+    'echo "https://github.com/acme/widget/pull/1"' >"$stubs/gh"
+  chmod +x "$stubs/git" "$stubs/gh"
+  export CALLS="${SHELLSPEC_TEST_TEMP_DIR}/calls" BODY="${SHELLSPEC_TEST_TEMP_DIR}/body"
+  export SERVER="https://github.com" REPORT="$(printf '## Compressed\n- `a.png`: 2 KB -> 1 KB')"
+  : >"$CALLS"
+}
+BeforeEach 'before_run'
+
+run_pr_step() {
+  PATH="${stubs}:${PATH}" GITHUB_SERVER_URL="$SERVER" GITHUB_REPOSITORY="acme/widget" GITHUB_RUN_ID="4242" \
+    sh -c "$(step_value "$ACTION_DIR" 'Create New Pull Request If Needed' run)"
+}
+
+# The options every git call starts with: hooks from an empty directory, and the workspace as safe.
+G='-c core\.hooksPath=[^ ]+ -c safe\.directory=[^ ]+ '
+BRANCH='compress-images/[0-9]{14}-4242'
+
+# called ERE: true when a recorded call matches ERE whole; not_called ERE: when none does.
+called() {
+  grep -Eqx -e "$1" "$CALLS"
+}
+not_called() {
+  ! called "$1"
+}
+
+It "commits the images to a new branch, pushes it and opens a pull request against the checked-out branch"
+When call run_pr_step
+The status should be success
+The output should equal "https://github.com/acme/widget/pull/1"
+Assert called "${G}symbolic-ref --quiet --short HEAD"
+Assert called "${G}switch -q -c ${BRANCH}"
+Assert called "${G}add -A"
+Assert called "${G}commit -q -m chore: compress images"
+Assert called "${G}push -q origin HEAD:refs/heads/${BRANCH}"
+Assert called "pr create --repo github.com/acme/widget --base main --head ${BRANCH} --title chore: compress images --body-file .*"
+The contents of file "$BODY" should equal "$REPORT"
+End
+
+It "runs git with hooks from a directory that is empty, and gone afterwards"
+When call run_pr_step
+The status should be success
+The output should be present
+Assert test -z "$(sed -n 's/^-c core\.hooksPath=\([^ ]*\) .*/\1/p' "$CALLS" | sort -u | while read -r d; do [ ! -e "$d" ] || echo "$d"; done)"
+Assert test "$(sed -n 's/^-c core\.hooksPath=\([^ ]*\) .*/\1/p' "$CALLS" | sort -u | wc -l | tr -d ' ')" = "1"
+End
+
+It "names the GitHub Enterprise Server host to gh"
+export SERVER="https://ghe.example.com"
+When call run_pr_step
+The status should be success
+The output should be present
+Assert called "pr create --repo ghe\.example\.com/acme/widget --base main .*"
+End
+
+It "fails on a checkout of a commit, which names no branch to open the pull request against"
+export STUB_SYMBOLIC=1
+When call run_pr_step
+The status should be failure
+The output should include "::error::The checkout is on a commit, not a branch"
+Assert test "$(wc -l <"$CALLS" | tr -d ' ')" = "1"
+End
+
+# git exits 128 for a repository it refuses, as one it does not count as safe.
+It "tells a repository git cannot read from a checkout of a commit"
+export STUB_SYMBOLIC=128 STUB_SYMBOLIC_REF_STDERR="fatal: detected dubious ownership in repository"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git symbolic-ref failed: fatal: detected dubious ownership in repository "
+End
+
+It "stops with git's own error when it cannot stage the images"
+export STUB_ADD_EXIT=1 STUB_ADD_STDERR="fatal: pathspec failed"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git add failed: fatal: pathspec failed "
+Assert not_called "${G}commit .*"
+End
+
+It "stops when git cannot tell whether anything is staged"
+export STUB_STAGED=2 STUB_DIFF_STDERR="fatal: bad index"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git diff failed: fatal: bad index "
+Assert not_called "${G}commit .*"
+End
+
+# The server's own messages come with a push even with -q, and a successful one needs none.
+It "prints nothing of a push that worked, and the push's error when it fails"
+export STUB_PUSH_STDERR="remote: Create a pull request for the branch on GitHub"
+When call run_pr_step
+The status should be success
+The output should equal "https://github.com/acme/widget/pull/1"
+End
+
+It "fails with the push's error when the push fails, opening no pull request"
+export STUB_PUSH_EXIT=1 STUB_PUSH_STDERR="fatal: unable to access the remote"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git push failed: fatal: unable to access the remote "
+Assert not_called "pr create .*"
+End
+
+# A pull request body holds 65536 characters at most; the cut keeps a surrogate pair whole.
+It "cuts a report longer than a pull request body allows, with a note, splitting no surrogate pair"
+REPORT="$(head -c 65400 /dev/zero | tr '\0' 'a')$(printf '\360\237\226\274%.0s' $(seq 1 200))"
+export REPORT
+When call run_pr_step
+The status should be success
+The output should be present
+Assert node -e 'const t = require("fs").readFileSync(process.argv[1], "utf8");
+  process.exit(t.length <= 65536 && t.endsWith("the Compress Images step log lists every image.") && !t.includes("�") ? 0 : 1)' "$BODY"
+End
+
+It "stops without a commit, a push or a pull request when nothing is staged"
+export STUB_STAGED=0
+When call run_pr_step
+The status should be success
+The output should equal "No compressed image is left to commit"
+Assert not_called "${G}commit .*"
+Assert not_called "${G}push .*"
+Assert not_called "pr create .*"
+End
+
+# git names a file as it is in its warnings, and a name can hold a workflow command.
+It "prints git's warnings as one escaped line, where a file name starts no workflow command"
+export STUB_ADD_STDERR="$(printf 'warning: in the working copy of %s\n::warning::forged ##[warning]x 100%%.png%s' "'a" "'")"
+When call run_pr_step
+The status should be success
+The line 1 of output should equal "::warning::git add: warning: in the working copy of 'a ::warning::forged ##[warning]x 100%25.png' "
+The output should satisfy no_workflow_command '^::warning::git add: '
+End
 End
 End
 

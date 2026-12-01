@@ -97,6 +97,18 @@ The output should equal "$(refusal '"a\n::warning::x ##[warning]y%25.json"')"
 The output should satisfy no_workflow_command '^::error::Biome could follow the symlink '
 End
 
+# The runner applies a problem matcher to every later line that is not a workflow command, fenced
+# ones included, and setup-node adds three; a diagnostic naming a file could match one.
+It "removes setup-node's problem matchers in the step right after setting up Node.js"
+matchers_step() {
+  yq -r '.runs.steps[].name' "${ACTION_DIR}/action.yml" | grep -x -A1 'Setup Node.js' | tail -n 1
+  sh -c "$(step_value "$ACTION_DIR" "Remove setup-node's Problem Matchers" run)"
+}
+When call matchers_step
+The output should equal "$(printf '%s\n' "Remove setup-node's Problem Matchers" '::remove-matcher owner=tsc::' \
+  '::remove-matcher owner=eslint-stylish::' '::remove-matcher owner=eslint-compact::')"
+End
+
 It "runs before Biome is installed, and gives the action's status when it stops the run"
 When call yq -r '.runs.steps[] | select(.id == "links" or .id == "install-biome") | .id' "${ACTION_DIR}/action.yml"
 The output should equal "$(printf 'links\ninstall-biome')"

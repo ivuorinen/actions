@@ -578,16 +578,13 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
-        # from this step's environment. core.safecrlf off keeps git add from warning that a file's
-        # line endings will change: the warning prints the file's name as it is, and a name can
-        # hold a workflow command. The commit's summary names no file it modifies.
-        GIT_CONFIG_COUNT: '3'
+        # from this step's environment, for the GitHub server alone: a URL the repository names for
+        # another host, such as an LFS server, gets no token.
+        GIT_CONFIG_COUNT: '2'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
-        GIT_CONFIG_KEY_1: credential.helper
+        GIT_CONFIG_KEY_1: credential.${{ github.server_url }}.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-        GIT_CONFIG_KEY_2: core.safecrlf
-        GIT_CONFIG_VALUE_2: 'false'
       with:
         commit_message: 'style: autofix ESLint violations'
         commit_user_name: ${{ inputs.username }}

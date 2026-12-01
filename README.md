@@ -31,7 +31,7 @@ This repository contains **25 reusable GitHub Actions** for CI/CD automation.
 | Icon | Action                                               | Category   | Description                                                     | Key Features                                 |
 | :--: | :--------------------------------------------------- | :--------- | :-------------------------------------------------------------- | :------------------------------------------- |
 |  📦  | [`ansible-lint-fix`][ansible-lint-fix]               | Linting    | Lints and fixes Ansible playbooks, commits changes, and uplo... | Token auth, Outputs                          |
-|  ✅  | [`biome-lint`][biome-lint]                           | Linting    | Run Biome linter in check or fix mode                           | Token auth, Outputs                          |
+|  ✅  | [`biome-lint`][biome-lint]                           | Linting    | Run Biome linter in check or fix mode. A repository holding ... | Token auth, Outputs                          |
 |  🛡️  | [`codeql-analysis`][codeql-analysis]                 | Repository | Run CodeQL security analysis for a single language with conf... | Token auth, Outputs                          |
 |  🖼️  | [`compress-images`][compress-images]                 | Repository | Compress the images in a repository with sharp and open a pu... | Token auth, Outputs                          |
 |  📝  | [`csharp-build`][csharp-build]                       | Build      | Builds and tests C# projects.                                   | Caching, Token auth, Outputs                 |
@@ -69,7 +69,7 @@ This repository contains **25 reusable GitHub Actions** for CI/CD automation.
 | Action                                        | Description                                           | Languages                                    | Features                     |
 | :-------------------------------------------- | :---------------------------------------------------- | :------------------------------------------- | :--------------------------- |
 | 📦 [`ansible-lint-fix`][ansible-lint-fix]     | Lints and fixes Ansible playbooks, commits changes... | Ansible, YAML                                | Token auth, Outputs          |
-| ✅ [`biome-lint`][biome-lint]                 | Run Biome linter in check or fix mode                 | JavaScript, TypeScript, JSON                 | Token auth, Outputs          |
+| ✅ [`biome-lint`][biome-lint]                 | Run Biome linter in check or fix mode. A repositor... | JavaScript, TypeScript, JSON                 | Token auth, Outputs          |
 | 📝 [`csharp-lint-check`][csharp-lint-check]   | Runs linters like StyleCop or dotnet-format for C#... | C#, .NET                                     | Caching, Token auth, Outputs |
 | ✅ [`eslint-lint`][eslint-lint]               | Run ESLint in check or fix mode with advanced conf... | JavaScript, TypeScript                       | Caching, Token auth, Outputs |
 | 📝 [`go-lint`][go-lint]                       | Run golangci-lint with advanced configuration, cac... | Go                                           | Caching, Token auth, Outputs |
