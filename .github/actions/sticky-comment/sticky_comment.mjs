@@ -7,13 +7,14 @@ import { readFileSync } from 'node:fs';
 export const BOT_LOGIN = 'github-actions[bot]';
 
 // An HTML comment on one line, so the comment's text does not show it. An empty marker would
-// match every comment the bot has made, another workflow's among them.
-const MARKER_FORM = /^<!-- [^\n]*\S[^\n]* -->$/;
+// match every comment the bot has made, another workflow's among them. Checked without a regex
+// shaped like an HTML comment, which would read as a filter for comments in markup.
+const isMarker = marker => !/[\r\n]/.test(marker) && marker.startsWith('<!-- ') && marker.endsWith(' -->') && marker.slice(5, -4).trim() !== '';
 
 export default async function run({ github, context, core }) {
   const marker = process.env.MARKER || '';
   const create = process.env.CREATE;
-  if (!MARKER_FORM.test(marker)) {
+  if (!isMarker(marker)) {
     core.setFailed('marker must be an HTML comment on one line, such as <!-- coverage-comment -->');
     return;
   }

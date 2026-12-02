@@ -174,6 +174,9 @@ Parameters
 "marker" "" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
 "marker" "demo-comment" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
 "marker" "<!--  -->" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
+"marker" "<!-- -->" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
+"marker" "<!--demo-comment -->" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
+"marker" "<!-- demo-comment-->" "marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
 End
 
 # An empty marker would match every comment the bot made, another workflow's among them.
@@ -186,12 +189,19 @@ Assert test "$(call_names)" = ""
 End
 End
 
-It "fails with a marker of two lines, before any API call"
-export MARKER="$(printf '<!-- a -->\n<!-- b -->')"
+Describe "a marker that is not on one line"
+Parameters
+"a line feed" '<!-- a -->\n<!-- b -->'
+"a carriage return" '<!-- a\r b -->'
+End
+
+It "fails with $1 in it, before any API call"
+export MARKER="$(printf "$2")"
 When call run_module
 The status should be failure
 The output should equal "::error::marker must be an HTML comment on one line, such as <!-- coverage-comment -->"
 Assert test "$(call_names)" = ""
+End
 End
 End
 

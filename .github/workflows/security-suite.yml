@@ -177,51 +177,84 @@ jobs:
             // comes from the pull request.
             const { execFileSync } = require('child_process');
             const baseRef = process.env.BASE_REF;
+
+            // The permissions a workflow sets, its own and each job's, one line each. yq reads the
+            // YAML, so a block ends where YAML says it does, and a line break in a value becomes a
+            // space, so no value can end the diff block the lines are shown in.
+            // What it cannot read throws: a file of more than one document, output past the default
+            // buffer, such as a YAML alias can make, or permissions in another shape.
+            const permissionLines = content => {
+              const read = '{"workflow": .permissions, "jobs": ((.jobs // {}) | map_values(.permissions))}';
+              const { workflow, jobs } = JSON.parse(execFileSync('yq', ['-o=json', '-I=0', read, '-'], { input: content, encoding: 'utf8' }));
+              const lines = [];
+              // Permissions are one level, such as read-all, or a map of permission names to levels.
+              const add = (scope, permissions) => {
+                if (permissions === null || permissions === undefined) return;
+                if (typeof permissions === 'string') {
+                  lines.push(`${scope}: ${permissions}`);
+                  return;
+                }
+                if (typeof permissions !== 'object' || Array.isArray(permissions)) {
+                  throw new Error(`${scope} sets permissions that are neither a level nor a map`);
+                }
+                const entries = Object.entries(permissions);
+                if (entries.length === 0) lines.push(`${scope}: {}`);
+                for (const [name, level] of entries) {
+                  if (typeof level !== 'string') throw new Error(`${scope} gives ${name} a level that is not a word`);
+                  lines.push(`${scope}: ${name}: ${level}`);
+                }
+              };
+              add('workflow', workflow);
+              for (const [job, permissions] of Object.entries(jobs || {})) add(`job ${job}`, permissions);
+              return lines.map(line => line.replace(/[\r\n]+/g, ' '));
+            };
+
+            // Set when a workflow's permissions could not be read, which leaves the analysis
+            // incomplete; the warning names the file.
+            let permissionsUnread = false;
             try {
-              const changedWorkflows = execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`], { encoding: 'utf8' })
-                .split('\n')
+              // -z: each name as it is, where git would quote one with an unusual character.
+              const changedWorkflows = execFileSync('git', ['diff', '-z', '--name-only', `${baseRef}...HEAD`], { encoding: 'utf8' })
+                .split('\0')
                 .filter((file) => /\.github\/workflows\/.*\.ya?ml$/.test(file));
 
               for (const workflow of changedWorkflows) {
+                // A workflow the pull request adds has no base version, and one it deletes no head
+                // version: everything in it is new, or gone.
+                let oldContent = '';
                 try {
-                  // A workflow the pull request adds has no base version: everything in it is new.
-                  let oldContent = '';
-                  try {
-                    oldContent = execFileSync('git', ['show', `${baseRef}:${workflow}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-                  } catch {
-                    oldContent = '';
-                  }
-                  const newContent = fs.readFileSync(workflow, 'utf8');
-
-                  // Simple permission extraction (could be enhanced with YAML parsing)
-                  const oldPerms = oldContent.match(/permissions:\s*\n([\s\S]*?)(?=\n\w|\n$|$)/);
-                  const newPerms = newContent.match(/permissions:\s*\n([\s\S]*?)(?=\n\w|\n$|$)/);
-
-                  if (oldPerms?.[1] !== newPerms?.[1]) {
-                    findings.permissions.push({
-                      file: workflow,
-                      old: oldPerms?.[1]?.trim() || 'None',
-                      new: newPerms?.[1]?.trim() || 'None'
-                    });
-                  }
-
-                  // Check for new actions
-                  const oldActions = [...oldContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
-                  const newActions = [...newContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
-                  const addedActions = newActions.filter(action => !oldActions.includes(action));
-
-                  if (addedActions.length > 0) {
-                    findings.actions.push({
-                      file: workflow,
-                      added: addedActions
-                    });
+                  oldContent = execFileSync('git', ['show', `${baseRef}:${workflow}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+                } catch {
+                  oldContent = '';
+                }
+                let newContent = '';
+                try {
+                  newContent = fs.existsSync(workflow) ? fs.readFileSync(workflow, 'utf8') : '';
+                  const oldPermissions = permissionLines(oldContent);
+                  const newPermissions = permissionLines(newContent);
+                  if (oldPermissions.join('\n') !== newPermissions.join('\n')) {
+                    findings.permissions.push({ file: workflow, old: oldPermissions, new: newPermissions });
                   }
                 } catch (error) {
-                  console.log(`Could not analyze ${workflow}: ${error.message}`);
+                  permissionsUnread = true;
+                  core.warning(`Could not read the permissions in ${workflow}: ${error.message}`);
+                }
+
+                // Check for new actions
+                const oldActions = [...oldContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
+                const newActions = [...newContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
+                const addedActions = newActions.filter(action => !oldActions.includes(action));
+
+                if (addedActions.length > 0) {
+                  findings.actions.push({
+                    file: workflow,
+                    added: addedActions
+                  });
                 }
               }
             } catch (error) {
-              console.log('No workflow changes detected');
+              permissionsUnread = true;
+              core.warning(`Could not list the changed workflows: ${error.message}`);
             }
 
             // Parse OWASP Dependency Check results
@@ -316,6 +349,7 @@ jobs:
             if (!owaspComplete) incompleteScans.push('OWASP Dependency Check');
             if (process.env.OPENGREP_OUTCOME !== 'success') incompleteScans.push('Opengrep');
             if (process.env.TRUFFLEHOG_OUTCOME !== 'success') incompleteScans.push('TruffleHog');
+            if (permissionsUnread) incompleteScans.push('Workflow permissions');
             core.setOutput('incomplete_scans', incompleteScans.join(', '));
             if (incompleteScans.length > 0) {
               sections.push(`## ⚠️ Incomplete Scans\n\nThese scanners did not complete, so their results are missing from this report: ${incompleteScans.join(', ')}. See the workflow log.`);
@@ -327,9 +361,8 @@ jobs:
               findings.permissions.forEach(change => {
                 permSection.push(`\n**${codeSpan(change.file)}**:`);
 
-                // Parse permissions into lines
-                const oldLines = (change.old === 'None' ? [] : change.old.split('\n').map(l => l.trim()).filter(Boolean));
-                const newLines = (change.new === 'None' ? [] : change.new.split('\n').map(l => l.trim()).filter(Boolean));
+                const oldLines = change.old;
+                const newLines = change.new;
 
                 // Create sets for comparison
                 const oldSet = new Set(oldLines);
