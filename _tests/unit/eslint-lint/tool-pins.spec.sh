@@ -1,6 +1,6 @@
 #!/usr/bin/env shellspec
 # eslint-lint runs the repository's own ESLint when it has one, and otherwise installs the
-# action's package-lock.json with npm ci instead of letting npx or bunx fetch whatever is newest.
+# action's package-lock.json with npm ci instead of letting npx or bun x fetch whatever is newest.
 # Mocks match exact arguments, so anything else exits 127 and fails the example.
 
 Describe "eslint-lint tool pins"
@@ -34,9 +34,7 @@ The status should be success
 End
 End
 
-It "sets up the pinned Bun"
-The contents of file "${ACTION_DIR}/action.yml" should include 'bun-version: ${{ env.BUN_VERSION }}'
-End
+# bun-install/install.spec.sh tests the Install Bun step.
 
 Describe "Ensure ESLint"
 FORMATTER="@microsoft/eslint-formatter-sarif"
@@ -83,7 +81,7 @@ Parameters
 "npm" "npx" "--no-install eslint"
 "pnpm" "pnpm" "exec eslint"
 "yarn" "yarn" "run --binaries-only eslint"
-"bun" "bunx" "--no-install eslint"
+"bun" "bun" "x --no-install eslint"
 End
 
 # npm is not mocked, so any install fails the step.

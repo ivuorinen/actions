@@ -1,5 +1,5 @@
 #!/usr/bin/env shellspec
-# Tests for security-scan/install_tool.py, which installs a scanner binary from a release
+# Tests for security-scan/install_tool.py, which installs a tool binary from a release
 # archive once the archive's SHA-256 matches the digest a sums file pins. The archives are
 # fixtures built here, and nothing is downloaded: the download tests use URLs that fail
 # before a connection, and record the waits between attempts instead of sleeping.
@@ -121,6 +121,26 @@ The output should equal "dest/tool.exe"
 The contents of file dest/tool.exe should equal "windows binary"
 End
 
+# Bun's zips keep the binary in a directory named after the zip.
+It "installs a binary from a directory in a .zip under its own name"
+make_archive bun-linux-aarch64.zip bun-linux-aarch64/bun "bun binary"
+pin bun-linux-aarch64.zip
+When call install_tool install sums bun-linux-aarch64.zip bun-linux-aarch64/bun dest
+The status should be success
+The output should equal "dest/bun"
+Assert test -x dest/bun
+The contents of file dest/bun should equal "bun binary"
+End
+
+It "installs a binary from a directory in a .tar.gz under its own name"
+make_archive tool.tar.gz release/bin/tool "nested binary"
+pin tool.tar.gz
+When call install_tool install sums tool.tar.gz release/bin/tool dest
+The status should be success
+The output should equal "dest/tool"
+The contents of file dest/tool should equal "nested binary"
+End
+
 It "refuses an archive whose SHA-256 is not the pinned one, and writes nothing"
 make_archive tool.tar.gz tool "released"
 pin tool.tar.gz
@@ -194,21 +214,29 @@ The output should include "::error::tool.tar.bz2 is neither a .tar.gz nor a .zip
 Assert dest_is_empty
 End
 
+# Each of these could name something other than a file in dest: dest itself, its parent, a path
+# from the root, or, on Windows, a path through a backslash or on a drive.
 Describe "member names"
 Parameters
 "../tool"
-"sub/tool"
+"sub/../tool"
+"/tool"
+"sub//tool"
+"sub/"
 'sub\tool'
+"C:tool"
+"sub/C:tool"
 "."
 ".."
+""
 End
 
-It "refuses the member name $1, which is not a plain file name"
+It "refuses the member '$1', which is not a relative path in the archive"
 make_archive tool.tar.gz tool
 pin tool.tar.gz
 When call install_tool install sums tool.tar.gz "$1" dest
 The status should be failure
-The output should include "::error::the member name must be a plain file name"
+The output should include "::error::the member must be a relative path in the archive"
 Assert dest_is_empty
 End
 End
@@ -241,5 +269,38 @@ It "prints its usage on unknown arguments"
 When call install_tool frobnicate
 The status should be failure
 The output should include "::error::usage: install_tool.py download URL ARCHIVE"
+End
+
+# Each action ships its own copy, since a published action loads no file from outside its own
+# directory; this file's tests stand for every copy.
+# Prose in other actions names install_tool.py too, so only the call, as action.yml spells it,
+# counts.
+CALL="python3 \"\${ACTION_PATH}/install_tool.py\""
+
+# copies_differ: print each action that runs install_tool.py but ships no copy, or a different one.
+copies_differ() {
+  for action_file in "$PROJECT_ROOT"/*/action.yml; do
+    dir=${action_file%/action.yml}
+    grep -qF "$CALL" "$action_file" || continue
+    cmp -s "$dir/install_tool.py" "$INSTALL_TOOL" || printf '%s\n' "${dir##*/}"
+  done
+}
+
+# every_copy_used: print each action that ships a copy its action.yml does not run.
+every_copy_used() {
+  for copy in "$PROJECT_ROOT"/*/install_tool.py; do
+    dir=${copy%/install_tool.py}
+    grep -qF "$CALL" "$dir/action.yml" || printf '%s\n' "${dir##*/}"
+  done
+}
+
+It "is the file every action that runs install_tool.py ships"
+When call copies_differ
+The output should equal ""
+End
+
+It "is shipped only by actions that run it"
+When call every_copy_used
+The output should equal ""
 End
 End

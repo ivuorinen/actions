@@ -34,9 +34,7 @@ The status should be success
 The stdout should include "using detected package manager: yarn"
 End
 
-It "sets up the pinned Bun"
-The contents of file "${ACTION_DIR}/action.yml" should include 'bun-version: ${{ env.BUN_VERSION }}'
-End
+# bun-install/install.spec.sh tests the Install Bun step.
 
 # Composer 2.3 and later need PHP 7.2.5; the 2.2 LTS line still runs on older PHP.
 Describe "choosing Composer for the PHP version"

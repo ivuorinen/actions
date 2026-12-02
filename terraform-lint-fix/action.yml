@@ -14,8 +14,8 @@ branding:
 inputs:
   terraform-version:
     description: >-
-      Terraform version to use (empty: the version pinned in this action, "latest": the newest release). Every version
-      installs unverified: setup-terraform checks Terraform against no digest
+      Terraform version to use (empty: the version pinned in this action, "latest": the newest release). Only the
+      pinned version is checked against SHA-256 digests; another one installs unverified
     required: false
     default: ''
   tflint-version:
@@ -135,17 +135,62 @@ runs:
 
         printf 'found=%s\n' "true" >> "$GITHUB_OUTPUT"
 
-    # setup-terraform downloads Terraform without checking it against a digest, and has no option
-    # to, so Terraform comes unverified, unlike the release binaries the actions install through
-    # install_tool.py.
-    - name: Setup Terraform
+    # The pinned Terraform's release zip, installed once its SHA-256 matches the digest
+    # tools.sha256 pins, rather than the checksums file from the same release. A version the
+    # caller names, or latest, has no digest here: this step leaves it to the next one.
+    - name: Install Terraform
+      id: install-terraform
       if: steps.check-files.outputs.found == 'true'
-      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        REQUESTED_VERSION: ${{ inputs.terraform-version }}
+        # Update terraform-lint-fix/tools.sha256 with each version.
         # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
         DEFAULT_TERRAFORM_VERSION: '1.17.1'
+      run: |
+        set -eu
+        # The pinned version, with or without its v, as setup-terraform would read it.
+        case "$REQUESTED_VERSION" in
+          '' | "$DEFAULT_TERRAFORM_VERSION" | "v${DEFAULT_TERRAFORM_VERSION}") ;;
+          *)
+            printf 'unpinned=%s\n' "$REQUESTED_VERSION" >> "$GITHUB_OUTPUT"
+            exit 0
+            ;;
+        esac
+        command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install Terraform"; exit 1; }
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to install Terraform"; exit 1; }
+
+        # Terraform's release zip names.
+        case "${RUNNER_OS}/${RUNNER_ARCH}" in
+          Linux/X64) platform=linux_amd64 exe='' ;;
+          Linux/ARM64) platform=linux_arm64 exe='' ;;
+          macOS/X64) platform=darwin_amd64 exe='' ;;
+          macOS/ARM64) platform=darwin_arm64 exe='' ;;
+          Windows/X64) platform=windows_amd64 exe=.exe ;;
+          Windows/ARM64) platform=windows_arm64 exe=.exe ;;
+          *)
+            printf '::error::terraform-lint-fix pins no Terraform binary for %s on %s\n' "$RUNNER_ARCH" "$RUNNER_OS"
+            exit 1
+            ;;
+        esac
+
+        tools=$(mktemp -d "${RUNNER_TEMP}/terraform-lint-fix-tools.XXXXXX")
+        archive="${tools}/terraform_${DEFAULT_TERRAFORM_VERSION}_${platform}.zip"
+        python3 "${ACTION_PATH}/install_tool.py" download \
+          "https://releases.hashicorp.com/terraform/${DEFAULT_TERRAFORM_VERSION}/${archive##*/}" "$archive"
+        python3 "${ACTION_PATH}/install_tool.py" install "${ACTION_PATH}/tools.sha256" "$archive" "terraform${exe}" "$tools"
+        # Only Terraform stays in the directory PATH gets.
+        rm -f -- "$archive"
+        printf '%s\n' "$tools" >> "$GITHUB_PATH"
+
+    # setup-terraform downloads Terraform without checking it against a digest, and has no option
+    # to, so a version the caller names comes unverified, as terraform-version says.
+    - name: Setup Terraform
+      if: steps.install-terraform.outputs.unpinned != ''
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
       with:
-        terraform_version: ${{ inputs.terraform-version || env.DEFAULT_TERRAFORM_VERSION }}
+        terraform_version: ${{ steps.install-terraform.outputs.unpinned }}
         terraform_wrapper: false
 
     - name: Validate Terraform Syntax

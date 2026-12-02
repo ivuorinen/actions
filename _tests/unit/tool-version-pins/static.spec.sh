@@ -65,6 +65,8 @@ Parameters
 "env --split-string='sh -c' 'npx prettier --check .'"
 "env -S'-i npx prettier --check .'"
 "bun x prettier --check ."
+"bun x --no prettier --check ."
+"bun x prettier --no-install --check ."
 "npm exec prettier -- --check ."
 "npm x prettier -- --check ."
 "npm init vite"
@@ -106,6 +108,7 @@ Parameters
 "npx --no-install prettier --check ."
 "npx --no prettier --check ."
 "bunx --no-install prettier --check ."
+"bun x --no-install prettier --check ."
 "command -v npx >/dev/null 2>&1 || exit 1"
 "command -v bunx >/dev/null 2>&1 || exit 1"
 'echo "::error::running Prettier requires npx"'

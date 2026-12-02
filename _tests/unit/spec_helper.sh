@@ -363,13 +363,71 @@ digest_pin_version() {
     { comments = "" }' "${PROJECT_ROOT}/${1}/action.yml" | grep -o -E 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
 }
 
+# Each argument on its own line: the text a spec compares a multi-line output with.
+lines() {
+  printf '%s\n' "$@"
+}
+
 # Give a step run by run_step the package manager its detect-pm step would report.
 use_package_manager() {
   export HARNESS_STEP_OUTPUTS="{\"detect-pm\":{\"outputs\":{\"package-manager\":\"$1\"}}}"
 }
 
+# Write a stand-in install_tool.py to STUB_DIR, ${RUNNER_TEMP}/stub, which a spec passes to an
+# install step as ACTION_PATH, so nothing is downloaded. It appends each call's arguments, as one
+# line, to the file CALLS names, and fails the subcommand FAIL names for an archive whose name
+# starts with FAIL_ARCHIVE, or any archive while that is empty. A download it lets through leaves
+# an empty file where the archive would be. security-scan's install-tool.spec.sh tests the real
+# install_tool.py.
+stand_in_install_tool() {
+  STUB_DIR="${RUNNER_TEMP}/stub"
+  mkdir -p "$STUB_DIR"
+  export CALLS="${RUNNER_TEMP}/calls" FAIL="" FAIL_ARCHIVE=""
+  : >"$CALLS"
+  cat >"${STUB_DIR}/install_tool.py" <<'PY'
+import os
+import sys
+
+with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1] == os.environ["FAIL"] and os.path.basename(sys.argv[3]).startswith(os.environ["FAIL_ARCHIVE"]):
+    print("::error::" + sys.argv[1] + " failed")
+    sys.exit(1)
+if sys.argv[1] == "download":
+    open(sys.argv[3], "w", encoding="utf-8").close()
+PY
+}
+
+# The calls the stand-in install_tool.py recorded, with the directory the step put on PATH shown
+# as TOOLS.
+recorded_calls() {
+  sed "s|$(cat "$GITHUB_PATH")|TOOLS|g" "$CALLS"
+}
+
+# Whether the directory the step put on PATH is empty. The stand-in install_tool.py writes no
+# binary, so a file there is an archive the step left beside the tool.
+path_dir_is_empty() {
+  [ -z "$(ls -A "$(cat "$GITHUB_PATH")")" ]
+}
+
+# The archive names an action's tools.sha256 pins, sorted.
+pinned_archives() {
+  awk '!/^#/ && NF { print $2 }' "${PROJECT_ROOT}/${1}/tools.sha256" | sort -u
+}
+
+# Each line of an action's tools.sha256 that is neither a comment, a blank line, nor a 64-character
+# SHA-256 and an archive name in sha256sum format, then each digest or name it pins twice: nothing,
+# for a file install_tool.py reads as meant.
+malformed_pins() {
+  awk '/^#/ || !NF { next }
+    !(NF == 2 && $1 ~ /^[0-9a-f]+$/ && length($1) == 64) { print; next }
+    digests[$1]++ { print "digest pinned twice: " $1 }
+    names[$2]++ { print "archive pinned twice: " $2 }' "${PROJECT_ROOT}/${1}/tools.sha256"
+}
+
 # Export all new simplified helpers (functions are moved above)
-export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version use_package_manager
+export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version lines use_package_manager \
+  stand_in_install_tool recorded_calls path_dir_is_empty pinned_archives malformed_pins
 
 # Removed EXIT trap setup to avoid conflicts with ShellSpec
 # ShellSpec handles its own cleanup, and our framework cleanup is handled in setup.sh

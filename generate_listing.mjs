@@ -107,7 +107,7 @@ function readAction(dir) {
 
 // Caching, read from the steps: an actions/cache step, a step's cache or cache-from setting that
 // is not false, or a cache or cache-from input. The raw text also held comments and settings that
-// turn a cache off, such as no-cache: true.
+// turn a cache off, such as cache: false.
 function caches(action) {
   const cacheSetting = ([key, value]) => ['cache', 'cache-from'].includes(key) && String(value) !== 'false';
   const cachingStep = step => String(step.uses || '').startsWith('actions/cache') || Object.entries(step.with || {}).some(cacheSetting);

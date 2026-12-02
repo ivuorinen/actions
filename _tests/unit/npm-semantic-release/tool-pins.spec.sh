@@ -32,9 +32,7 @@ When call run_step "${ACTION_DIR}" "install-pm"
 The status should be success
 End
 
-It "sets up the pinned Bun"
-The contents of file "${ACTION_DIR}/action.yml" should include 'bun-version: ${{ env.BUN_VERSION }}'
-End
+# bun-install/install.spec.sh tests the Install Bun step.
 
 It "passes semantic-release's pinned version to the upstream action"
 The contents of file "${ACTION_DIR}/action.yml" should include 'semantic_version: ${{ env.SEMANTIC_RELEASE_VERSION }}'

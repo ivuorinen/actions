@@ -168,19 +168,20 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - A repository's Node dependencies, which an action installs only for a tool to read, install with no lifecycle
   scripts, hooks or builds through `install_node_dependencies.sh`, the same file in pr-lint, eslint-lint and
   prettier-lint
-- A release binary an action downloads, such as security-scan's Gitleaks, Trivy and jactionlint or docker-build's Trivy,
-  has its version in a `*_VERSION` env entry with a Renovate comment. The action's `install_tool.py`, the same file in
-  each action, installs it only when the archive matches the digest in the action's `tools.sha256`, so a version bump
-  fails the tests until that file holds the new release's digests
+- A release binary an action downloads, such as security-scan's Gitleaks, Trivy and jactionlint, docker-build's Trivy,
+  the Bun of the actions that install with Bun, or terraform-lint-fix's pinned Terraform, has its version in a
+  `*_VERSION` env entry with a Renovate comment. The action's `install_tool.py`, the same file in each action, installs
+  it only when the archive matches the digest in the action's `tools.sha256`, so a version bump fails the tests until
+  that file holds the new release's digests
 - A published action's setup action that downloads a tool gets its own digest check where it has one: setup-tflint's
   `checksums` holds the pinned TFLint's digests, and setup-php's `composer:<version>@sha256:<digest>` the pinned
   Composer's. The comment above a digest names its version, so a version bump fails the tests until the digest moves
-  too. setup-node, setup-python, setup-go, setup-dotnet, setup-bun, setup-terraform, setup-php for the interpreter
-  itself, and setup-buildx for a `buildx-version` the caller names have none, so those tools come unverified, as their
-  steps say.
-  Every published action keeps its setup actions' own caches in the Actions cache off: an explicit false or true where
-  the input is a switch, such as `cache: false` or setup-bun's `no-cache: true`, and no `cache` where the input names a
-  package manager, as setup-node's and setup-python's do
+  too. setup-node, setup-python, setup-go, setup-dotnet, setup-php for the interpreter itself, setup-terraform for a
+  `terraform-version` the caller names, and setup-buildx for a `buildx-version` the caller names have none, so those
+  tools come unverified, as their steps say.
+  Every published action keeps its setup actions' own caches in the Actions cache off: an explicit false where the
+  input is a switch, such as `cache: false`, and no `cache` where the input names a package manager, as setup-node's
+  and setup-python's do
 - A lint action commits fixes, writes counts and names a report to upload only after a run its tool finished, as
   the tool's exit status shows; a run that did not finish fails the step whatever fail-on-error says. Issues that
   remain end the job only after the fixes are committed and the report is uploaded

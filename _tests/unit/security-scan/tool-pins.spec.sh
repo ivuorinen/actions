@@ -1,8 +1,7 @@
 #!/usr/bin/env shellspec
 # Tests for the scanner binaries security-scan installs: the archive each runner platform
-# fetches, and the SHA-256 that tools.sha256 pins for each. The install step runs with a
-# stand-in install_tool.py that records its calls, so nothing is downloaded;
-# install-tool.spec.sh tests the real script.
+# fetches, and the SHA-256 that tools.sha256 pins for each. The install step runs with
+# spec_helper.sh's stand-in install_tool.py, so nothing is downloaded.
 
 Describe "security-scan tool pins"
 ACTION_DIR="${PROJECT_ROOT}/security-scan"
@@ -10,58 +9,29 @@ INSTALL_STEP="Install the scanners"
 
 before() {
   shellspec_setup_test_env "security-scan-tool-pins-$$"
-  STUB_DIR="${RUNNER_TEMP}/stub"
-  mkdir -p "$STUB_DIR"
-  export CALLS="${RUNNER_TEMP}/calls"
-  : >"$CALLS"
-  export FAIL_DOWNLOAD=""
-  # Records each call; a download whose archive name starts with FAIL_DOWNLOAD fails.
-  cat >"${STUB_DIR}/install_tool.py" <<'PY'
-import os
-import sys
-
-with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
-    calls.write(" ".join(sys.argv[1:]) + "\n")
-fail = os.environ.get("FAIL_DOWNLOAD")
-if fail and sys.argv[1] == "download" and os.path.basename(sys.argv[3]).startswith(fail):
-    print("::error::could not download")
-    sys.exit(1)
-PY
+  stand_in_install_tool
 }
 BeforeEach 'before'
 
 after() {
-  unset CALLS STUB_DIR FAIL_DOWNLOAD
+  unset CALLS STUB_DIR FAIL FAIL_ARCHIVE
   shellspec_cleanup_test_env "security-scan-tool-pins-$$"
 }
 AfterEach 'after'
-
-pinned_version() {
-  step_value "$ACTION_DIR" "$INSTALL_STEP" "env.$1"
-}
-
-lines() {
-  printf '%s\n' "$@"
-}
 
 # run_install OS ARCH [RUN_ACTIONLINT]: run the install step as a runner with RUNNER_OS OS
 # and RUNNER_ARCH ARCH would, at the versions the step pins.
 run_install() {
   RUNNER_OS="$1" RUNNER_ARCH="$2" RUN_ACTIONLINT="${3:-true}" ACTION_PATH="$STUB_DIR" \
-    GITLEAKS_VERSION="$(pinned_version GITLEAKS_VERSION)" \
-    TRIVY_VERSION="$(pinned_version TRIVY_VERSION)" \
-    JACTIONLINT_VERSION="$(pinned_version JACTIONLINT_VERSION)" \
+    GITLEAKS_VERSION="$(pinned_version security-scan GITLEAKS_VERSION)" \
+    TRIVY_VERSION="$(pinned_version security-scan TRIVY_VERSION)" \
+    JACTIONLINT_VERSION="$(pinned_version security-scan JACTIONLINT_VERSION)" \
     sh -c "$(step_value "$ACTION_DIR" "$INSTALL_STEP" run)"
 }
 
 # The file name of each archive the install step downloaded, one per line.
 fetched() {
   sed -n 's|^download https://github\.com/[^ ]*/\([^/ ]*\) .*|\1|p' "$CALLS"
-}
-
-# The archive names tools.sha256 pins, sorted.
-pinned_names() {
-  awk '!/^#/ && NF { print $2 }' "${ACTION_DIR}/tools.sha256" | sort -u
 }
 
 # Each archive name the install step fetches on some supported platform, sorted.
@@ -97,9 +67,9 @@ Windows X64 windows_x64 windows_amd64 windows-64bit zip .exe
 End
 
 It "fetches the $1 $2 release archives of all three scanners"
-gitleaks="$(pinned_version GITLEAKS_VERSION)"
-jactionlint="$(pinned_version JACTIONLINT_VERSION)"
-trivy="$(pinned_version TRIVY_VERSION)"
+gitleaks="$(pinned_version security-scan GITLEAKS_VERSION)"
+jactionlint="$(pinned_version security-scan JACTIONLINT_VERSION)"
+trivy="$(pinned_version security-scan TRIVY_VERSION)"
 When call run_install "$1" "$2"
 The status should be success
 Assert downloaded gitleaks/gitleaks "$gitleaks" "gitleaks_${gitleaks}_$3.$6"
@@ -123,11 +93,11 @@ Describe "tools.sha256"
 It "pins exactly the archives the supported platforms fetch"
 When call fetched_on_every_platform
 The status should be success
-The output should equal "$(pinned_names)"
+The output should equal "$(pinned_archives security-scan)"
 End
 
-It "pins each archive with a 64-character SHA-256 in sha256sum format"
-When call awk '!/^#/ && NF && !(NF == 2 && $1 ~ /^[0-9a-f]+$/ && length($1) == 64)' "${ACTION_DIR}/tools.sha256"
+It "pins each archive once, with its own 64-character SHA-256, in sha256sum format"
+When call malformed_pins security-scan
 The output should equal ""
 End
 End
@@ -150,8 +120,8 @@ It "installs no jactionlint when actionlint-enabled is off"
 When call run_install Linux X64 false
 The status should be success
 The output should equal ""
-Assert test "$(fetched)" = "$(lines "gitleaks_$(pinned_version GITLEAKS_VERSION)_linux_x64.tar.gz" \
-  "trivy_$(pinned_version TRIVY_VERSION)_Linux-64bit.tar.gz")"
+Assert test "$(fetched)" = "$(lines "gitleaks_$(pinned_version security-scan GITLEAKS_VERSION)_linux_x64.tar.gz" \
+  "trivy_$(pinned_version security-scan TRIVY_VERSION)_Linux-64bit.tar.gz")"
 Assert output_names gitleaks gitleaks
 Assert test -z "$(grep '^jactionlint=' "$GITHUB_OUTPUT")"
 End
@@ -164,7 +134,7 @@ Assert grep -Eq "^trivy_cache=${RUNNER_TEMP}/security-scan-tools\.[^ /]+/trivy-c
 End
 
 It "installs the other scanners when one fails, names only those installed, and fails"
-FAIL_DOWNLOAD=trivy
+FAIL=download FAIL_ARCHIVE=trivy
 When call run_install Linux X64
 The status should be failure
 The output should include "::error::Could not install: trivy"

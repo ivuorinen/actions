@@ -2,8 +2,7 @@
 # Tests for the tools docker-build sets up. QEMU comes from an upstream action that defaults to
 # `latest`, and that step is `uses:`, which the harness does not execute, so its pin is read from
 # action.yml. The Buildx check, the Trivy install, the scan and its processing are shell steps,
-# run here with stand-ins, so nothing is downloaded; security-scan's install-tool.spec.sh tests
-# install_tool.py.
+# run here with stand-ins, among them spec_helper.sh's install_tool.py, so nothing is downloaded.
 
 Describe "docker-build tool pins"
 ACTION_DIR="${PROJECT_ROOT}/docker-build"
@@ -16,37 +15,19 @@ BUILDX_ERROR="::error::Docker Buildx is required: this runner has none, and the 
 
 before() {
   shellspec_setup_test_env "docker-build-tool-pins-$$"
-  STUB_DIR="${RUNNER_TEMP}/stub"
+  stand_in_install_tool
   BIN_DIR="${RUNNER_TEMP}/bin"
-  mkdir -p "$STUB_DIR" "$BIN_DIR"
+  mkdir -p "$BIN_DIR"
   # The check reads buildx-version with tr, a POSIX utility, so it stays on the check's PATH.
   ln -s "$(command -v tr)" "${BIN_DIR}/tr"
-  export CALLS="${RUNNER_TEMP}/calls"
-  : >"$CALLS"
-  export FAIL=""
-  # Records each call; the subcommand FAIL names fails.
-  cat >"${STUB_DIR}/install_tool.py" <<'PY'
-import os
-import sys
-
-with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
-    calls.write(" ".join(sys.argv[1:]) + "\n")
-if sys.argv[1] == os.environ.get("FAIL"):
-    print("::error::" + sys.argv[1] + " failed")
-    sys.exit(1)
-PY
 }
 BeforeEach 'before'
 
 after() {
-  unset CALLS STUB_DIR BIN_DIR FAIL
+  unset CALLS STUB_DIR BIN_DIR FAIL FAIL_ARCHIVE
   shellspec_cleanup_test_env "docker-build-tool-pins-$$"
 }
 AfterEach 'after'
-
-lines() {
-  printf '%s\n' "$@"
-}
 
 # stand_in NAME STATUS: put a NAME on the check's PATH that exits STATUS.
 stand_in() {
@@ -61,25 +42,16 @@ run_check() {
   BUILDX_VERSION="${1:-}" PATH="$BIN_DIR" /bin/sh -c "$script"
 }
 
-pinned_version() {
-  step_value "$ACTION_DIR" "$INSTALL_STEP" env.TRIVY_VERSION
-}
-
 # run_install OS ARCH: run the install step as a runner with RUNNER_OS OS and RUNNER_ARCH ARCH
 # would, at the version the step pins.
 run_install() {
-  RUNNER_OS="$1" RUNNER_ARCH="$2" ACTION_PATH="$STUB_DIR" TRIVY_VERSION="$(pinned_version)" \
+  RUNNER_OS="$1" RUNNER_ARCH="$2" ACTION_PATH="$STUB_DIR" TRIVY_VERSION="$(pinned_version docker-build TRIVY_VERSION)" \
     sh -c "$(step_value "$ACTION_DIR" "$INSTALL_STEP" run)"
 }
 
 # The file name of each archive the install step downloaded, one per line.
 fetched() {
   sed -n 's|^download https://github\.com/[^ ]*/\([^/ ]*\) .*|\1|p' "$CALLS"
-}
-
-# The archive names tools.sha256 pins, sorted.
-pinned_names() {
-  awk '!/^#/ && NF { print $2 }' "${ACTION_DIR}/tools.sha256" | sort -u
 }
 
 # Each archive name the install step fetches on some supported platform, sorted.
@@ -166,7 +138,7 @@ Windows X64 windows-64bit zip .exe
 End
 
 It "fetches the $1 $2 release archive, installs it once checked, and names the binary"
-version="$(pinned_version)"
+version="$(pinned_version docker-build TRIVY_VERSION)"
 When call run_install "$1" "$2"
 The status should be success
 Assert test "$(fetched)" = "trivy_${version}_$3.$4"
@@ -223,19 +195,13 @@ Describe "tools.sha256"
 It "pins exactly the archives the supported platforms fetch"
 When call fetched_on_every_platform
 The status should be success
-The output should equal "$(pinned_names)"
+The output should equal "$(pinned_archives docker-build)"
 End
 
-It "pins each archive with a 64-character SHA-256 in sha256sum format"
-When call awk '!/^#/ && NF && !(NF == 2 && $1 ~ /^[0-9a-f]+$/ && length($1) == 64)' "${ACTION_DIR}/tools.sha256"
+It "pins each archive once, with its own 64-character SHA-256, in sha256sum format"
+When call malformed_pins docker-build
 The output should equal ""
 End
-End
-
-# security-scan's install-tool.spec.sh tests the script; this keeps docker-build's copy that script.
-It "ships security-scan's install_tool.py unchanged"
-When call cmp "${ACTION_DIR}/install_tool.py" "${PROJECT_ROOT}/security-scan/install_tool.py"
-The status should be success
 End
 
 # Renovate bumps the version through its comment; the tools.sha256 tests above then fail

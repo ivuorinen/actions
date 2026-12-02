@@ -17,9 +17,133 @@ after() {
 }
 AfterEach 'after'
 
-It "sets up the pinned Terraform unless the caller names one"
+# The Install Terraform step is shell, run here with spec_helper.sh's stand-in install_tool.py, so
+# nothing is downloaded.
+Describe "Install Terraform"
+STEP="Install Terraform"
+PLATFORMS="Linux/X64 Linux/ARM64 macOS/X64 macOS/ARM64 Windows/X64 Windows/ARM64"
+BeforeEach 'stand_in_install_tool'
+
+pinned_terraform() {
+  pinned_version terraform-lint-fix DEFAULT_TERRAFORM_VERSION
+}
+
+# run_install OS ARCH [REQUESTED]: run the step as a runner with RUNNER_OS OS and RUNNER_ARCH
+# ARCH would, for the terraform-version REQUESTED, empty by default.
+run_install() {
+  RUNNER_OS="$1" RUNNER_ARCH="$2" ACTION_PATH="$STUB_DIR" REQUESTED_VERSION="${3:-}" \
+    DEFAULT_TERRAFORM_VERSION="$(pinned_terraform)" sh -c "$(step_value "$ACTION_DIR" "$STEP" run)"
+}
+
+# Each zip name the step fetches on some supported platform, sorted.
+fetched_on_every_platform() {
+  for platform in $PLATFORMS; do
+    run_install "${platform%/*}" "${platform#*/}" || return 1
+  done
+  sed -n 's|^download https://releases\.hashicorp\.com/[^ ]*/\([^/ ]*\) .*|\1|p' "$CALLS" | sort -u
+}
+
+# calls_on OS ARCH [REQUESTED]: the step's calls.
+calls_on() {
+  run_install "$@" >/dev/null || return 1
+  recorded_calls
+}
+
+It "pins in tools.sha256 exactly the zips the supported platforms fetch"
+When call fetched_on_every_platform
+The status should be success
+The output should equal "$(pinned_archives terraform-lint-fix)"
+End
+
+It "pins each zip once, with its own 64-character SHA-256, in sha256sum format"
+When call malformed_pins terraform-lint-fix
+The output should equal ""
+End
+
+# Renovate bumps the version through its comment; the tools.sha256 example above then fails
+# until the new release's digests are pinned.
+It "lets Renovate bump the pinned version"
+When call pinned_terraform
+The output should match pattern "[0-9]*.[0-9]*.[0-9]*"
+The contents of file "${ACTION_DIR}/action.yml" should include "# renovate: datasource=github-releases depName=hashicorp/terraform"
+End
+
+Describe "for the pinned version"
+Parameters
+# terraform-version, runner OS, runner architecture, the release's name for that platform, the binary
+"" Linux X64 linux_amd64 terraform
+"" Linux ARM64 linux_arm64 terraform
+"" macOS X64 darwin_amd64 terraform
+"" macOS ARM64 darwin_arm64 terraform
+"" Windows X64 windows_amd64 terraform.exe
+"" Windows ARM64 windows_arm64 terraform.exe
+"pinned" Linux X64 linux_amd64 terraform
+"v-pinned" Linux X64 linux_amd64 terraform
+End
+
+It "installs the $4 zip, asked for as '$1', from the pinned release, alone in a new directory it puts on PATH"
+version=$(pinned_terraform)
+case "$1" in pinned) requested="$version" ;; v-pinned) requested="v${version}" ;; *) requested="" ;; esac
+zip="terraform_${version}_$4.zip"
+download="download https://releases.hashicorp.com/terraform/${version}/${zip} TOOLS/${zip}"
+install="install ${STUB_DIR}/tools.sha256 TOOLS/${zip} $5 TOOLS"
+When call calls_on "$2" "$3" "$requested"
+The status should be success
+The output should equal "$(printf '%s\n' "$download" "$install")"
+The path "$(cat "$GITHUB_PATH")" should be directory
+Assert path_dir_is_empty
+The contents of file "$GITHUB_OUTPUT" should equal ""
+End
+End
+
+Describe "for a version the caller names"
+Parameters
+latest
+1.9.0
+v1.9.0
+1.18.0-rc1
+End
+
+It "downloads nothing for $1, and names it for setup-terraform"
+When call run_install Linux X64 "$1"
+The status should be success
+The output should equal ""
+Assert test ! -s "$CALLS"
+Assert test ! -s "$GITHUB_PATH"
+The contents of file "$GITHUB_OUTPUT" should equal "unpinned=$1"
+End
+End
+
+It "fails on a platform it pins no Terraform for, before downloading anything"
+When call run_install Linux ARM
+The status should be failure
+The output should equal "::error::terraform-lint-fix pins no Terraform binary for ARM on Linux"
+Assert test ! -s "$CALLS"
+Assert test ! -s "$GITHUB_PATH"
+End
+
+Describe "when install_tool.py fails"
+Parameters
+download
+install
+End
+
+It "fails at the $1, and puts nothing on PATH"
+FAIL="$1"
+When call run_install Linux X64
+The status should be failure
+The output should include "::error::$1 failed"
+Assert test ! -s "$GITHUB_PATH"
+End
+End
+End
+
+# setup-terraform runs only for the version Install Terraform left to it, and installs that one.
+It "sets up only a version the caller names, through setup-terraform"
+When call step_value "$ACTION_DIR" "Setup Terraform" if
+The output should equal "steps.install-terraform.outputs.unpinned != ''"
 The contents of file "${ACTION_DIR}/action.yml" should include \
-  'terraform_version: ${{ inputs.terraform-version || env.DEFAULT_TERRAFORM_VERSION }}'
+  'terraform_version: ${{ steps.install-terraform.outputs.unpinned }}'
 End
 
 It "sets up the pinned TFLint unless the caller names one"

@@ -95,7 +95,8 @@ When call grep -nE 'actions/cache|cache-hit|path:[[:space:]]*node_modules' "$ACT
 The status should be failure
 End
 
-# dependency-cache/caches.spec.sh checks that no setup-node or setup-bun step keeps a cache.
+# dependency-cache/caches.spec.sh checks that no setup-node step keeps a cache; Bun comes from its
+# release zip, which nothing caches.
 
 Describe "lockfile-strict install"
 Parameters
@@ -118,6 +119,11 @@ for _f in $1; do : >"$_f"; done
 mock_command corepack "*" ""
 [ "$4" = "-" ] || mock_command yarn "--version" "$4"
 mock_command "$2" "$3" "ran: $2 $3"
+# python3 runs the empty validate.py and, for Bun, install_tool.py, which bun-install's spec tests,
+# on the platform a runner names.
+mock_command python3 "validate.py" ""
+mock_command python3 "*/install_tool.py *" ""
+export RUNNER_OS=Linux RUNNER_ARCH=X64
 
 When call run_all_owned_steps "${ACTION_DIR}"
 The status should be success

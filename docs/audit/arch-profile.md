@@ -8,16 +8,18 @@ Generated: 2026-11-21
 
 Evidence:
 
-- 25 action directories at the repository root, each with its own `action.yml`, a generated `README.md` and a
-  generated `validate.py`. No action `uses:` another action of this repository: 0 references of the form
-  `ivuorinen/actions/<name>@<sha>` across `*/action.yml`.
+- Each action is a directory at the repository root with its own `action.yml`, a generated `README.md` and a
+  generated `validate.py`. No action `uses:` another action of this repository: no `*/action.yml` holds a reference of
+  the form `ivuorinen/actions/<name>@<sha>`.
 - An action keeps the tools and helpers it runs in its own directory: npm locks (`biome-lint`, `eslint-lint`,
   `prettier-lint`), hash-locked Python requirements (`ansible-lint-fix`, `pre-commit`, `python-lint-fix`), release
-  binaries checked against `tools.sha256` by `install_tool.py` (`docker-build`, `security-scan`), and single-purpose
-  scripts (`python-lint-fix/flake8_to_sarif.py`, `security-scan/inline_allows.mjs`, `sync-labels/sync.py`).
-- `docker-build/install_tool.py` and `security-scan/install_tool.py` are byte-identical copies, one per action, so
-  each action stays usable from its own directory; a test compares them.
-- `_tests/unit/<action>/` exists for each of the 25 actions, beside directories for shared components
+  binaries checked against `tools.sha256` by `install_tool.py` (Bun in `eslint-lint`, `npm-publish`,
+  `npm-semantic-release`, `pr-lint` and `prettier-lint`, the pinned Terraform in `terraform-lint-fix`, Trivy in
+  `docker-build`, the scanners in `security-scan`), and single-purpose scripts (`python-lint-fix/flake8_to_sarif.py`,
+  `security-scan/inline_allows.mjs`, `sync-labels/sync.py`).
+- Each of those actions holds a byte-identical copy of `install_tool.py`, so each stays usable from its own directory;
+  a test compares every copy with security-scan's.
+- `_tests/unit/<action>/` exists for each action, beside directories for shared components
   (`_harness`, `claude-hooks`, `posix-shell`, `tool-version-pins`, ...).
 - Shared code lives outside the actions and reaches them only at build time: `_validation/` generates each
   `validate.py`, `_tools/` holds release and maintenance scripts, and `_tests/shared/` serves the test suite.
@@ -26,7 +28,7 @@ Evidence:
 
 Evidence:
 
-- Every action runs its `validate.py` as step 0 of `runs.steps` (25 of 25), before any checkout, which
+- Every action runs its `validate.py` as step 0 of `runs.steps`, before any checkout, which
   `_tests/unit/validate-order/order.spec.sh` enforces.
 - The steps after it follow one order: checkout when the action needs the repository, tool setup or install,
   the tool run, then outputs, reports and uploads. Each step passes state forward through `GITHUB_OUTPUT`,
@@ -56,8 +58,8 @@ through an identical copy that a test keeps identical, never through a runtime r
 ## Inferred Structural Rules
 
 1. **Action isolation**: an action never reads another action's files and never `uses:` another action of this
-   repository. Code two actions need is generated into both, or copied into both with a test that keeps the copies
-   byte-identical (`install_tool.py`).
+   repository. Code more than one action needs is generated into each, or copied into each with a test that keeps the
+   copies byte-identical (`install_tool.py`).
 2. **Validation gate**: an action that accepts inputs runs its own `validate.py` as the first step, before
    `actions/checkout`, with no `if:` condition that could skip it.
 3. **Single source for validation**: every check (regex, enum, range) is defined in `_validation/kit/`, and each
@@ -80,14 +82,15 @@ through an identical copy that a test keeps identical, never through a runtime r
 
 ## Ambiguities & Contradictions
 
-- **Duplication by design**: a file a published action runs lives in that action's directory, as Rule 1 requires, so
-  `install_tool.py` (docker-build, security-scan) and `fence_output.sh` (biome-lint, security-scan) exist twice and
-  `install_node_dependencies.sh` (pr-lint, eslint-lint, prettier-lint) three times. A spec compares each copy with one
-  of the others with `cmp`. The pull request comment lookup exists twice: security-scan's `inline_allows.mjs`, and
-  the local `sticky-comment` action, which the workflows' own comments go through. The code span a name is shown in
-  has two implementations, by two methods: `shown` in `inline_allows.mjs` escapes a line break and turns a backtick
-  into `'`, and `codeSpan` in compress-images' `compress_images.mjs`, which `security-suite.yml` imports, fences a
-  backtick with a longer run and turns a line break into a space.
+- **Duplication by design**: a file a published action runs lives in that action's directory, as Rule 1 requires. So
+  every action that installs a release binary has its own `install_tool.py`, and `fence_output.sh` (biome-lint,
+  security-scan) and `install_node_dependencies.sh` (pr-lint, eslint-lint, prettier-lint) exist in each action that
+  runs them. A spec compares each copy with one of the others with `cmp`. The pull request comment lookup exists
+  twice: security-scan's `inline_allows.mjs`, and the local `sticky-comment` action, which the workflows' own comments
+  go through. The code span a name is shown in has two implementations, by two methods: `shown` in
+  `inline_allows.mjs` escapes a line break and turns a backtick into `'`, and `codeSpan` in compress-images'
+  `compress_images.mjs`, which `security-suite.yml` imports, fences a backtick with a longer run and turns a line
+  break into a space.
 - **Generated files inside modules**: `validate.py` and `README.md` sit in each action directory but are owned by
   `_validation/` and `gh-action-readme`. Pre-tool hooks block hand edits to both.
 - **Repository-level actions outside the catalog**: each directory under `.github/actions/` is a local composite
