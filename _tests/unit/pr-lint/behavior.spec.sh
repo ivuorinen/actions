@@ -239,18 +239,7 @@ The status should be success
 The stdout should include "Dependencies installed successfully"
 End
 
-Describe "Corepack settings from the checkout"
-Parameters
-"Install Package Manager (Fallback)"
-"Install Node Dependencies"
-End
-
-# A step's COREPACK_ENV_FILE, which a .corepack.env in the checkout must not override.
-It "ignores them in $1"
-When call step_value "$ACTION_DIR" "$1" env.COREPACK_ENV_FILE
-The output should equal "0"
-End
-End
+# corepack/settings.spec.sh checks each step in which the action runs corepack or a pnpm or yarn shim.
 
 Describe "yarn"
 Parameters
@@ -292,11 +281,42 @@ End
 End
 
 Describe "PHP dependency install"
-It "installs without composer scripts or plugins"
-mock_command composer "install --no-progress --prefer-dist --no-interaction --no-scripts --no-plugins" ""
+# The harness resolves no format() or toJSON(), which build the step's COMPOSER_AUTH, so this
+# runs the step's script with a composer that records its arguments.
+install_php() {
+  bin="${SHELLSPEC_TMPBASE}/composer-bin"
+  rm -rf "$bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/calls"\n' "$bin" >"$bin/composer"
+  chmod +x "$bin/composer"
+  PATH="$bin:$PATH" sh -c "$(step_value "$ACTION_DIR" "install-php" run)" && cat "$bin/calls"
+}
 
-When call run_step "${ACTION_DIR}" "install-php"
+It "installs without composer scripts or plugins"
+When call install_php
 The status should be success
+The output should equal "install --no-progress --prefer-dist --no-interaction --no-scripts --no-plugins"
+End
+
+# The runner hands an action each input, defaults included, as an INPUT_ variable, and
+# github-token defaults to the workflow token, which would then reach setup-php's install scripts.
+It "gives setup-php an empty token in so many words"
+When call step_value "$ACTION_DIR" "Setup PHP" with
+The output should include '"github-token": ""'
+End
+
+# setup-php writes GITHUB_TOKEN to ~/.composer/auth.json, where it outlives the job on a
+# self-hosted runner, or, when that is unset, its github-token input. An empty GITHUB_TOKEN
+# counts as set, so one the caller's job sets is not written.
+It "gives setup-php an empty GITHUB_TOKEN, and no other environment"
+When call step_value "$ACTION_DIR" "Setup PHP" env
+The output should equal '{"GITHUB_TOKEN": ""}'
+End
+
+# php-tests builds the same COMPOSER_AUTH, and its specs check the JSON it makes.
+It "gives the token to the composer install alone, as COMPOSER_AUTH"
+When call step_value "$ACTION_DIR" "install-php" env.COMPOSER_AUTH
+The output should equal "\${{ format('{{\"github-oauth\":{{\"github.com\":{0}}}}}', toJSON(inputs.token || github.token)) }}"
 End
 End
 

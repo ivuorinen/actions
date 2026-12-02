@@ -61,6 +61,11 @@ def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
     return "contains invalid path characters"
 
 
+def _is_release_version(value: str) -> bool:
+    """Return True for a Terraform or TFLint release: ``[v]X.Y.Z[-prerelease]``."""
+    return re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", value) is not None
+
+
 def _int_in_range(value: str, low: int, high: int) -> str | None:
     """Accept ``value`` iff it is plain digits within ``[low, high]``.
 
@@ -159,12 +164,24 @@ def check_report_format(value: str) -> str | None:
 
 
 def check_terraform_version(value: str) -> str | None:
-    """Terraform/tflint version: ``X.Y.Z`` with optional ``-prerelease``, or ``latest``."""
-    if _skip(value) or value.lower() == "latest":
-        return None
-    if re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", value):
+    """Terraform version: a release version, or ``latest`` in any case.
+
+    setup-terraform takes any value that is not a version range for the newest release.
+    """
+    if _skip(value) or value.lower() == "latest" or _is_release_version(value):
         return None
     return 'must be a version like 1.5.7 or "latest"'
+
+
+def check_tflint_version(value: str) -> str | None:
+    """TFLint version: a release version, or ``latest`` in lowercase only.
+
+    setup-tflint compares the input with ``latest`` case-sensitively and reads any other value
+    as a release tag, so ``LATEST`` would fail only at the download.
+    """
+    if _skip(value) or value == "latest" or _is_release_version(value):
+        return None
+    return 'must be a version like 0.50.0 or "latest", in lowercase'
 
 
 def check_username(value: str) -> str | None:
@@ -188,7 +205,7 @@ CHECKS = {
     "format": check_report_format,
     "max-retries": check_numeric_range_1_10,
     "terraform-version": check_terraform_version,
-    "tflint-version": check_terraform_version,
+    "tflint-version": check_tflint_version,
     "token": check_github_token,
     "username": check_username,
     "working-directory": check_file_path,

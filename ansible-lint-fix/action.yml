@@ -99,6 +99,11 @@ runs:
           echo "No Ansible files detected. Skipping lint and fix."
         fi
 
+    # setup-python downloads Python without checking it against a digest, and has no option to, so
+    # Python comes unverified, unlike the release binaries the actions install through
+    # install_tool.py. A Python already in the runner's tool cache is used unchecked: on a
+    # GitHub-hosted runner, the image's own; only a self-hosted runner can keep one from an
+    # earlier job.
     - name: Setup Python
       if: steps.check-files.outputs.files_found == 'true'
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

@@ -65,6 +65,7 @@ When call run_step "${ACTION_DIR}" "detect-php-version"
 The status should be success
 The stderr should include "Found PHP version in .php-version: $1"
 Assert expect_output composer-version "$(pinned_version php-tests "$2")"
+Assert expect_output composer-sha256 "$(pinned_version php-tests "${2%_VERSION}_SHA256")"
 End
 End
 
@@ -75,6 +76,7 @@ When call run_step "${ACTION_DIR}" "detect-php-version"
 The status should be success
 The stderr should include "Using default PHP version: 7"
 Assert expect_output composer-version "$(pinned_version php-tests COMPOSER_LTS_VERSION)"
+Assert expect_output composer-sha256 "$(pinned_version php-tests COMPOSER_LTS_SHA256)"
 End
 
 It "picks the current Composer for the pinned PHP"
@@ -82,10 +84,34 @@ When call run_step "${ACTION_DIR}" "detect-php-version"
 The status should be success
 The stderr should include "Using default PHP version"
 Assert expect_output composer-version "$(pinned_version php-tests COMPOSER_TOOL_VERSION)"
+Assert expect_output composer-sha256 "$(pinned_version php-tests COMPOSER_TOOL_SHA256)"
 End
 End
 
-It "sets up the Composer the detect step chose"
-The contents of file "${ACTION_DIR}/action.yml" should include 'tools: composer:${{ steps.detect-php-version.outputs.composer-version }}'
+It "sets up the Composer the detect step chose, checked against its digest"
+The contents of file "${ACTION_DIR}/action.yml" should include \
+  'tools: composer:${{ steps.detect-php-version.outputs.composer-version }}@sha256:${{ steps.detect-php-version.outputs.composer-sha256 }}'
+End
+
+# setup-php refuses a composer.phar whose SHA-256 is not the one pinned with its version.
+Describe "the Composer digest pinned with"
+Parameters
+COMPOSER_TOOL_VERSION
+COMPOSER_LTS_VERSION
+End
+
+It "$1 is a SHA-256"
+sha256_of() {
+  pinned_version php-tests "${1%_VERSION}_SHA256" | grep -E -x '[0-9a-f]{64}'
+}
+When call sha256_of "$1"
+The status should be success
+The output should be present
+End
+
+It "$1 belongs to that version"
+When call digest_pin_version php-tests "${1%_VERSION}_SHA256"
+The output should equal "$(pinned_version php-tests "$1")"
+End
 End
 End

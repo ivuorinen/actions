@@ -364,7 +364,7 @@ SPECS: dict[str, ActionSpec] = {
             "format": "report_format",
             "max-retries": "numeric_range_1_10",
             "terraform-version": "terraform_version",
-            "tflint-version": "terraform_version",
+            "tflint-version": "tflint_version",
             "token": "github_token",
             "username": "username",
             "working-directory": "file_path",

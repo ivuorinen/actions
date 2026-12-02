@@ -105,6 +105,11 @@ runs:
             ;;
         esac
 
+    # setup-node downloads Node.js without checking it against a digest, and has no option to, so
+    # Node.js comes unverified, unlike the release binaries the actions install through
+    # install_tool.py. A Node.js already in the runner's tool cache is used unchecked: on a
+    # GitHub-hosted runner, the image's own; only a self-hosted runner can keep one from an
+    # earlier job.
     - name: Setup Node.js
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:

@@ -26,9 +26,9 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter | Description                                                      | Required | Default |
-| --------- | ---------------------------------------------------------------- | -------- | ------- |
-| `token`   | GitHub token for authentication. Defaults to the workflow token. | ❌       | -       |
+| Parameter | Description                                                                                                                                                                                                                                                                               | Required | Default |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `token`   | GitHub token for authentication. The repository's own code can read it: MegaLinter, which holds the token, runs the PRE_COMMANDS the checkout's config names, and that config can pass the token to them. Give it no more access than that code may have. Defaults to the workflow token. | ❌       | -       |
 
 ## 📤 Outputs
 

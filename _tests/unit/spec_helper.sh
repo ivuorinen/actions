@@ -353,13 +353,23 @@ pinned_version() {
   sed -n -E "s/^[[:space:]]+${2}:[[:space:]]+'([^']+)'.*/\1/p" "${PROJECT_ROOT}/${1}/action.yml" | head -n 1
 }
 
+# Version a digest pin belongs to: the first x.y.z, with or without a v, in the comments right
+# above `NAME:` in an action's action.yml. Renovate bumps a version and leaves its digests, so a
+# spec compares this with the version's pinned_version, and the bump fails until both move.
+digest_pin_version() {
+  awk -v key="${2}:" '
+    $1 ~ /^#/ { comments = comments " " $0; next }
+    $1 == key { print comments; exit }
+    { comments = "" }' "${PROJECT_ROOT}/${1}/action.yml" | grep -o -E 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
+}
+
 # Give a step run by run_step the package manager its detect-pm step would report.
 use_package_manager() {
   export HARNESS_STEP_OUTPUTS="{\"detect-pm\":{\"outputs\":{\"package-manager\":\"$1\"}}}"
 }
 
 # Export all new simplified helpers (functions are moved above)
-export -f validate_action_yml_quiet validate_input_python pinned_version use_package_manager
+export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version use_package_manager
 
 # Removed EXIT trap setup to avoid conflicts with ShellSpec
 # ShellSpec handles its own cleanup, and our framework cleanup is handled in setup.sh

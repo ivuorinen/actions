@@ -172,6 +172,15 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
   has its version in a `*_VERSION` env entry with a Renovate comment. The action's `install_tool.py`, the same file in
   each action, installs it only when the archive matches the digest in the action's `tools.sha256`, so a version bump
   fails the tests until that file holds the new release's digests
+- A published action's setup action that downloads a tool gets its own digest check where it has one: setup-tflint's
+  `checksums` holds the pinned TFLint's digests, and setup-php's `composer:<version>@sha256:<digest>` the pinned
+  Composer's. The comment above a digest names its version, so a version bump fails the tests until the digest moves
+  too. setup-node, setup-python, setup-go, setup-dotnet, setup-bun, setup-terraform, setup-php for the interpreter
+  itself, and setup-buildx for a `buildx-version` the caller names have none, so those tools come unverified, as their
+  steps say.
+  Every published action keeps its setup actions' own caches in the Actions cache off: an explicit false or true where
+  the input is a switch, such as `cache: false` or setup-bun's `no-cache: true`, and no `cache` where the input names a
+  package manager, as setup-node's and setup-python's do
 - A lint action commits fixes, writes counts and names a report to upload only after a run its tool finished, as
   the tool's exit status shows; a run that did not finish fails the step whatever fail-on-error says. Issues that
   remain end the job only after the fixes are committed and the report is uploaded
@@ -210,7 +219,7 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 
 **Conventions** (in `spec.py`): `token`→GitHub token, `*-version`→SemVer/CalVer, `email`→format, `*-file`→path, `dry-run`/`push`→bool, `architectures`→Docker, `*-retries`→range
 
-**Version Types**: semantic_version, strict_semantic_version, no_prefix_version, calver_version, dotnet_version, terraform_version, node_version, go_version
+**Version Types**: semantic_version, strict_semantic_version, no_prefix_version, calver_version, dotnet_version, terraform_version, tflint_version, node_version, go_version
 
 **CalVer Support**: YYYY.MM.PATCH, YYYY.MM.DD, YYYY.0M.0D, YY.MM.MICRO, YYYY.MM, YYYY-MM-DD
 

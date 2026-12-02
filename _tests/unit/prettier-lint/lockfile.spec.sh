@@ -106,22 +106,5 @@ End
 
 End
 
-# Corepack loads a .corepack.env from the checkout in every step that runs corepack or a
-# pnpm or yarn shim, and it can name the registry and turn off the signature check.
-Describe "Corepack settings from the checkout"
-Parameters
-"Enable Corepack"
-"Install Package Manager"
-"Install Dependencies"
-"Install Prettier Plugins"
-"Ensure Prettier"
-"Run Prettier Check"
-"Run Prettier Fix"
-End
-
-It "are ignored in $1"
-When call step_value "$ACTION_DIR" "$1" env.COREPACK_ENV_FILE
-The output should equal "0"
-End
-End
+# corepack/settings.spec.sh checks each step in which the action runs corepack or a pnpm or yarn shim.
 End

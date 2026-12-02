@@ -13,11 +13,15 @@ branding:
 
 inputs:
   terraform-version:
-    description: 'Terraform version to use (empty: the version pinned in this action, "latest": the newest release)'
+    description: >-
+      Terraform version to use (empty: the version pinned in this action, "latest": the newest release). Every version
+      installs unverified: setup-terraform checks Terraform against no digest
     required: false
     default: ''
   tflint-version:
-    description: 'TFLint version to use (empty: the version pinned in this action, "latest": the newest release)'
+    description: >-
+      TFLint version to use (empty: the version pinned in this action, "latest": the newest release). Only the pinned
+      version is checked against SHA-256 digests; another one installs unverified
     required: false
     default: ''
   working-directory:
@@ -131,6 +135,9 @@ runs:
 
         printf 'found=%s\n' "true" >> "$GITHUB_OUTPUT"
 
+    # setup-terraform downloads Terraform without checking it against a digest, and has no option
+    # to, so Terraform comes unverified, unlike the release binaries the actions install through
+    # install_tool.py.
     - name: Setup Terraform
       if: steps.check-files.outputs.found == 'true'
       uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -169,8 +176,29 @@ runs:
       env:
         # renovate: datasource=github-releases depName=terraform-linters/tflint
         DEFAULT_TFLINT_VERSION: 'v0.65.0'
+        # The SHA-256 of every v0.65.0 release zip, in the order of that release's checksums.txt
+        # (macOS, Linux and Windows), checked against the zips. Update them with
+        # DEFAULT_TFLINT_VERSION; the tests fail until the version named here is that one.
+        DEFAULT_TFLINT_SHA256: |
+          27696ea23ed77c1918945147ebfe6485a74f58560b9557ccecc77379205702c5
+          5a71c63481ba56760864298011fdb7317a9ae80a0bbaeceefa35883c7f62ac71
+          0b98a2ba6251d7bdb910df675f5da7ad01b5f68f754847df79fc696eff1d7c0f
+          d4c545ed2e29d6338604b586f34f544f380f70f243aa72f7b484713835eaec61
+          6349cefa253b938a9c468f3fa88cb6dece7a2532961e96edf4c48f7170d972d2
+          843017c47a98be1de4d88fa038daa293770fe25cd01656c4f08b2e30d1d3b3a0
+          7fa68d755de67547016a6a04ee9fef8d2aaea66ec434a0140a59a1a419e5269e
+          292e760adf0e9c7e0f10ddeb0f6add67fd6d2c68b5449fdf766ff6ffddce465c
       with:
         tflint_version: ${{ inputs.tflint-version || env.DEFAULT_TFLINT_VERSION }}
+        # setup-tflint refuses a downloaded zip whose SHA-256 is none of these, for the pinned
+        # version with or without its v. A tflint-version the caller names has no digests pinned
+        # here, so it installs unverified, as the input says. A TFLint already in the runner's tool
+        # cache is used unchecked, which only a self-hosted runner can keep from an earlier job.
+        checksums: >-
+          ${{ (inputs.tflint-version == '' || inputs.tflint-version == env.DEFAULT_TFLINT_VERSION
+          || format('v{0}', inputs.tflint-version) == env.DEFAULT_TFLINT_VERSION) && env.DEFAULT_TFLINT_SHA256 || '' }}
+        # Off by default, and off here in so many words, as every setup action's cache switch is.
+        cache: false
 
     # Without a TFLINT_PLUGIN_DIR, TFLint installs plugins under the runner user's home, which
     # self-hosted runners share between jobs. The Initialize and Run steps get a new directory of

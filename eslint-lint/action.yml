@@ -151,6 +151,11 @@ runs:
         printf 'package-manager=%s\n' "$package_manager" >> "$GITHUB_OUTPUT"
         echo "Detected package manager: $package_manager"
 
+    # setup-node downloads Node.js without checking it against a digest, and has no option to, so
+    # Node.js comes unverified, unlike the release binaries the actions install through
+    # install_tool.py. A Node.js already in the runner's tool cache is used unchecked: on a
+    # GitHub-hosted runner, the image's own; only a self-hosted runner can keep one from an
+    # earlier job.
     - name: Setup Node.js
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
@@ -158,9 +163,10 @@ runs:
         # setup-node would restore and save the package manager's cache from any event.
         package-manager-cache: false
 
-    # Every step that runs corepack or a pnpm or yarn shim sets COREPACK_ENV_FILE: otherwise
-    # Corepack takes settings, such as the registry it fetches the package manager from and
-    # whether it checks its signature, from a .corepack.env in the checkout.
+    # Every step in which the action runs corepack, or a pnpm or yarn shim, sets COREPACK_ENV_FILE:
+    # otherwise Corepack takes settings, such as the registry it fetches the package manager from
+    # and whether it checks its signature, from a .corepack.env in the checkout. A shim that the
+    # repository's own code runs, from a lifecycle script say, reads settings the repository chose.
     - name: Enable Corepack
       shell: sh
       env:
@@ -197,6 +203,12 @@ runs:
             ;;
         esac
 
+    # setup-bun downloads Bun without checking it against a digest, and has no option to, so Bun
+    # comes unverified, unlike the release binaries the actions install through install_tool.py.
+    # no-cache keeps it from restoring Bun from the Actions cache, which another run could have
+    # saved, or saving one. It first runs whatever bun is already in the runner user's home, to
+    # read its version, and keeps it if that matches, all unchecked; only a self-hosted runner can
+    # keep one from an earlier job.
     - name: Setup Bun
       if: steps.detect-pm.outputs.package-manager == 'bun'
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -205,6 +217,7 @@ runs:
         BUN_VERSION: '1.4.4'
       with:
         bun-version: ${{ env.BUN_VERSION }}
+        no-cache: true
 
     # Installed for ESLint to read its plugins and configs, so no install scripts, hooks or
     # builds run; install_node_dependencies.sh, pr-lint's, says how for each package manager.
@@ -221,7 +234,6 @@ runs:
       env:
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         ACTION_PATH: ${{ github.action_path }}
-        # Otherwise Corepack takes settings from a .corepack.env in the checkout.
         COREPACK_ENV_FILE: '0'
       run: |
         set -eu

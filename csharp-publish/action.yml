@@ -162,6 +162,11 @@ runs:
         printf 'detected-version=%s\n' "$detected_version" >> "$GITHUB_OUTPUT"
         echo "Final detected .NET version: $detected_version" >&2
 
+    # setup-dotnet downloads the .NET SDK without checking it against a digest, and has no option
+    # to, so the SDK comes unverified, unlike the release binaries the actions install through
+    # install_tool.py. An SDK of this version already where setup-dotnet installs is used
+    # unchecked: on a GitHub-hosted runner, the image's own; only a self-hosted runner can keep
+    # one from an earlier job.
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
