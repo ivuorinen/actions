@@ -85,6 +85,12 @@ This repository includes several security-focused workflows:
    - Runs on pushes to `main` and weekly on Saturdays
    - Uploads its SARIF report to code scanning
 
+6. **Security Scan** (a job of `test-actions.yml`)
+   - Runs TruffleHog on every pull request to `main`, over the commits it brings; on pushes to `main` that change an
+     action, the tests or the repository's tooling, over the pushed commits; and on manual runs, over the whole history
+   - Fails on a verified secret, and fails the workflow's Test Summary check with it
+   - Runs shellcheck on the repository's shell scripts
+
 ## Security Reports
 
 Security scan results are available as:
