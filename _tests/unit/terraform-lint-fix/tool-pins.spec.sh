@@ -27,6 +27,31 @@ The contents of file "${ACTION_DIR}/action.yml" should include \
   'tflint_version: ${{ inputs.tflint-version || env.DEFAULT_TFLINT_VERSION }}'
 End
 
+# setup-tflint refuses a zip whose SHA-256 is none of the checksums it gets. Only the pinned
+# version has digests here, spelled with or without its v; a version the caller names gets none,
+# and installs unverified.
+It "checks the pinned TFLint's zip against the digests it pins, and only that version"
+pinned="inputs.tflint-version == '' || inputs.tflint-version == env.DEFAULT_TFLINT_VERSION"
+pinned="$pinned || format('v{0}', inputs.tflint-version) == env.DEFAULT_TFLINT_VERSION"
+When call step_value "$ACTION_DIR" "Setup TFLint" with.checksums
+The output should equal "\${{ ($pinned) && env.DEFAULT_TFLINT_SHA256 || '' }}"
+End
+
+# TFLint v0.65.0 publishes eight zips: macOS on x64 and arm64, Linux on x86, x64, arm and
+# arm64, Windows on x86 and x64. A runner whose zip has no digest here could not install TFLint.
+It "pins a different SHA-256 for each of the release's zips"
+digests() {
+  step_value "$ACTION_DIR" "Setup TFLint" env.DEFAULT_TFLINT_SHA256 | grep -E -x '[0-9a-f]{64}' | sort -u | wc -l | tr -d ' '
+}
+When call digests
+The output should equal "8"
+End
+
+It "pins the digests of the version it sets up"
+When call digest_pin_version terraform-lint-fix DEFAULT_TFLINT_SHA256
+The output should equal "$(pinned_version terraform-lint-fix DEFAULT_TFLINT_VERSION)"
+End
+
 Describe "Run TFLint"
 before_lint() {
   export INPUT_WORKING_DIRECTORY="." INPUT_CONFIG_FILE=".tflint.hcl" INPUT_FORMAT="sarif" INPUT_FAIL_ON_ERROR="true"

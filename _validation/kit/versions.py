@@ -96,13 +96,30 @@ def check_dotnet_version(value: str) -> str | None:
     return "must be a .NET version (e.g. 8.0, 8.0.100, 8.0.x)"
 
 
+def _is_release_version(value: str) -> bool:
+    """Return True for a Terraform or TFLint release: ``[v]X.Y.Z[-prerelease]``."""
+    return re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", value) is not None
+
+
 def check_terraform_version(value: str) -> str | None:
-    """Terraform/tflint version: ``X.Y.Z`` with optional ``-prerelease``, or ``latest``."""
-    if _skip(value) or value.lower() == "latest":
-        return None
-    if re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", value):
+    """Terraform version: a release version, or ``latest`` in any case.
+
+    setup-terraform takes any value that is not a version range for the newest release.
+    """
+    if _skip(value) or value.lower() == "latest" or _is_release_version(value):
         return None
     return 'must be a version like 1.5.7 or "latest"'
+
+
+def check_tflint_version(value: str) -> str | None:
+    """TFLint version: a release version, or ``latest`` in lowercase only.
+
+    setup-tflint compares the input with ``latest`` case-sensitively and reads any other value
+    as a release tag, so ``LATEST`` would fail only at the download.
+    """
+    if _skip(value) or value == "latest" or _is_release_version(value):
+        return None
+    return 'must be a version like 0.50.0 or "latest", in lowercase'
 
 
 def check_node_version(value: str) -> str | None:

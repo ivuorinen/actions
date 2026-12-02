@@ -137,8 +137,14 @@ CASES: dict[str, dict[str, list[str]]] = {
         "invalid": ["v8", "8.0.0.0", "abc"],
     },
     "terraform_version": {
-        "valid": ["1.5.7", "1.5.7-rc1", "v1.5.7", "latest"],
+        # setup-terraform takes any value that is not a version range for the newest release
+        "valid": ["1.5.7", "1.5.7-rc1", "v1.5.7", "latest", "LATEST"],
         "invalid": ["1.5", "abc"],
+    },
+    "tflint_version": {
+        "valid": ["0.50.0", "0.50.0-rc1", "v0.50.0", "latest"],
+        # setup-tflint matches latest case-sensitively and reads anything else as a release tag
+        "invalid": ["0.50", "abc", "LATEST", "Latest", "V0.50.0"],
     },
     "node_version": {
         "valid": [
@@ -1130,6 +1136,7 @@ SCALAR_CHECKS = [
     "semantic_version",
     "strict_semantic_version",
     "terraform_version",
+    "tflint_version",
 ]
 # A secret's example is a `${{ }}` reference, because a reader must never paste the secret
 # itself. The runner expands it before validate.py runs, so the check sees the secret and
@@ -1315,6 +1322,8 @@ def test_brace_expansions_keep_unbalanced_braces_literal(item, expansions):
         ("no_prefix_version", "1.0.0+build", True),
         ("terraform_version", "1.0.0-rc.1", True),
         ("terraform_version", "1.0.0+build", False),
+        ("tflint_version", "1.0.0-rc.1", True),
+        ("tflint_version", "1.0.0+build", False),
         ("dotnet_version", "8.0.100-rc.1", True),
         ("dotnet_version", "8.0.100+build", False),
         ("calver_version", "v2025.04.05-rc.1", False),

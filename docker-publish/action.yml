@@ -171,6 +171,9 @@ runs:
         # renovate: datasource=docker depName=moby/buildkit
         BUILDKIT_IMAGE_TAG: 'v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe'
       with:
+        # Check for Buildx stops a runner with no Buildx, so nothing is downloaded to cache; off
+        # all the same, as in every setup action.
+        cache-binary: false
         # A no-op flag that has to stay non-empty: an empty value restores setup-buildx's
         # defaults, which allow insecure entitlements on the daemon.
         buildkitd-flags: '--oci-worker=auto'

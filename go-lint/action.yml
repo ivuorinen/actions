@@ -112,6 +112,10 @@ runs:
         fi
         python3 validate.py
 
+    # setup-go downloads Go without checking it against a digest, and has no option to, so Go
+    # comes unverified, unlike the release binaries the actions install through install_tool.py.
+    # A Go already in the runner's tool cache is used unchecked: on a GitHub-hosted runner, the
+    # image's own; only a self-hosted runner can keep one from an earlier job.
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       env:

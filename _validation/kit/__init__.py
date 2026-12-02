@@ -176,6 +176,7 @@ EXAMPLES = {
     "severity_enum": "HIGH,CRITICAL",
     "strict_semantic_version": "1.2.3",
     "terraform_version": "1.5.7",
+    "tflint_version": "0.50.0",
     "timeout_with_unit": "5m",
     "username": "github-actions",
 }

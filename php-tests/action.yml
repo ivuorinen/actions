@@ -142,10 +142,16 @@ runs:
         # renovate: datasource=github-tags depName=php/php-src extractVersion=^php-(?<version>\d+\.\d+)\.\d+$
         DEFAULT_VERSION: '8.5'
         # renovate: datasource=github-releases depName=composer/composer
-        COMPOSER_TOOL_VERSION: '2.11.1'
+        COMPOSER_TOOL_VERSION: '2.11.3'
+        # The SHA-256 of composer.phar 2.11.3, as its GitHub release and getcomposer.org give it
+        # and as the phar hashes. setup-php refuses a download that does not match. Update it with
+        # the version; the tests fail until the version named here is that one.
+        COMPOSER_TOOL_SHA256: '04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec'
         # Composer 2.3 and later need PHP 7.2.5; the 2.2 LTS line still runs on older PHP.
         # renovate: datasource=github-releases depName=composer/composer versioning=regex:^(?<major>2)\.(?<minor>2)\.(?<patch>\d+)$
-        COMPOSER_LTS_VERSION: '2.2.32'
+        COMPOSER_LTS_VERSION: '2.2.33'
+        # The SHA-256 of composer.phar 2.2.33, found and checked as the one above.
+        COMPOSER_LTS_SHA256: '3f0f2015a715f39cf0d8f9fd14ff5f9c675d965bd042301ea18b20b95f565423'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to validate detected versions"; exit 1; }
@@ -255,11 +261,22 @@ runs:
         # choice is made here: PHP below 7.2 gets the 2.2 LTS line, the last that runs on it. A
         # bare 7 can mean 7.0, and 2.2 runs on every PHP 7, so it gets that line too.
         case "$detected_version" in
-          5 | 5.* | 7 | 7.0 | 7.0.* | 7.1 | 7.1.*) composer_version="$COMPOSER_LTS_VERSION" ;;
-          *) composer_version="$COMPOSER_TOOL_VERSION" ;;
+          5 | 5.* | 7 | 7.0 | 7.0.* | 7.1 | 7.1.*)
+            composer_version="$COMPOSER_LTS_VERSION"
+            composer_sha256="$COMPOSER_LTS_SHA256"
+            ;;
+          *)
+            composer_version="$COMPOSER_TOOL_VERSION"
+            composer_sha256="$COMPOSER_TOOL_SHA256"
+            ;;
         esac
         printf 'composer-version=%s\n' "$composer_version" >> "$GITHUB_OUTPUT"
+        printf 'composer-sha256=%s\n' "$composer_sha256" >> "$GITHUB_OUTPUT"
 
+    # setup-php has no option to check PHP against a digest. It downloads PHP, or an install script
+    # it runs with sudo, from its maintainer's release pages, checking neither, so PHP comes
+    # unverified. Composer it checks against the SHA-256 pinned with its version, the copy in the
+    # runner's tool cache included.
     - name: Setup PHP
       id: setup-php
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -267,13 +284,20 @@ runs:
       # cannot be set up fails this step instead of leaving an error in the log.
       env:
         fail-fast: true
+        # setup-php writes GITHUB_TOKEN to ~/.composer/auth.json, where tests can read it, or
+        # github-token when GITHUB_TOKEN is unset. An empty GITHUB_TOKEN reaches it as set, so a
+        # GITHUB_TOKEN the caller's job sets is not written either. The Composer variables setup-php
+        # also writes, such as COMPOSER_TOKEN, are left alone: a caller sets those for that.
+        GITHUB_TOKEN: ''
       with:
         php-version: ${{ steps.detect-php-version.outputs.detected-version }}
-        tools: composer:${{ steps.detect-php-version.outputs.composer-version }}
+        tools: composer:${{ steps.detect-php-version.outputs.composer-version }}@sha256:${{ steps.detect-php-version.outputs.composer-sha256 }}
         extensions: ${{ inputs.extensions }}
         coverage: ${{ inputs.coverage }}
         ini-values: memory_limit=1G, max_execution_time=600
-        # setup-php defaults this to github.token and writes it to ~/.composer/auth.json, where tests can read it.
+        # Empty, as GITHUB_TOKEN above is, and both are needed. The runner hands an action each of
+        # its inputs, defaults included, as an INPUT_ variable, so this one's default, github.token,
+        # would reach the install scripts setup-php downloads and runs.
         github-token: ''
 
     # Every Composer command up to and including the download passes --no-plugins: Composer otherwise loads

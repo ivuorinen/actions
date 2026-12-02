@@ -703,10 +703,10 @@ elif fact in ("token-steps", "token-steps-probe"):
         r"|secrets\.|COMPOSER_AUTH|GITHUB_TOKEN|GH_TOKEN"
     )
     for step in steps:
-        if re.search(pattern, "\n".join(strings(step))):
+        # An env entry set to '' blanks a variable the caller's job may set, and holds no token.
+        holding = {**step, "env": {k: v for k, v in step.get("env", {}).items() if v != ""}}
+        if re.search(pattern, "\n".join(strings(holding))):
             print(step["name"])
-elif fact == "setup-php-token":
-    print(repr(find("Setup PHP")["with"].get("github-token")))
 elif fact == "composer-auth":
     env_value = find("Download Composer Dependencies")["env"]["COMPOSER_AUTH"]
     template, token = re.fullmatch(r"\$\{\{ format\('(.*)', (.*)\) \}\}", env_value).groups()
@@ -738,9 +738,19 @@ The output should not include "github-oauth"
 The output should not include "allow-plugins"
 End
 
-It "stops setup-php writing its default token to auth.json"
-When call composer_token_fact setup-php-token
-The output should equal "''"
+# The runner hands an action each input, defaults included, as an INPUT_ variable, and
+# github-token defaults to the workflow token, which would then reach setup-php's install scripts.
+# (step_value prints an empty line for a missing key too, so the whole mapping is read.)
+It "keeps the workflow token, github-token's default, out of setup-php's environment"
+When call step_value "${PROJECT_ROOT}/${ACTION_DIR}" "Setup PHP" with
+The output should include '"github-token": ""'
+End
+
+# setup-php writes GITHUB_TOKEN to auth.json, or, when that is unset, its github-token input. An
+# empty GITHUB_TOKEN counts as set, so one the caller's job sets is not written.
+It "stops setup-php writing a GITHUB_TOKEN the caller's job sets to auth.json"
+When call step_value "${PROJECT_ROOT}/${ACTION_DIR}" "Setup PHP" env
+The output should include '"GITHUB_TOKEN": ""'
 End
 
 It "limits the token to steps that run no repository code"

@@ -95,16 +95,7 @@ When call grep -nE 'actions/cache|cache-hit|path:[[:space:]]*node_modules' "$ACT
 The status should be failure
 End
 
-It "turns off the automatic package manager cache on every setup-node step"
-When call grep -c 'package-manager-cache: false' "$ACTION_FILE"
-The stdout should equal "$(grep -c 'uses: actions/setup-node@' "$ACTION_FILE")"
-End
-
-It "turns off the executable cache on the setup-bun step"
-# Inert while bun-version is `latest`, active as soon as it names a version.
-When call grep -c 'no-cache: true' "$ACTION_FILE"
-The stdout should equal "$(grep -c 'uses: oven-sh/setup-bun@' "$ACTION_FILE")"
-End
+# dependency-cache/caches.spec.sh checks that no setup-node or setup-bun step keeps a cache.
 
 Describe "lockfile-strict install"
 Parameters
