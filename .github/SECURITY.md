@@ -59,9 +59,10 @@ This repository includes several security-focused workflows:
 
 1. **PR Security Analysis** (`security-suite.yml`)
    - Runs OWASP Dependency Check, Opengrep static analysis and a TruffleHog secret scan on pull requests that change a
-     `package.json`, `package-lock.json`, or a `.py`, `.js`, `.yml` or `.yaml` file; a pull request that
+     `package.json`, `package-lock.json`, or a `.py`, `.js`, `.mjs`, `.yml` or `.yaml` file; a pull request that
      changes only other files, such as shell scripts, gets none of them
-   - Posts a summary comment on the pull request
+   - Writes a summary to the job summary, and on a pull request from this repository posts it as one comment that each
+     run updates; a fork's pull request gets a warning instead, since its token cannot comment
    - Fails on a critical finding, or when a scanner did not finish
 
 2. **Action Security** (`action-security.yml`)
@@ -70,7 +71,11 @@ This repository includes several security-focused workflows:
    - jactionlint checks the workflow files
    - Gitleaks scans the commits for secrets
    - Trivy scans the files for vulnerabilities, misconfigurations and secrets
-   - Opens an issue when it finds critical issues
+   - Fails on a critical finding, on another failed check such as a jactionlint finding, or when the scan did not
+     finish, and writes the result to the job summary
+   - On a pull request from this repository, keeps the result in one comment that each run updates, marked cleared
+     once a scan passes; on a fork's pull request, a scan that does not pass gets a warning instead, since its token
+     cannot comment
 
 3. **CodeQL Analysis** (`codeql-new.yml`)
    - Runs this repository's `codeql-analysis` action for Actions workflows, JavaScript and Python
@@ -97,8 +102,9 @@ Security scan results are available as:
 
 1. SARIF reports in the GitHub Security tab: security-scan's Trivy and Gitleaks reports, CodeQL and Scorecard
 2. Artifacts in workflow runs: security-scan's reports and Scorecard's results
-3. An issue for critical findings, opened by Action Security
-4. Comments on pull requests from PR Security Analysis and Dependency Review
+3. The job summaries of PR Security Analysis and Action Security
+4. Comments on pull requests from this repository by PR Security Analysis and Action Security, and comments from
+   Dependency Review
 
 ## Dependency Updates
 

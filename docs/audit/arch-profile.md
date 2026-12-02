@@ -80,9 +80,14 @@ through an identical copy that a test keeps identical, never through a runtime r
 
 ## Ambiguities & Contradictions
 
-- **Duplication by design**: `install_tool.py` exists twice. That is the price of Rule 1 and stays within the
-  repository's rule of three; a third action that needs it is the point to generate it from one source, as
-  `validate.py` is.
+- **Duplication by design**: a file a published action runs lives in that action's directory, as Rule 1 requires, so
+  `install_tool.py` (docker-build, security-scan) and `fence_output.sh` (biome-lint, security-scan) exist twice and
+  `install_node_dependencies.sh` (pr-lint, eslint-lint, prettier-lint) three times. A spec compares each copy with one
+  of the others with `cmp`. The pull request comment lookup exists twice: security-scan's `inline_allows.mjs`, and
+  the local `sticky-comment` action, which the workflows' own comments go through. The code span a name is shown in
+  has two implementations, by two methods: `shown` in `inline_allows.mjs` escapes a line break and turns a backtick
+  into `'`, and `codeSpan` in compress-images' `compress_images.mjs`, which `security-suite.yml` imports, fences a
+  backtick with a longer run and turns a line break into a space.
 - **Generated files inside modules**: `validate.py` and `README.md` sit in each action directory but are owned by
   `_validation/` and `gh-action-readme`. Pre-tool hooks block hand edits to both.
 - **Repository-level actions outside the catalog**: each directory under `.github/actions/` is a local composite

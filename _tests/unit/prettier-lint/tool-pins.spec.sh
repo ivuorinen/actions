@@ -474,6 +474,8 @@ The stdout should include "::error::ignore-file missing.prettierignore does not 
 Assert expect_output status failure
 End
 
+# Parameters repeats every example after it in its block, so the table has a block of its own.
+Describe "a config file and an ignore file other than the defaults"
 Parameters
 "check" "--check"
 "fix" "--write"
@@ -489,6 +491,7 @@ When call run_step "${ACTION_DIR}" "$1"
 The status should be success
 The stdout should include "Prettier $1 completed"
 Assert expect_output status success
+End
 End
 
 It "fixes with it"

@@ -9,6 +9,7 @@ on:
       - '**/package-lock.json'
       - '**/*.py'
       - '**/*.js'
+      - '**/*.mjs'
       - '**/*.yml'
       - '**/*.yaml'
 
@@ -154,8 +155,14 @@ jobs:
             const fs = require('fs');
             const path = require('path');
 
-            // Unique marker to identify our bot comment
-            const SECURITY_COMMENT_MARKER = '<!-- security-analysis-bot-comment -->';
+            // A file name, uses: value, line or message the pull request wrote, shown in a code span
+            // that nothing in it can end, through the function compress-images shows a file name
+            // with: a longer run of backticks fences one inside, and a line break becomes a space.
+            // It is the pull request's own copy, from the head this job checked out, as the comment
+            // action and install-trufflehog are.
+            const { pathToFileURL } = await import('node:url');
+            const compressImages = path.join(process.env.GITHUB_WORKSPACE, 'compress-images', 'compress_images.mjs');
+            const { codeSpan } = await import(pathToFileURL(compressImages).href);
 
             const findings = {
               permissions: [],
@@ -170,51 +177,84 @@ jobs:
             // comes from the pull request.
             const { execFileSync } = require('child_process');
             const baseRef = process.env.BASE_REF;
+
+            // The permissions a workflow sets, its own and each job's, one line each. yq reads the
+            // YAML, so a block ends where YAML says it does, and a line break in a value becomes a
+            // space, so no value can end the diff block the lines are shown in.
+            // What it cannot read throws: a file of more than one document, output past the default
+            // buffer, such as a YAML alias can make, or permissions in another shape.
+            const permissionLines = content => {
+              const read = '{"workflow": .permissions, "jobs": ((.jobs // {}) | map_values(.permissions))}';
+              const { workflow, jobs } = JSON.parse(execFileSync('yq', ['-o=json', '-I=0', read, '-'], { input: content, encoding: 'utf8' }));
+              const lines = [];
+              // Permissions are one level, such as read-all, or a map of permission names to levels.
+              const add = (scope, permissions) => {
+                if (permissions === null || permissions === undefined) return;
+                if (typeof permissions === 'string') {
+                  lines.push(`${scope}: ${permissions}`);
+                  return;
+                }
+                if (typeof permissions !== 'object' || Array.isArray(permissions)) {
+                  throw new Error(`${scope} sets permissions that are neither a level nor a map`);
+                }
+                const entries = Object.entries(permissions);
+                if (entries.length === 0) lines.push(`${scope}: {}`);
+                for (const [name, level] of entries) {
+                  if (typeof level !== 'string') throw new Error(`${scope} gives ${name} a level that is not a word`);
+                  lines.push(`${scope}: ${name}: ${level}`);
+                }
+              };
+              add('workflow', workflow);
+              for (const [job, permissions] of Object.entries(jobs || {})) add(`job ${job}`, permissions);
+              return lines.map(line => line.replace(/[\r\n]+/g, ' '));
+            };
+
+            // Set when a workflow's permissions could not be read, which leaves the analysis
+            // incomplete; the warning names the file.
+            let permissionsUnread = false;
             try {
-              const changedWorkflows = execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`], { encoding: 'utf8' })
-                .split('\n')
+              // -z: each name as it is, where git would quote one with an unusual character.
+              const changedWorkflows = execFileSync('git', ['diff', '-z', '--name-only', `${baseRef}...HEAD`], { encoding: 'utf8' })
+                .split('\0')
                 .filter((file) => /\.github\/workflows\/.*\.ya?ml$/.test(file));
 
               for (const workflow of changedWorkflows) {
+                // A workflow the pull request adds has no base version, and one it deletes no head
+                // version: everything in it is new, or gone.
+                let oldContent = '';
                 try {
-                  // A workflow the pull request adds has no base version: everything in it is new.
-                  let oldContent = '';
-                  try {
-                    oldContent = execFileSync('git', ['show', `${baseRef}:${workflow}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-                  } catch {
-                    oldContent = '';
-                  }
-                  const newContent = fs.readFileSync(workflow, 'utf8');
-
-                  // Simple permission extraction (could be enhanced with YAML parsing)
-                  const oldPerms = oldContent.match(/permissions:\s*\n([\s\S]*?)(?=\n\w|\n$|$)/);
-                  const newPerms = newContent.match(/permissions:\s*\n([\s\S]*?)(?=\n\w|\n$|$)/);
-
-                  if (oldPerms?.[1] !== newPerms?.[1]) {
-                    findings.permissions.push({
-                      file: workflow,
-                      old: oldPerms?.[1]?.trim() || 'None',
-                      new: newPerms?.[1]?.trim() || 'None'
-                    });
-                  }
-
-                  // Check for new actions
-                  const oldActions = [...oldContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
-                  const newActions = [...newContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
-                  const addedActions = newActions.filter(action => !oldActions.includes(action));
-
-                  if (addedActions.length > 0) {
-                    findings.actions.push({
-                      file: workflow,
-                      added: addedActions
-                    });
+                  oldContent = execFileSync('git', ['show', `${baseRef}:${workflow}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+                } catch {
+                  oldContent = '';
+                }
+                let newContent = '';
+                try {
+                  newContent = fs.existsSync(workflow) ? fs.readFileSync(workflow, 'utf8') : '';
+                  const oldPermissions = permissionLines(oldContent);
+                  const newPermissions = permissionLines(newContent);
+                  if (oldPermissions.join('\n') !== newPermissions.join('\n')) {
+                    findings.permissions.push({ file: workflow, old: oldPermissions, new: newPermissions });
                   }
                 } catch (error) {
-                  console.log(`Could not analyze ${workflow}: ${error.message}`);
+                  permissionsUnread = true;
+                  core.warning(`Could not read the permissions in ${workflow}: ${error.message}`);
+                }
+
+                // Check for new actions
+                const oldActions = [...oldContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
+                const newActions = [...newContent.matchAll(/uses:\s*([^\s\n]+)/g)].map(m => m[1]);
+                const addedActions = newActions.filter(action => !oldActions.includes(action));
+
+                if (addedActions.length > 0) {
+                  findings.actions.push({
+                    file: workflow,
+                    added: addedActions
+                  });
                 }
               }
             } catch (error) {
-              console.log('No workflow changes detected');
+              permissionsUnread = true;
+              core.warning(`Could not list the changed workflows: ${error.message}`);
             }
 
             // Parse OWASP Dependency Check results
@@ -251,7 +291,7 @@ jobs:
                     findings.vulnerabilities.push({
                       file: result.locations?.[0]?.physicalLocation?.artifactLocation?.uri || 'Unknown',
                       line: result.locations?.[0]?.physicalLocation?.region?.startLine || 0,
-                      rule: result.ruleId,
+                      rule: result.ruleId || 'Unknown',
                       severity: result.level?.toUpperCase() || 'INFO',
                       message: result.message?.text || rule?.shortDescription?.text || 'No description'
                     });
@@ -309,6 +349,7 @@ jobs:
             if (!owaspComplete) incompleteScans.push('OWASP Dependency Check');
             if (process.env.OPENGREP_OUTCOME !== 'success') incompleteScans.push('Opengrep');
             if (process.env.TRUFFLEHOG_OUTCOME !== 'success') incompleteScans.push('TruffleHog');
+            if (permissionsUnread) incompleteScans.push('Workflow permissions');
             core.setOutput('incomplete_scans', incompleteScans.join(', '));
             if (incompleteScans.length > 0) {
               sections.push(`## ⚠️ Incomplete Scans\n\nThese scanners did not complete, so their results are missing from this report: ${incompleteScans.join(', ')}. See the workflow log.`);
@@ -318,11 +359,10 @@ jobs:
             if (findings.permissions.length > 0) {
               const permSection = ['## 🔐 GitHub Actions Permissions Changes'];
               findings.permissions.forEach(change => {
-                permSection.push(`\n**${change.file}**:`);
+                permSection.push(`\n**${codeSpan(change.file)}**:`);
 
-                // Parse permissions into lines
-                const oldLines = (change.old === 'None' ? [] : change.old.split('\n').map(l => l.trim()).filter(Boolean));
-                const newLines = (change.new === 'None' ? [] : change.new.split('\n').map(l => l.trim()).filter(Boolean));
+                const oldLines = change.old;
+                const newLines = change.new;
 
                 // Create sets for comparison
                 const oldSet = new Set(oldLines);
@@ -347,7 +387,7 @@ jobs:
 
                   // Summary for context
                   if (unchanged.length > 0 && unchanged.length <= 3) {
-                    permSection.push(`<details><summary>Unchanged (${unchanged.length})</summary>\n\n${unchanged.map(l => `- ${l}`).join('\n')}\n</details>`);
+                    permSection.push(`<details><summary>Unchanged (${unchanged.length})</summary>\n\n${unchanged.map(l => `- ${codeSpan(l)}`).join('\n')}\n</details>`);
                   } else if (unchanged.length > 3) {
                     permSection.push(`<sub>*${unchanged.length} permissions unchanged*</sub>`);
                   }
@@ -360,9 +400,9 @@ jobs:
             if (findings.actions.length > 0) {
               const actionSection = ['## 🎯 New GitHub Actions'];
               findings.actions.forEach(change => {
-                actionSection.push(`**${change.file}**:`);
+                actionSection.push(`**${codeSpan(change.file)}**:`);
                 change.added.forEach(action => {
-                  actionSection.push(`- \`${action}\``);
+                  actionSection.push(`- ${codeSpan(action)}`);
                 });
               });
               sections.push(actionSection.join('\n'));
@@ -373,7 +413,7 @@ jobs:
               const secretSection = ['## 🔑 Secrets Detected'];
               findings.secrets.forEach(secret => {
                 const verified = secret.verified ? '🚨 **VERIFIED**' : '⚠️ Potential';
-                secretSection.push(`- ${verified} ${secret.detector} in \`${secret.file}:${secret.line}\``);
+                secretSection.push(`- ${verified} ${secret.detector} in ${codeSpan(`${secret.file}:${secret.line}`)}`);
               });
               sections.push(secretSection.join('\n'));
             }
@@ -392,8 +432,8 @@ jobs:
                 if (groupedBySeverity[severity]) {
                   vulnSection.push(`\n**${severity} Severity:**`);
                   groupedBySeverity[severity].forEach(vuln => {
-                    vulnSection.push(`- \`${vuln.file}:${vuln.line}\` - ${vuln.message}`);
-                    vulnSection.push(`  - Rule: \`${vuln.rule}\``);
+                    vulnSection.push(`- ${codeSpan(`${vuln.file}:${vuln.line}`)} - ${codeSpan(vuln.message)}`);
+                    vulnSection.push(`  - Rule: ${codeSpan(vuln.rule)}`);
                   });
                 }
               });
@@ -414,7 +454,7 @@ jobs:
                 if (groupedBySeverity[severity]) {
                   depSection.push(`\n**${severity} Severity:**`);
                   groupedBySeverity[severity].forEach(dep => {
-                    depSection.push(`- **${dep.cve}** in \`${dep.file}\``);
+                    depSection.push(`- **${dep.cve}** in ${codeSpan(dep.file)}`);
                     depSection.push(`  - ${dep.description.substring(0, 100)}...`);
                   });
                 }
@@ -431,55 +471,44 @@ jobs:
             // Export critical count as output
             core.setOutput('critical_issues', criticalCount.toString());
 
-            // Generate final comment with unique marker
-            let comment = `${SECURITY_COMMENT_MARKER}\n## ✅ Security Analysis\n\n`;
+            // The heading gives the result Check Critical Issues gives the check.
+            const status = criticalCount > 0 ? '🚨' : incompleteScans.length > 0 ? '⚠️' : '✅';
+            let comment = `## ${status} Security Analysis\n\n`;
             if (sections.length === 0) {
               comment += 'No security issues detected in this PR.';
             } else {
               comment += sections.join('\n\n');
             }
 
-            // Find existing security comment using unique marker
-            // Every page: the API returns 30 comments at a time, and a long pull request
-            // would otherwise get a second bot comment.
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              per_page: 100
-            });
+            // The job summary has it on every pull request; the next step posts it as a comment
+            // on one from this repository. Under RUNNER_TEMP, outside the pull request's checkout.
+            const commentFile = path.join(process.env.RUNNER_TEMP, 'security-analysis.md');
+            fs.writeFileSync(commentFile, comment);
+            core.setOutput('comment_file', commentFile);
+            await core.summary.addRaw(comment).write();
 
-            const existingComment = comments.find(comment =>
-              comment.body && comment.body.includes(SECURITY_COMMENT_MARKER)
-            );
+      # The action posts nothing on a fork's pull request, whose token cannot comment, and warns.
+      - name: Comment on the pull request
+        uses: ./.github/actions/sticky-comment
+        with:
+          marker: '<!-- security-analysis-bot-comment -->'
+          body-file: ${{ steps.analyze.outputs.comment_file }}
 
-            if (existingComment) {
-              // Update existing comment
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existingComment.id,
-                body: comment
-              });
-            } else {
-              // Create new comment
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: comment
-              });
-            }
-
+      # An analysis that failed or did not run counted nothing, which is not the same as no finding.
       - name: Check Critical Issues
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CRITICAL_COUNT: ${{ steps.analyze.outputs.critical_issues || '0' }}
+          ANALYZE_OUTCOME: ${{ steps.analyze.outcome }}
+          CRITICAL_COUNT: ${{ steps.analyze.outputs.critical_issues }}
           INCOMPLETE_SCANS: ${{ steps.analyze.outputs.incomplete_scans }}
         with:
           script: |-
-            const criticalCount = parseInt(process.env.CRITICAL_COUNT || '0', 10);
+            if (process.env.ANALYZE_OUTCOME !== 'success' || !/^\d+$/.test(process.env.CRITICAL_COUNT || '')) {
+              core.setFailed('The analysis did not finish, so it counted no findings. See the Analyze Security Results step.');
+              return;
+            }
+            const criticalCount = parseInt(process.env.CRITICAL_COUNT, 10);
             const incompleteScans = process.env.INCOMPLETE_SCANS || '';
 
             if (incompleteScans) {
