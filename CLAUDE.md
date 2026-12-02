@@ -175,8 +175,9 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - A published action's setup action that downloads a tool gets its own digest check where it has one: setup-tflint's
   `checksums` holds the pinned TFLint's digests, and setup-php's `composer:<version>@sha256:<digest>` the pinned
   Composer's. The comment above a digest names its version, so a version bump fails the tests until the digest moves
-  too. setup-node, setup-python, setup-go, setup-dotnet, setup-bun, setup-terraform, setup-php for PHP itself, and
-  setup-buildx for a `buildx-version` the caller names have none, so those tools come unverified, as their steps say.
+  too. setup-node, setup-python, setup-go, setup-dotnet, setup-bun, setup-terraform, setup-php for the interpreter
+  itself, and setup-buildx for a `buildx-version` the caller names have none, so those tools come unverified, as their
+  steps say.
   Every published action keeps its setup actions' own caches in the Actions cache off: an explicit false or true where
   the input is a switch, such as `cache: false` or setup-bun's `no-cache: true`, and no `cache` where the input names a
   package manager, as setup-node's and setup-python's do
