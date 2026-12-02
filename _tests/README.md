@@ -62,10 +62,10 @@ The testing framework uses a **multi-level testing strategy**:
 _tests/
 ├── README.md                    # This documentation
 ├── run-tests.sh                 # Main test runner script
-├── unit/                        # Unit tests by action
+├── unit/                        # Unit tests by action or component
 │   ├── spec_helper.sh           # ShellSpec helper with validation functions
 │   ├── _harness/                # Internal harness support
-│   └── <action-name>/           # One directory per action
+│   └── <subject>/               # One directory per action, or component such as workflows
 ├── framework/                   # Core testing utilities
 │   └── harness/                 # Python-based test harness
 ├── fixtures/                    # Shared test fixtures
@@ -626,7 +626,7 @@ _tests/
 ├── unit/
 │   ├── spec_helper.sh           # ShellSpec configuration and helpers
 │   ├── _harness/                # Internal harness support
-│   └── <action-name>/           # One directory per action
+│   └── <subject>/               # One directory per action, or component such as workflows
 ├── framework/
 │   └── harness/                 # Python-based test harness
 ├── fixtures/                    # Shared test fixtures

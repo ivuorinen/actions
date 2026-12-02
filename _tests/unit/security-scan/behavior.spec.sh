@@ -788,7 +788,7 @@ Assert no_output_key total_issues
 Assert no_output_key critical_issues
 End
 
-# A caller that opens an issue on critical findings still sees the ones the other reports hold.
+# A caller that reports critical findings still sees the ones the other reports hold.
 It "writes the critical findings it counted, and no total, when a scanner left no report"
 write_gitleaks_report 2
 export HAS_GITLEAKS="true"

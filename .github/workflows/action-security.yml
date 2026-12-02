@@ -52,14 +52,9 @@ jobs:
       contents: read
       actions: read
       security-events: write
-      # For the comment on the inline gitleaks:allow comments a pull request adds
+      # The comments on the pull request, the scan's result and the inline gitleaks:allow comments it
+      # adds; the issues comment API accepts this scope.
       pull-requests: write
-
-    outputs:
-      critical_issues: ${{ steps.security-scan.outputs.critical_issues }}
-      total_issues: ${{ steps.security-scan.outputs.total_issues }}
-      has_trivy_results: ${{ steps.security-scan.outputs.has_trivy_results }}
-      has_gitleaks_results: ${{ steps.security-scan.outputs.has_gitleaks_results }}
 
     steps:
       - name: Checkout Repository
@@ -68,61 +63,103 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A step that times out fails, where a job that does is cancelled, so the scan's own limit,
+      # inside the job's, leaves time for the report to say the scan did not finish.
       - name: Run Security Scan
         id: security-scan
+        timeout-minutes: 25
         uses: ./security-scan
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-  # In a job of its own, so that the job running the scan, which on a pull request is the pull
-  # request's own copy of the action, holds only the scopes the scan uses, and not issues: write.
-  notify:
-    name: Notify on Critical Issues
-    needs: analyze
-    if: failure() && needs.analyze.outputs.critical_issues != '' && needs.analyze.outputs.critical_issues != '0'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    permissions:
-      issues: write
-
-    steps:
-      - name: Open an issue
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      # The scan's result, in the job summary on every event and, on a pull request, in one comment
+      # that each run updates. Whatever the scan's result: a failed scan has failed the check already,
+      # and a passing one marks an earlier comment cleared.
+      - name: Report the scan
+        id: report
+        if: ${{ !cancelled() }}
+        shell: sh
         env:
-          CRITICAL_ISSUES: ${{ needs.analyze.outputs.critical_issues }}
-          TOTAL_ISSUES: ${{ needs.analyze.outputs.total_issues }}
-          HAS_TRIVY_RESULTS: ${{ needs.analyze.outputs.has_trivy_results }}
-          HAS_GITLEAKS_RESULTS: ${{ needs.analyze.outputs.has_gitleaks_results }}
+          RESULT: ${{ steps.security-scan.outcome }}
+          CRITICAL_ISSUES: ${{ steps.security-scan.outputs.critical_issues }}
+          TOTAL_ISSUES: ${{ steps.security-scan.outputs.total_issues }}
+          HAS_TRIVY_RESULTS: ${{ steps.security-scan.outputs.has_trivy_results }}
+          HAS_GITLEAKS_RESULTS: ${{ steps.security-scan.outputs.has_gitleaks_results }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          # On a pull request the counts come from the pull request's own copy of security-scan, so
+          # anything but digits reads as no count. security-scan writes no critical count when a
+          # scanner left no report, and then fails.
+          case "$CRITICAL_ISSUES" in '' | *[!0-9]*) critical='' ;; *) critical=$CRITICAL_ISSUES ;; esac
+          case "$TOTAL_ISSUES" in '' | *[!0-9]*) total='' ;; *) total=$TOTAL_ISSUES ;; esac
+          # A pull request's run scans its merge commit, which only the run knows; the head names it.
+          if [ -n "$PR_HEAD_SHA" ]; then
+            subject="The scan of this pull request at $PR_HEAD_SHA"
+          else
+            subject="The scan of $GITHUB_SHA"
+          fi
+          case "$critical" in
+            *[1-9]*)
+              passed=false
+              heading='## 🚨 Action Security: critical findings'
+              if [ -n "$total" ]; then
+                text="$subject found $critical critical findings, out of $total in all."
+              else
+                text="$subject found at least $critical critical findings. Not every scanner left a report, so there is no total."
+              fi
+              ;;
+            ?*)
+              if [ "$RESULT" = success ]; then
+                passed=true
+                heading='## ✅ Action Security: cleared'
+                text="$subject found no critical findings${total:+, out of $total in all}."
+              elif [ -n "$total" ]; then
+                # Every scanner was counted, so another check failed the scan, such as jactionlint.
+                passed=false
+                heading='## ❌ Action Security: the scan failed'
+                text="$subject found no critical findings, out of $total in all, but failed on another check, such as a jactionlint finding."
+              fi
+              ;;
+          esac
+          if [ -z "${passed:-}" ]; then
+            passed=false
+            heading='## ⚠️ Action Security: the scan did not finish'
+            text="$subject did not finish, so it counted no findings. The scan step's result: $RESULT."
+          fi
+          # A scanner reads false when it was not to run as well as when it left no report.
+          report() {
+            if [ "$2" = true ]; then
+              printf '%s\n' "- $1: report counted"
+            else
+              printf '%s\n' "- $1: no report, skipped or not finished"
+            fi
+          }
+          body="$RUNNER_TEMP/action-security.md"
+          {
+            printf '%s\n\n%s\n\n' "$heading" "$text"
+            report Trivy "$HAS_TRIVY_RESULTS"
+            report Gitleaks "$HAS_GITLEAKS_RESULTS"
+            printf '\n[The workflow run](%s/%s/actions/runs/%s) has the details.\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } >"$body"
+          cat "$body" >>"$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            comment=skip
+          elif [ "$passed" = true ]; then
+            # Marks an earlier comment cleared, and posts none on a pull request that never had one.
+            comment=update
+          else
+            comment=create
+          fi
+          printf 'comment=%s\n' "$comment" >>"$GITHUB_OUTPUT"
+          printf 'body-file=%s\n' "$body" >>"$GITHUB_OUTPUT"
+
+      # The action posts nothing on a fork's pull request, whose token cannot comment, and warns
+      # when it would have posted.
+      - name: Comment on the pull request
+        if: ${{ !cancelled() && (steps.report.outputs.comment == 'create' || steps.report.outputs.comment == 'update') }}
+        uses: ./.github/actions/sticky-comment
         with:
-          script: |-
-            const { repo, owner } = context.repo;
-            const critical = process.env.CRITICAL_ISSUES;
-            // Empty when a scanner left no report to count; the critical count is then a floor.
-            const total = process.env.TOTAL_ISSUES;
-            const outOf = total ? `(out of ${total} total)` : '(not every scanner left a report, so there is no total)';
-            const trivyStatus = process.env.HAS_TRIVY_RESULTS === 'true' ? 'Completed' : 'Skipped/Failed';
-            const gitleaksStatus = process.env.HAS_GITLEAKS_RESULTS === 'true' ? 'Completed' : 'Skipped/Failed';
-
-            const body = `🚨 Critical security issues found in GitHub Actions
-
-            ${critical} critical security issues ${outOf} were found during the security scan.
-
-            ### Scan Results
-            - Trivy: ${trivyStatus}
-            - Gitleaks: ${gitleaksStatus}
-
-            [View detailed scan results](${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId})
-
-            Please address these issues immediately.
-
-            > Note: A scanner marked Skipped/Failed left no report. Check the workflow run for details.`;
-
-            await github.rest.issues.create({
-              owner,
-              repo,
-              title: '🚨 Critical Security Issues in Actions',
-              body,
-              labels: ['security', 'critical', 'actions'],
-              assignees: ['ivuorinen']
-            });
+          marker: '<!-- action-security-comment -->'
+          body-file: ${{ steps.report.outputs.body-file }}
+          create: ${{ steps.report.outputs.comment == 'create' }}

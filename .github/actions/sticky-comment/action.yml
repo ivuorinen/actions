@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+name: Sticky Comment
+description: >-
+  Creates or updates the one comment a workflow keeps on a pull request; the job needs pull-requests: write or issues:
+  write. On a fork's pull request, whose token cannot comment, it posts nothing and warns unless create is false; each
+  workflow that uses it writes the text to its job summary as well.
+
+inputs:
+  marker:
+    description: HTML comment on one line that starts the comment and finds it again, such as <!-- coverage-comment -->
+    required: true
+  body-file:
+    description: File holding the comment's text, without the marker
+    required: true
+  create:
+    description: "'false' only updates the comment, and posts none on a pull request that has none yet"
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Create or update the comment
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        MARKER: ${{ inputs.marker }}
+        BODY_FILE: ${{ inputs.body-file }}
+        CREATE: ${{ inputs.create }}
+      with:
+        script: |-
+          const { join } = await import('node:path');
+          const { pathToFileURL } = await import('node:url');
+          const module = await import(pathToFileURL(join(process.env.ACTION_PATH, 'sticky_comment.mjs')).href);
+          await module.default({ github, context, core });

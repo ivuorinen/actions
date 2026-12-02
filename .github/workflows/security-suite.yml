@@ -9,6 +9,7 @@ on:
       - '**/package-lock.json'
       - '**/*.py'
       - '**/*.js'
+      - '**/*.mjs'
       - '**/*.yml'
       - '**/*.yaml'
 
@@ -154,8 +155,14 @@ jobs:
             const fs = require('fs');
             const path = require('path');
 
-            // Unique marker to identify our bot comment
-            const SECURITY_COMMENT_MARKER = '<!-- security-analysis-bot-comment -->';
+            // A file name, uses: value, line or message the pull request wrote, shown in a code span
+            // that nothing in it can end, through the function compress-images shows a file name
+            // with: a longer run of backticks fences one inside, and a line break becomes a space.
+            // It is the pull request's own copy, from the head this job checked out, as the comment
+            // action and install-trufflehog are.
+            const { pathToFileURL } = await import('node:url');
+            const compressImages = path.join(process.env.GITHUB_WORKSPACE, 'compress-images', 'compress_images.mjs');
+            const { codeSpan } = await import(pathToFileURL(compressImages).href);
 
             const findings = {
               permissions: [],
@@ -251,7 +258,7 @@ jobs:
                     findings.vulnerabilities.push({
                       file: result.locations?.[0]?.physicalLocation?.artifactLocation?.uri || 'Unknown',
                       line: result.locations?.[0]?.physicalLocation?.region?.startLine || 0,
-                      rule: result.ruleId,
+                      rule: result.ruleId || 'Unknown',
                       severity: result.level?.toUpperCase() || 'INFO',
                       message: result.message?.text || rule?.shortDescription?.text || 'No description'
                     });
@@ -318,7 +325,7 @@ jobs:
             if (findings.permissions.length > 0) {
               const permSection = ['## 🔐 GitHub Actions Permissions Changes'];
               findings.permissions.forEach(change => {
-                permSection.push(`\n**${change.file}**:`);
+                permSection.push(`\n**${codeSpan(change.file)}**:`);
 
                 // Parse permissions into lines
                 const oldLines = (change.old === 'None' ? [] : change.old.split('\n').map(l => l.trim()).filter(Boolean));
@@ -347,7 +354,7 @@ jobs:
 
                   // Summary for context
                   if (unchanged.length > 0 && unchanged.length <= 3) {
-                    permSection.push(`<details><summary>Unchanged (${unchanged.length})</summary>\n\n${unchanged.map(l => `- ${l}`).join('\n')}\n</details>`);
+                    permSection.push(`<details><summary>Unchanged (${unchanged.length})</summary>\n\n${unchanged.map(l => `- ${codeSpan(l)}`).join('\n')}\n</details>`);
                   } else if (unchanged.length > 3) {
                     permSection.push(`<sub>*${unchanged.length} permissions unchanged*</sub>`);
                   }
@@ -360,9 +367,9 @@ jobs:
             if (findings.actions.length > 0) {
               const actionSection = ['## 🎯 New GitHub Actions'];
               findings.actions.forEach(change => {
-                actionSection.push(`**${change.file}**:`);
+                actionSection.push(`**${codeSpan(change.file)}**:`);
                 change.added.forEach(action => {
-                  actionSection.push(`- \`${action}\``);
+                  actionSection.push(`- ${codeSpan(action)}`);
                 });
               });
               sections.push(actionSection.join('\n'));
@@ -373,7 +380,7 @@ jobs:
               const secretSection = ['## 🔑 Secrets Detected'];
               findings.secrets.forEach(secret => {
                 const verified = secret.verified ? '🚨 **VERIFIED**' : '⚠️ Potential';
-                secretSection.push(`- ${verified} ${secret.detector} in \`${secret.file}:${secret.line}\``);
+                secretSection.push(`- ${verified} ${secret.detector} in ${codeSpan(`${secret.file}:${secret.line}`)}`);
               });
               sections.push(secretSection.join('\n'));
             }
@@ -392,8 +399,8 @@ jobs:
                 if (groupedBySeverity[severity]) {
                   vulnSection.push(`\n**${severity} Severity:**`);
                   groupedBySeverity[severity].forEach(vuln => {
-                    vulnSection.push(`- \`${vuln.file}:${vuln.line}\` - ${vuln.message}`);
-                    vulnSection.push(`  - Rule: \`${vuln.rule}\``);
+                    vulnSection.push(`- ${codeSpan(`${vuln.file}:${vuln.line}`)} - ${codeSpan(vuln.message)}`);
+                    vulnSection.push(`  - Rule: ${codeSpan(vuln.rule)}`);
                   });
                 }
               });
@@ -414,7 +421,7 @@ jobs:
                 if (groupedBySeverity[severity]) {
                   depSection.push(`\n**${severity} Severity:**`);
                   groupedBySeverity[severity].forEach(dep => {
-                    depSection.push(`- **${dep.cve}** in \`${dep.file}\``);
+                    depSection.push(`- **${dep.cve}** in ${codeSpan(dep.file)}`);
                     depSection.push(`  - ${dep.description.substring(0, 100)}...`);
                   });
                 }
@@ -431,55 +438,44 @@ jobs:
             // Export critical count as output
             core.setOutput('critical_issues', criticalCount.toString());
 
-            // Generate final comment with unique marker
-            let comment = `${SECURITY_COMMENT_MARKER}\n## ✅ Security Analysis\n\n`;
+            // The heading gives the result Check Critical Issues gives the check.
+            const status = criticalCount > 0 ? '🚨' : incompleteScans.length > 0 ? '⚠️' : '✅';
+            let comment = `## ${status} Security Analysis\n\n`;
             if (sections.length === 0) {
               comment += 'No security issues detected in this PR.';
             } else {
               comment += sections.join('\n\n');
             }
 
-            // Find existing security comment using unique marker
-            // Every page: the API returns 30 comments at a time, and a long pull request
-            // would otherwise get a second bot comment.
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              per_page: 100
-            });
+            // The job summary has it on every pull request; the next step posts it as a comment
+            // on one from this repository. Under RUNNER_TEMP, outside the pull request's checkout.
+            const commentFile = path.join(process.env.RUNNER_TEMP, 'security-analysis.md');
+            fs.writeFileSync(commentFile, comment);
+            core.setOutput('comment_file', commentFile);
+            await core.summary.addRaw(comment).write();
 
-            const existingComment = comments.find(comment =>
-              comment.body && comment.body.includes(SECURITY_COMMENT_MARKER)
-            );
+      # The action posts nothing on a fork's pull request, whose token cannot comment, and warns.
+      - name: Comment on the pull request
+        uses: ./.github/actions/sticky-comment
+        with:
+          marker: '<!-- security-analysis-bot-comment -->'
+          body-file: ${{ steps.analyze.outputs.comment_file }}
 
-            if (existingComment) {
-              // Update existing comment
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existingComment.id,
-                body: comment
-              });
-            } else {
-              // Create new comment
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: comment
-              });
-            }
-
+      # An analysis that failed or did not run counted nothing, which is not the same as no finding.
       - name: Check Critical Issues
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CRITICAL_COUNT: ${{ steps.analyze.outputs.critical_issues || '0' }}
+          ANALYZE_OUTCOME: ${{ steps.analyze.outcome }}
+          CRITICAL_COUNT: ${{ steps.analyze.outputs.critical_issues }}
           INCOMPLETE_SCANS: ${{ steps.analyze.outputs.incomplete_scans }}
         with:
           script: |-
-            const criticalCount = parseInt(process.env.CRITICAL_COUNT || '0', 10);
+            if (process.env.ANALYZE_OUTCOME !== 'success' || !/^\d+$/.test(process.env.CRITICAL_COUNT || '')) {
+              core.setFailed('The analysis did not finish, so it counted no findings. See the Analyze Security Results step.');
+              return;
+            }
+            const criticalCount = parseInt(process.env.CRITICAL_COUNT, 10);
             const incompleteScans = process.env.INCOMPLETE_SCANS || '';
 
             if (incompleteScans) {

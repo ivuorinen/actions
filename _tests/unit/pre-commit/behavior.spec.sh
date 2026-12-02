@@ -118,7 +118,9 @@ The stdout should include "hooks ran"
 Assert expect_output finished true
 End
 
-# 3 an unexpected error, 130 an interrupt: either can stop a hook halfway.
+# 3 an unexpected error, 130 an interrupt: either can stop a hook halfway. Parameters repeats
+# every example after it in its block, so the table has a block of its own.
+Describe "a run a hook stopped"
 Parameters
 3
 130
@@ -131,6 +133,7 @@ When call run_step "${ACTION_DIR}" "pre-commit"
 The status should equal "$1"
 The stdout should include "stopped"
 The contents of file "$GITHUB_OUTPUT" should not include "finished="
+End
 End
 
 It "pushes fixes only after a run that finished"

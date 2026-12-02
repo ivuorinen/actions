@@ -2,10 +2,18 @@
 # test-actions.yml's Test Summary job is the check the branch ruleset requires, so it must wait
 # for every other job and fail unless each passed. Its summary step runs here as the workflow
 # writes it, as does the secret scan, which must pass TruffleHog each event's own commits.
-# The coverage comment must skip a fork's pull request, whose read-only token cannot comment.
+# The coverage comment goes through the sticky-comment action, which skips a fork's pull request,
+# and its text under RUNNER_TEMP, where no file the pull request commits can stand in for it.
 
 Describe "test-actions.yml"
 WORKFLOW="${PROJECT_ROOT}/.github/workflows/test-actions.yml"
+
+# Two runs of one pull request would each find no coverage comment and each post one.
+It "runs once per pull request, a newer push cancelling the run before it"
+When call yq -r '.concurrency.group, .concurrency["cancel-in-progress"]' "$WORKFLOW"
+The line 1 of output should equal '${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}'
+The line 2 of output should equal "true"
+End
 
 Describe "Test Summary"
 It "is the job named Test Summary, and runs whatever the jobs it waits for did"
@@ -89,16 +97,58 @@ End
 End
 
 Describe "the coverage comment"
-It "skips a fork's pull request"
-When call yq -r '.jobs.coverage.steps[] | select(.name == "Post coverage comment") | .["if"]' "$WORKFLOW"
-The output should include "github.event.pull_request.head.repo.full_name == github.repository"
+# sticky_comment.spec.sh tests the action, which updates only its own comment, read from every page,
+# and posts nothing on a fork's pull request.
+It "is posted through the sticky-comment action, with its own marker, from the text the summary step wrote"
+When call yq -r '.jobs.coverage.steps[] | select(.name == "Post coverage comment") | (.["if"], .uses, .with.marker, .with["body-file"])' "$WORKFLOW"
+The line 1 of output should equal "steps.coverage-summary.outputs.body-file != ''"
+The line 2 of output should equal "./.github/actions/sticky-comment"
+The line 3 of output should equal "<!-- coverage-comment -->"
+The line 4 of output should equal '${{ steps.coverage-summary.outputs.body-file }}'
 End
 
-# Anyone can write the marker into a comment, and updating someone else's fails the job.
-It "updates only its own comment, read from every page"
-When call yq -r '.jobs.coverage.steps[] | select(.name == "Post coverage comment") | .with.script' "$WORKFLOW"
-The output should include "github.paginate(github.rest.issues.listComments"
-The output should include "c.user?.login === 'github-actions[bot]'"
+Describe "its summary step"
+before() {
+  shellspec_setup_test_env "test-actions-coverage"
+}
+BeforeEach 'before'
+
+after() {
+  shellspec_cleanup_test_env "test-actions-coverage"
+}
+AfterEach 'after'
+
+coverage_step() {
+  yq -r '.jobs.coverage.steps[] | select(.id == "coverage-summary") | .run' "$WORKFLOW"
+}
+
+# Runs the step in a scratch checkout that holds a coverage_comment.md of the pull request's own.
+run_coverage_step() {
+  local dir
+  dir=$(mktemp -d "${SHELLSPEC_TMPBASE}/coverage.XXXXXX")
+  printf 'committed by the pull request\n' >"$dir/coverage_comment.md"
+  if [ "$1" = with-summary ]; then
+    mkdir -p "$dir/_tests/coverage"
+    printf '{"coverage_percent": 80, "tested_actions": 20, "total_actions": 25}\n' >"$dir/_tests/coverage/summary.json"
+  fi
+  (cd "$dir" && sh -c "$(coverage_step)")
+}
+
+It "writes the text under RUNNER_TEMP, to the job summary too, and names the file"
+When call run_coverage_step with-summary
+The status should be success
+The output should equal "Coverage: 80%"
+The contents of file "$GITHUB_OUTPUT" should equal "body-file=${RUNNER_TEMP}/coverage_comment.md"
+The contents of file "${RUNNER_TEMP}/coverage_comment.md" should include "- **Action Coverage**: 80% (20/25 actions)"
+The contents of file "$GITHUB_STEP_SUMMARY" should include "- **Action Coverage**: 80% (20/25 actions)"
+End
+
+It "names no file without a coverage summary, so a committed coverage_comment.md is never posted"
+When call run_coverage_step without-summary
+The status should be success
+The output should equal ""
+The contents of file "$GITHUB_OUTPUT" should equal ""
+End
 End
 End
 
