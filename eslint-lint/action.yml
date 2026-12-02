@@ -205,8 +205,9 @@ runs:
 
     # Bun's release zip, installed once its SHA-256 matches the digest this action's tools.sha256
     # pins, rather than a checksums file from the same release. An x64 runner gets Bun's baseline
-    # build, which also runs on a CPU without AVX2, so no CPU check picks the build. Bun goes in
-    # this step's own new directory, which goes ahead of any bun already on the runner's PATH.
+    # build, which also runs on a CPU without AVX2, so no CPU check picks the build. Bun, and bunx
+    # linked to it, go in this step's own new directory, which goes ahead of any bun already on the
+    # runner's PATH.
     - name: Install Bun
       if: steps.detect-pm.outputs.package-manager == 'bun'
       shell: sh
@@ -241,8 +242,11 @@ runs:
         python3 "${ACTION_PATH}/install_tool.py" download \
           "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-${platform}.zip" "$archive"
         python3 "${ACTION_PATH}/install_tool.py" install "${ACTION_PATH}/tools.sha256" "$archive" "bun-${platform}/bun${exe}" "$tools"
-        # Only Bun stays in the directory PATH gets.
+        # The directory PATH gets keeps Bun, not its zip.
         rm -f -- "$archive"
+        # bunx is Bun started under that name. A package's scripts can call it, as setup-bun's link
+        # let them, so it is linked here too.
+        ln -s "${tools}/bun${exe}" "${tools}/bunx${exe}"
         printf '%s\n' "$tools" >> "$GITHUB_PATH"
 
     # Installed for ESLint to read its plugins and configs, so no install scripts, hooks or

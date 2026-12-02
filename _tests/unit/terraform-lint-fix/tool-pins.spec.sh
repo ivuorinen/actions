@@ -81,7 +81,7 @@ Parameters
 "v-pinned" Linux X64 linux_amd64 terraform
 End
 
-It "installs the $4 zip, asked for as '$1', from the pinned release, alone in a new directory it puts on PATH"
+It "installs the $4 zip, asked for as '$1', from the pinned release, without the zip, in a new directory it puts on PATH"
 version=$(pinned_terraform)
 case "$1" in pinned) requested="$version" ;; v-pinned) requested="v${version}" ;; *) requested="" ;; esac
 zip="terraform_${version}_$4.zip"
@@ -90,8 +90,7 @@ install="install ${STUB_DIR}/tools.sha256 TOOLS/${zip} $5 TOOLS"
 When call calls_on "$2" "$3" "$requested"
 The status should be success
 The output should equal "$(printf '%s\n' "$download" "$install")"
-The path "$(cat "$GITHUB_PATH")" should be directory
-Assert path_dir_is_empty
+Assert test "$(path_dir_listing)" = "$5"
 The contents of file "$GITHUB_OUTPUT" should equal ""
 End
 End

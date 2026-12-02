@@ -377,8 +377,8 @@ use_package_manager() {
 # install step as ACTION_PATH, so nothing is downloaded. It appends each call's arguments, as one
 # line, to the file CALLS names, and fails the subcommand FAIL names for an archive whose name
 # starts with FAIL_ARCHIVE, or any archive while that is empty. A download it lets through leaves
-# an empty file where the archive would be. security-scan's install-tool.spec.sh tests the real
-# install_tool.py.
+# an empty file where the archive would be, and an install an empty executable where the binary
+# would be. security-scan's install-tool.spec.sh tests the real install_tool.py.
 stand_in_install_tool() {
   STUB_DIR="${RUNNER_TEMP}/stub"
   mkdir -p "$STUB_DIR"
@@ -395,6 +395,10 @@ if sys.argv[1] == os.environ["FAIL"] and os.path.basename(sys.argv[3]).startswit
     sys.exit(1)
 if sys.argv[1] == "download":
     open(sys.argv[3], "w", encoding="utf-8").close()
+if sys.argv[1] == "install":
+    binary = os.path.join(sys.argv[5], sys.argv[4].split("/")[-1])
+    open(binary, "w", encoding="utf-8").close()
+    os.chmod(binary, 0o755)
 PY
 }
 
@@ -404,10 +408,9 @@ recorded_calls() {
   sed "s|$(cat "$GITHUB_PATH")|TOOLS|g" "$CALLS"
 }
 
-# Whether the directory the step put on PATH is empty. The stand-in install_tool.py writes no
-# binary, so a file there is an archive the step left beside the tool.
-path_dir_is_empty() {
-  [ -z "$(ls -A "$(cat "$GITHUB_PATH")")" ]
+# What the directory the step put on PATH holds, one name per line, sorted.
+path_dir_listing() {
+  find "$(cat "$GITHUB_PATH")" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort
 }
 
 # The archive names an action's tools.sha256 pins, sorted.
@@ -427,7 +430,7 @@ malformed_pins() {
 
 # Export all new simplified helpers (functions are moved above)
 export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version lines use_package_manager \
-  stand_in_install_tool recorded_calls path_dir_is_empty pinned_archives malformed_pins
+  stand_in_install_tool recorded_calls path_dir_listing pinned_archives malformed_pins
 
 # Removed EXIT trap setup to avoid conflicts with ShellSpec
 # ShellSpec handles its own cleanup, and our framework cleanup is handled in setup.sh

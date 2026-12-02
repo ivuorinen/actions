@@ -109,15 +109,16 @@ Windows X64 windows-x64-baseline bun.exe
 Windows ARM64 windows-aarch64 bun.exe
 End
 
-It "installs Bun's $3 build on $1 $2 from the pinned release, alone in a new directory it puts on PATH"
+It "installs Bun's $3 build on $1 $2 from the pinned release, with bunx and no zip, in a new directory it puts on PATH"
 version=$(pinned_version eslint-lint BUN_VERSION)
 download="download https://github.com/oven-sh/bun/releases/download/bun-v${version}/bun-$3.zip TOOLS/bun-v${version}-$3.zip"
 install="install ${STUB_DIR}/tools.sha256 TOOLS/bun-v${version}-$3.zip bun-$3/$4 TOOLS"
+bunx="bunx${4#bun}"
 When call calls_on "$1" "$2"
 The status should be success
 The output should equal "$(printf '%s\n' "$download" "$install")"
-The path "$(cat "$GITHUB_PATH")" should be directory
-Assert path_dir_is_empty
+Assert test "$(path_dir_listing)" = "$(lines "$4" "$bunx")"
+Assert test "$(readlink "$(cat "$GITHUB_PATH")/$bunx")" = "$(cat "$GITHUB_PATH")/$4"
 End
 End
 
