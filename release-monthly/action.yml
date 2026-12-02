@@ -125,13 +125,13 @@ runs:
           prefix="$1"
           previous_tag=""
           if [ -n "$prefix" ]; then
-            _tag_list=$(gh release list --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null) || {
+            _tag_list=$(gh release list --limit 100 --json tagName --jq '.[].tagName' --repo="${GITHUB_REPOSITORY}" 2>/dev/null) || {
               echo "::warning::No previous releases found with prefix $prefix"
               return 1
             }
             previous_tag=$(printf '%s\n' "$_tag_list" | awk -v prefix="$prefix" 'index($0, prefix) == 1 { print; exit }')
           else
-            previous_tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' 2>/dev/null) || {
+            previous_tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' --repo="${GITHUB_REPOSITORY}" 2>/dev/null) || {
               echo "::warning::No previous releases found"
               return 1
             }
@@ -161,6 +161,14 @@ runs:
             echo "::error::Invalid previous tag format: $previous_tag"
             exit 1
           }
+
+          # A hand-made tag can hold leading zeros. $((...)) reads 08 and 09 as invalid
+          # octal and 010 as 8, and a month of 04 never matches the current month's 4, so
+          # both numbers drop their leading zeros: 2026.04.08 continues as 2026.4.9.
+          previous_minor="${previous_minor#"${previous_minor%%[!0]*}"}"
+          previous_minor="${previous_minor:-0}"
+          previous_patch="${previous_patch#"${previous_patch%%[!0]*}"}"
+          previous_patch="${previous_patch:-0}"
         fi
 
         # Determine next release tag. Strip the leading zero from %m with parameter
@@ -201,8 +209,13 @@ runs:
 
         # Create release if not in dry-run mode
         if [ "$DRY_RUN" = "false" ]; then
-          # --target applies only when gh creates the tag; an existing tag keeps its own
-          # commit. The checkout fetched every tag, so refuse one that points elsewhere.
+          # A release for a tag that already exists keeps that tag's commit, so the tag is made
+          # first, at GITHUB_SHA. The checkout fetched every tag: one that points elsewhere
+          # fails the step, and one at GITHUB_SHA, as an earlier attempt leaves it, is kept.
+          # Otherwise the refs API creates the tag in one call, which fails if a tag of that
+          # name was pushed after the checkout. --verify-tag then stops gh unless the tag
+          # exists, and --target puts it back at GITHUB_SHA should it be deleted before the
+          # release is made. Only a tag ruleset keeps someone with write access from moving it.
           if ! command -v git >/dev/null 2>&1; then
             echo "::error::git is required to check whether ${release_tag} already exists"
             exit 1
@@ -212,15 +225,27 @@ runs:
               echo "::error::Tag ${release_tag} already exists at ${existing_commit}, not at ${GITHUB_SHA}"
               exit 1
             fi
+          elif ! gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f "ref=refs/tags/${release_tag}" \
+              -f "sha=${GITHUB_SHA}" >/dev/null; then
+            echo "::error::Failed to create tag ${release_tag} at ${GITHUB_SHA}"
+            exit 1
           fi
 
           echo "Creating release ${release_tag}..."
           release_url=$(gh release create "${release_tag}" \
               --repo="${GITHUB_REPOSITORY}" \
               --target="${GITHUB_SHA}" \
+              --verify-tag \
               --title="${release_tag}" \
-              --generate-notes 2>/dev/null) || {
-            echo "::error::Failed to create release"
+              --generate-notes) || {
+            # The tag stays. A failed create may still have made the release, and gh release view,
+            # the way to check, reports an API error the same way as a missing release, so a
+            # delete here could take the tag from a release that exists. The next patch number
+            # comes from the releases, so when the release was not made, a run for another commit
+            # this month picks the same name and refuses the tag until someone deletes it.
+            printf '::error::Failed to create release %s. Its tag stays at %s: %s\n' "$release_tag" "$GITHUB_SHA" \
+              'a rerun of this job uses it. If no release of that name exists, a run for another commit this month fails until the tag is deleted.'
             exit 1
           }
           printf 'release_url=%s\n' "$release_url" >> "$GITHUB_OUTPUT"
@@ -231,6 +256,7 @@ runs:
         fi
 
     - name: Verify Release
+      id: verify-release
       if: inputs.dry-run == 'false'
       shell: sh
       env:
@@ -241,7 +267,7 @@ runs:
 
         # Verify the release was created
         command -v gh >/dev/null 2>&1 || { echo "::error::gh is required to verify the release"; exit 1; }
-        if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+        if ! gh release view "$RELEASE_TAG" --repo="$GITHUB_REPOSITORY" >/dev/null 2>&1; then
           echo "::error::Failed to verify release creation"
           exit 1
         fi

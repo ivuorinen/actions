@@ -48,10 +48,15 @@ Sourced automatically by `_tests/unit/spec_helper.sh`.
         export INPUT_PREFIX="v"
         export INPUT_DRY_RUN="true"
 
+        # The step reads the year and month from date. Mocked, the result does not
+        # depend on the day the suite runs.
+        mock_command date "-u +%Y" "2026"
+        mock_command date "-u +%m" "04"
         mock_command gh "release list --limit 1*" "v2026.4.0"
-        mock_command gh "release create*"        ""
+        # No `release create` or `api` mock: a dry run makes neither call, and an
+        # unregistered call exits 127, so a broken dry-run gate fails the example.
 
-        When call run_step "release-monthly" "create-release"
+        When call run_step "${PROJECT_ROOT}/release-monthly" "create-release"
         The status should be success
         Assert expect_output release_tag "v2026.4.1"
       End
@@ -74,11 +79,14 @@ interpolate it into the script text, and this repository passes values through `
 ## PATH restriction
 
 When the harness executes a step, it restricts `$PATH` to
-`<mock-dir>:/usr/bin:/bin:/usr/sbin:/sbin`. Standard coreutils stay available
-(`sh`, `printf`, `grep`, `awk`, etc.), but external tools like `gh`, `git`,
-`docker`, `kubectl` are absent unless registered via `mock_command`. Steps
-that rely on these tools without a mock fail with a "not found" error, not
-silently.
+`<mock-dir>:/usr/bin:/bin:/usr/sbin:/sbin`. Each command registered via
+`mock_command` is a stub in the mock directory, which comes first. The CLIs in
+`MockRegistry.BLOCKED_COMMANDS` (`harness.py`), which reach the network or a
+toolchain, such as `gh`, `curl`, `docker`, `npm` and `dotnet`, get a stub there
+too when unregistered: a step that calls one fails with a "not found" error, not
+silently. Any other binary in those directories runs for real: coreutils (`sh`,
+`printf`, `grep`, `awk`), and tools such as `git` and `date` unless a spec mocks
+them.
 
 ## Fixture tests
 

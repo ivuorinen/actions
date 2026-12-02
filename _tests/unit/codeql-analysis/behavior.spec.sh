@@ -1,11 +1,12 @@
 #!/usr/bin/env shellspec
 # Behavior-level tests for codeql-analysis's `checkout-safety` and `output-path` steps.
 #
-# Autobuild runs the checked-out code with the job's token and secrets. On
-# pull_request_target and workflow_run those belong to the base repository, so a
-# caller-chosen ref has to fail before anything is checked out. The checkout and
-# CodeQL steps are `uses:` steps the harness does not run, so their order and the
-# sarif-file mapping are asserted against action.yml.
+# Autobuild, and the Java and C# dependency resolution in build mode none, run the
+# checked-out code with the job's token and secrets. Outside an allowlist of events
+# those can belong to the base repository in a run anyone can start, so a
+# caller-chosen ref has to fail there before anything is checked out. The
+# checkout and CodeQL steps are `uses:` steps the harness does not run, so their order
+# and the sarif-file mapping are asserted against action.yml.
 
 Describe "codeql-analysis (behavior)"
 ACTION_DIR="${PROJECT_ROOT}/codeql-analysis"
@@ -23,10 +24,16 @@ after() {
 AfterEach 'after'
 
 Describe "checkout-safety"
-Describe "on a trigger that runs with base repository privileges"
+# issue_comment, issues and discussion_comment are the events the old denylist
+# missed, and release stands for every event the allowlist does not name.
+Describe "on an event outside the allowlist"
 Parameters
 "pull_request_target"
 "workflow_run"
+"issue_comment"
+"issues"
+"discussion_comment"
+"release"
 End
 
 It "refuses a custom checkout-ref on $1"
@@ -35,8 +42,7 @@ export INPUT_CHECKOUT_REF="feature/x"
 
 When call run_step "${ACTION_DIR}" "checkout-safety"
 The status should be failure
-The stdout should include "::error::"
-The stdout should include "$1"
+The stdout should include "::error::checkout-ref is not allowed on $1."
 End
 
 It "allows the default checkout on $1"
@@ -48,11 +54,13 @@ The status should be success
 End
 End
 
-Describe "on any other trigger"
+Describe "on an allowlisted event"
 Parameters
 "pull_request"
 "push"
+"merge_group"
 "schedule"
+"workflow_dispatch"
 End
 
 It "allows a custom checkout-ref on $1"
