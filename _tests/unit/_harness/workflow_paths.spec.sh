@@ -1,7 +1,8 @@
 #!/usr/bin/env shellspec
-# Directories whose ShellSpec tests run in test-actions.yml must be in its paths
-# filter, for both the push and the pull_request trigger. Otherwise a change there
-# skips its own tests.
+# Directories whose ShellSpec tests run in test-actions.yml must be in its push
+# trigger's paths filter. Otherwise a change there skips its own tests on main. The
+# pull_request trigger has none: the branch ruleset requires the workflow's Test
+# Summary check, which a filtered-out pull request would never get.
 
 Describe "test-actions.yml paths filter"
 WORKFLOW="${PROJECT_ROOT}/.github/workflows/test-actions.yml"
@@ -26,18 +27,23 @@ sys.exit(0 if isinstance(paths, list) and entry in paths else 1)
 PY
 }
 
-Describe "each trigger"
+Describe "the push trigger"
 Parameters
-"push" "_tools/**"
-"push" ".claude/hooks/**"
-"pull_request" "_tools/**"
-"pull_request" ".claude/hooks/**"
+"_tools/**"
+".claude/hooks/**"
 End
 
-It "lists $2 under $1"
-When call trigger_lists_path "$1" "$2"
+It "lists $1"
+When call trigger_lists_path push "$1"
 The status should be success
 End
+End
+
+# Only branches: a paths or paths-ignore key would skip some pull requests, and those
+# could never merge.
+It "runs on every pull request to main, with no paths filter"
+When call yq -r '.on.pull_request | keys | join(" ")' "$WORKFLOW"
+The output should equal "branches"
 End
 
 Describe "the check itself"

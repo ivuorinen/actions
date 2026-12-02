@@ -96,7 +96,7 @@ for file in ./*/action.yml; do printf '%s\n' "${file%/action.yml}"; done
 ```
 
 Read each action.yml and check against all rules above. The rules cover the published actions, as
-`_validation/tests/test_spec.py` does: `.github/actions/` holds a local action only CI uses, and
+`_validation/tests/test_spec.py` does: `.github/actions/` holds local actions only CI uses, and
 `_tests/fixtures/` holds test actions, neither of which carries a validate.py or branding.
 
 ## How to interpret results

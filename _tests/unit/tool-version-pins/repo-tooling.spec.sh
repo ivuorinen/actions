@@ -1,14 +1,15 @@
 #!/usr/bin/env shellspec
 # Static checks on the repository's own tooling outside the actions: the pre-commit hooks, the
-# Makefile, the Claude Code hooks, the test environment, the security workflow and the testing
-# image fetch nothing at a floating version, check each download against a digest pinned in the
-# repository, and leave each pin where Renovate can update it. check_pins.py and static.spec.sh
-# cover the actions themselves; repo_commands.py reads the commands the tooling runs.
+# Makefile, the Claude Code hooks, the local actions under .github/actions, the security workflow
+# and the testing image fetch nothing at a floating version, check each download against a digest
+# pinned in the repository, and leave each pin where Renovate can update it. check_pins.py and
+# static.spec.sh cover the published actions; repo_commands.py reads the commands the tooling runs.
 
 Describe "repository tooling pins"
 ROOT="${PROJECT_ROOT}"
 REPO_COMMANDS="${ROOT}/_tests/unit/tool-version-pins/repo_commands.py"
-SETUP_ENV="${ROOT}/.github/actions/setup-test-environment/action.yml"
+# Every local action, so one added later is checked too.
+LOCAL_ACTIONS=("${ROOT}"/.github/actions/*/action.yml)
 SECURITY_SUITE="${ROOT}/.github/workflows/security-suite.yml"
 # A shell pattern for a SHA-256 digest: 64 hexadecimal digits.
 HEX64=$(printf '[0-9a-f]%.0s' $(seq 64))
@@ -251,7 +252,7 @@ The error should include "runs-on is an expression"
 End
 
 It "downloads over HTTPS and TLS 1.2 only"
-When call fetches_without_tls "$SETUP_ENV" "$SECURITY_SUITE" "${ROOT}/Makefile" "${ROOT}/_tests/run-tests.sh"
+When call fetches_without_tls "${LOCAL_ACTIONS[@]}" "$SECURITY_SUITE" "${ROOT}/Makefile" "${ROOT}/_tests/run-tests.sh"
 The output should equal ""
 End
 
@@ -272,12 +273,12 @@ End
 
 # Another user of the machine could swap a file at a fixed path between the checksum and its use.
 It "downloads into a directory of its own, never a fixed path in /tmp"
-When call fixed_tmp "$SETUP_ENV" "$SECURITY_SUITE" "${ROOT}/_tests/run-tests.sh"
+When call fixed_tmp "${LOCAL_ACTIONS[@]}" "$SECURITY_SUITE" "${ROOT}/_tests/run-tests.sh"
 The output should equal ""
 End
 
 It "trusts no checksums file from a release"
-When call uncommented 'checksums\.txt' "$SETUP_ENV"
+When call uncommented 'checksums\.txt' "${LOCAL_ACTIONS[@]}"
 The output should equal ""
 End
 End
@@ -395,7 +396,7 @@ The lines of output should equal 3
 End
 
 It "installs npm packages without their install scripts"
-When call scripted_installs "${ROOT}"/.github/workflows/*.yml "$SETUP_ENV" "${ROOT}/Makefile"
+When call scripted_installs "${ROOT}"/.github/workflows/*.yml "${LOCAL_ACTIONS[@]}" "${ROOT}/Makefile"
 The output should equal ""
 End
 
@@ -447,8 +448,8 @@ When call unbumped "${TREE}/action.yml"
 The output should include "TOOL_VERSION"
 End
 
-It "lets Renovate bump each version the test environment and the security workflow pin"
-When call unbumped "$SETUP_ENV" "$SECURITY_SUITE"
+It "lets Renovate bump each version the local actions and the security workflow pin"
+When call unbumped "${LOCAL_ACTIONS[@]}" "$SECURITY_SUITE"
 The output should equal ""
 End
 End

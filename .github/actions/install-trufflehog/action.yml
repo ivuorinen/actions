@@ -1,0 +1,55 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+name: Install TruffleHog
+description: Installs the pinned TruffleHog release on a Linux x86-64 runner, from its archive checked against its SHA-256
+
+outputs:
+  path:
+    description: Path to the trufflehog binary
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # The one TruffleHog pin: test-actions.yml and security-suite.yml both scan with it. Not the
+    # upstream action, which runs TruffleHog's image by a tag that can be pushed again, and leaves
+    # its results only in the log.
+    - name: Install TruffleHog
+      id: install
+      shell: sh
+      env:
+        # Update the SHA-256 value below with each version.
+        # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
+        TRUFFLEHOG_VERSION: '3.99.9'
+      run: |
+        set -eu
+
+        # Only the x86-64 archive is pinned: both workflows scan on ubuntu-latest.
+        case "$(uname -m)" in
+          x86_64) EXPECTED_CHECKSUM="12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e" ;;
+          *) echo "::error::TruffleHog has no pinned archive for $(uname -m)"; exit 1 ;;
+        esac
+        TRUFFLEHOG_ARCHIVE="trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"
+        TRUFFLEHOG_URL="https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/${TRUFFLEHOG_ARCHIVE}"
+
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to make a directory for TruffleHog"; exit 1; }
+        command -v curl >/dev/null 2>&1 || { echo "::error::curl is required to download TruffleHog"; exit 1; }
+        command -v sha256sum >/dev/null 2>&1 || { echo "::error::sha256sum is required to verify TruffleHog"; exit 1; }
+        command -v tar >/dev/null 2>&1 || { echo "::error::tar is required to unpack TruffleHog"; exit 1; }
+
+        # A directory of this job's own under RUNNER_TEMP, so no other user of the machine can swap
+        # the archive between the checksum and the unpacking, as it could at a fixed path in /tmp.
+        tools=$(mktemp -d "${RUNNER_TEMP:?}/trufflehog.XXXXXX")
+        archive="${tools}/${TRUFFLEHOG_ARCHIVE}"
+        curl --proto '=https' --tlsv1.2 -fsSL "$TRUFFLEHOG_URL" -o "$archive"
+        ACTUAL_CHECKSUM="$(sha256sum "$archive" | awk '{print $1}')"
+        if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
+          echo "::error::Checksum mismatch for TruffleHog ${TRUFFLEHOG_VERSION}: expected ${EXPECTED_CHECKSUM}, got ${ACTUAL_CHECKSUM}"
+          rm -f "$archive"
+          exit 1
+        fi
+        tar -xzf "$archive" -C "$tools" trufflehog
+        rm -f "$archive"
+
+        "${tools}/trufflehog" --version
+        printf 'path=%s\n' "${tools}/trufflehog" >> "$GITHUB_OUTPUT"

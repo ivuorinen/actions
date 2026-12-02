@@ -85,8 +85,9 @@ through an identical copy that a test keeps identical, never through a runtime r
   `validate.py` is.
 - **Generated files inside modules**: `validate.py` and `README.md` sit in each action directory but are owned by
   `_validation/` and `gh-action-readme`. Pre-tool hooks block hand edits to both.
-- **Repository-level actions outside the catalog**: `.github/actions/setup-test-environment/` is a local composite
-  action that only CI uses; it is not one of the published modules and follows the workflow rules, not Rule 1.
+- **Repository-level actions outside the catalog**: each directory under `.github/actions/` is a local composite
+  action that only CI uses, such as `setup-test-environment` and `install-trufflehog`; none is one of the published
+  modules, and they follow the workflow rules, not Rule 1.
 - **Plugin signal is thin**: the kit's check table is resolved when the validators are generated. Calling it
   a plugin architecture would need run-time discovery, which is absent, so the confidence stays at Low.
 - **No MVC, DDD, Hexagonal, CQRS or SOA signals**: no layer, domain, port or command directories, and no shared

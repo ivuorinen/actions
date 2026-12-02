@@ -120,29 +120,25 @@ jobs:
           "${tools}/opengrep" scan --config p/default --sarif-output="${RUNNER_TEMP}/opengrep.sarif" .
         continue-on-error: true
 
+      # The release binary test-actions.yml scans with too; the action explains the pin. A failed
+      # install fails the scan below, which the analysis then reports as incomplete.
+      - name: Install TruffleHog
+        id: install-trufflehog
+        uses: ./.github/actions/install-trufflehog
+        continue-on-error: true
+
       - name: TruffleHog Secret Scan
         id: trufflehog
-        # The upstream action scans inside `docker run` and leaves its results only
-        # in the log, so the analysis below could never read them. Installed from
-        # the pinned release archive, verified by SHA-256, as Opengrep is above.
-        # Update TRUFFLEHOG_SHA256 with TRUFFLEHOG_VERSION.
         env:
-          # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
-          TRUFFLEHOG_VERSION: 3.99.7
-          TRUFFLEHOG_SHA256: bdbea0508e439b144f49de14e775908de5f902f3d14ea7ae8354bae72b0b72ef
+          TRUFFLEHOG: ${{ steps.install-trufflehog.outputs.path }}
         run: |
           set -eu
-          tools=$(mktemp -d "${RUNNER_TEMP:?}/trufflehog.XXXXXX")
-          archive="trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"
-          curl --proto '=https' --tlsv1.2 -fsSL -o "${tools}/${archive}" \
-            "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/${archive}"
-          printf '%s  %s\n' "$TRUFFLEHOG_SHA256" "${tools}/${archive}" | sha256sum -c -
-          tar -xzf "${tools}/${archive}" -C "$tools" trufflehog
+          [ -n "$TRUFFLEHOG" ] || { echo "::error::TruffleHog was not installed"; exit 1; }
           # TruffleHog scans a clone, which has no refs/remotes, so the base goes in
           # as a commit hash. Without --fail-on-scan-errors, a scan that cannot
           # resolve its range exits 0 having scanned nothing.
           base_sha=$(git rev-parse "$BASE_REF")
-          "${tools}/trufflehog" git "file://${PWD}" --since-commit "$base_sha" --branch HEAD \
+          "$TRUFFLEHOG" git "file://${PWD}" --since-commit "$base_sha" --branch HEAD \
             --only-verified --json --no-update --fail-on-scan-errors \
             > "${RUNNER_TEMP}/trufflehog_output.json"
         continue-on-error: true
