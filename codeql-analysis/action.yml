@@ -52,7 +52,12 @@ inputs:
     default: ''
 
   checkout-ref:
-    description: 'Git reference to checkout (default: current ref). Any value fails on pull_request_target and workflow_run, which run with base repository privileges.'
+    description: >-
+      Git reference to check out (default: github.sha). Allowed only on pull_request, push, merge_group, schedule and
+      workflow_dispatch. Any value fails on every other event, such as issue_comment, issues, pull_request_target and
+      workflow_run, where anyone can start a run that holds base repository privileges. Autobuild, and the Java and C#
+      dependency resolution in build mode none, can run the checked-out code with the job's token and secrets, so pass
+      only a ref you trust.
     required: false
     default: ''
 
@@ -143,16 +148,25 @@ runs:
       shell: sh
       env:
         CHECKOUT_REF: ${{ inputs.checkout-ref }}
-        EVENT_NAME: ${{ github.event_name }}
       run: |
         set -eu
-        # Autobuild runs the checked-out code with this job's token and secrets, so these triggers
-        # only analyze the commit GitHub selected. actions/checkout v7 refuses fork pull request
-        # code here but lets same-repository refs through, so this refuses every custom ref.
-        case "$EVENT_NAME" in
-          pull_request_target | workflow_run)
+        # Autobuild, and the Java and C# dependency resolution in build mode none, run the
+        # checked-out code with this job's token and secrets (see the comment above Autobuild),
+        # so this decides where a caller-chosen ref may run. On pull_request the default checkout
+        # already builds the pull request's code, so a custom ref adds nothing to what the event
+        # grants. push, merge_group, schedule and workflow_dispatch start from the repository's
+        # own branches or from someone with write access, and the ref a workflow passes there is
+        # its own to trust. On any other event, as on issue_comment, issues, pull_request_target
+        # and workflow_run, the job can hold the base repository's secrets and write token in a
+        # run anyone can start, so only the commit GitHub selected is analyzed. The case is an
+        # allowlist, so an event it does not name fails closed. actions/checkout v7 refuses fork
+        # pull request code only on pull_request_target and workflow_run.
+        case "$GITHUB_EVENT_NAME" in
+          pull_request | push | merge_group | schedule | workflow_dispatch) ;;
+          *)
             if [ -n "$CHECKOUT_REF" ]; then
-              echo "::error::checkout-ref is not allowed on $EVENT_NAME, which runs with base repository privileges. Remove the input, or analyze the ref on pull_request."
+              printf '::error::checkout-ref is not allowed on %s. %s\n' "$GITHUB_EVENT_NAME" \
+                'Its input description names the events that take one. Remove the input, or analyze the ref on pull_request.'
               exit 1
             fi
             ;;

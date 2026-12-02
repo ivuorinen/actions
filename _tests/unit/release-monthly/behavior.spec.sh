@@ -8,12 +8,13 @@
 # fires in August and September (see docs/audit/findings, tests-c1051f2d).
 #
 # Every example outside "release creation target" runs with INPUT_DRY_RUN=true, and
-# the action calls `gh release create` only when DRY_RUN is "false". So those examples
-# register no `release create` mock, deliberately: an unregistered call exits 127 via
-# the harness dispatcher, which turns "the dry-run gate regressed and we published for
-# real" into a test failure. Registering the mock there would satisfy that erroneous
-# call and leave the suite green. Only the "release creation target" examples, which
-# run with DRY_RUN=false, register one.
+# the action creates a tag through `gh api` and calls `gh release create` only when
+# DRY_RUN is "false". So those examples register no `api` or `release create`
+# mock, deliberately: an unregistered call exits 127 via the harness dispatcher, which
+# turns "the dry-run gate regressed and we published for real" into a test failure.
+# Registering the mocks there would satisfy that erroneous call and leave the suite
+# green. Only the "release creation target" examples, which run with DRY_RUN=false,
+# register them.
 
 Describe "release-monthly create-release (behavior)"
 ACTION_DIR="${PROJECT_ROOT}/release-monthly"
@@ -50,6 +51,9 @@ When call run_step "${ACTION_DIR}" "create-release"
 The status should be success
 The stdout should include "v2026.4.1"
 Assert expect_output release_tag "v2026.4.1"
+# The list is the only gh call in a dry run. It names the repository the release is
+# made in, so a caller's GH_REPO cannot point it at another.
+Assert expect_argv gh "--repo=${GITHUB_REPOSITORY}"
 End
 
 It "resets patch to 0 when the latest release is from an earlier month"
@@ -64,6 +68,7 @@ The status should be success
 The stdout should include "2026.4.0"
 Assert expect_output release_tag "2026.4.0"
 Assert expect_output previous_tag "2026.3.7"
+Assert expect_argv gh "--repo=${GITHUB_REPOSITORY}"
 End
 
 It "uses gh's structured JSON output (not awk on a TITLE column)"
@@ -105,13 +110,39 @@ The stdout should include "2026.4.0"
 Assert expect_output release_tag "v*2026.4.0"
 End
 
+Describe "a hand-made previous tag with leading zeros"
+# $((...)) reads 08 as invalid octal, which failed the step, and 010 as 8, which named the
+# next release 2026.4.9. A month of 04 never matched the current month's 4, so the patch
+# started over at 0. 2026.4.00 is a control that the old arithmetic got right too.
+Parameters
+"2026.4.08" "2026.4.9"
+"2026.4.010" "2026.4.11"
+"2026.04.5" "2026.4.6"
+"2026.4.00" "2026.4.1"
+End
+
+It "reads $1 as decimal and continues with $2"
+export INPUT_PREFIX=""
+export INPUT_DRY_RUN="true"
+mock_clock "2026" "04"
+mock_command gh "release list --limit 1*" "$1"
+
+When call run_step "${ACTION_DIR}" "create-release"
+The status should be success
+The stdout should include "Dry run mode - would create release: $2"
+Assert expect_output release_tag "$2"
+End
+End
+
 Describe "release creation target"
-# `gh release create` cuts a missing tag from the default branch tip unless
-# --target is given, so the release must be pinned to the commit the workflow
-# ran on (GITHUB_SHA). `--target` only applies when the tag does not exist yet;
-# an existing tag keeps its own commit, so the step refuses one that points
-# anywhere but GITHUB_SHA. The create mock matches only when --target carries
-# GITHUB_SHA; without it the call is unregistered, exits 127, and the step fails.
+# A release made for a tag that already exists keeps that tag's commit, so the release
+# must sit on a tag at the commit the workflow ran on (GITHUB_SHA). The step refuses a
+# fetched tag that points elsewhere. A missing tag is created at GITHUB_SHA through the
+# refs API, which fails if one of that name was pushed after the checkout, before
+# `gh release create --verify-tag` attaches the release to it. --target names GITHUB_SHA
+# too, for a tag deleted before the release is made. The create mock matches only with
+# both flags, and no example where the tag exists registers the refs call: an
+# unregistered call exits 127, and the step fails.
 # The action runs after a full checkout, so each example runs in a repository, where both
 # a commit and an annotated tag need the identity fixture_repo sets.
 setup_release() {
@@ -124,15 +155,66 @@ setup_release() {
   mock_command gh "release list --limit 1*" "2026.3.7"
 }
 
-It "pins the new release to GITHUB_SHA"
+# Prints each gh call's first three arguments, in the order the step made them.
+gh_calls() {
+  python3 - "${HARNESS_SESSION:?HARNESS_SESSION not set}/calls.jsonl" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    for call in map(json.loads, f):
+        if call[0] == "gh":
+            print(" ".join(call[1:4]))
+PY
+}
+
+expect_gh_calls() {
+  local want actual
+  want="$(printf '%s\n' "$@")"
+  actual="$(gh_calls)"
+  [ "$actual" = "$want" ] && return 0
+  printf 'gh calls:\n%s\nwanted:\n%s\n' "$actual" "$want" >&2
+  return 1
+}
+
+It "creates the tag at GITHUB_SHA before the release"
 setup_release
 export GITHUB_SHA="$(git rev-parse HEAD)"
-mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*" "https://example.test/release/2026.4.0"
+mock_command gh "api --method POST repos/${GITHUB_REPOSITORY}/git/refs *" ""
+mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*--verify-tag*" "https://example.test/release/2026.4.0"
 
 When call run_step "${ACTION_DIR}" "create-release"
 The status should be success
 The stdout should include "Release created successfully"
 Assert expect_output release_url "https://example.test/release/2026.4.0"
+Assert expect_argv gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/2026.4.0" -f "sha=${GITHUB_SHA}"
+Assert expect_gh_calls "release list --limit" "api --method POST" "release create 2026.4.0"
+End
+
+# The refs API answers 422 for a tag pushed after the checkout. The release must not
+# follow, since it would take that tag's commit.
+It "creates no release when the tag cannot be created"
+setup_release
+export GITHUB_SHA="$(git rev-parse HEAD)"
+mock_command gh "api --method POST repos/${GITHUB_REPOSITORY}/git/refs *" "" 1
+
+When call run_step "${ACTION_DIR}" "create-release"
+The status should be failure
+The stdout should include "::error::Failed to create tag 2026.4.0 at ${GITHUB_SHA}"
+Assert expect_gh_calls "release list --limit" "api --method POST"
+End
+
+# A failed create may still have made the release, and gh release view reports an API
+# error the same way as a missing release, so the step deletes nothing. It names the tag
+# it leaves.
+It "keeps the tag and names it when the release create fails"
+setup_release
+export GITHUB_SHA="$(git rev-parse HEAD)"
+mock_command gh "api --method POST repos/${GITHUB_REPOSITORY}/git/refs *" ""
+mock_command gh "release create 2026.4.0*" "" 1
+
+When call run_step "${ACTION_DIR}" "create-release"
+The status should be failure
+The stdout should include "::error::Failed to create release 2026.4.0. Its tag stays at ${GITHUB_SHA}: a rerun of this job uses it"
+Assert expect_gh_calls "release list --limit" "api --method POST" "release create 2026.4.0"
 End
 
 It "refuses a tag that already exists at another commit"
@@ -151,11 +233,12 @@ It "creates the release on a tag that already points at GITHUB_SHA"
 setup_release
 git tag 2026.4.0
 export GITHUB_SHA="$(git rev-parse HEAD)"
-mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*" "https://example.test/release/2026.4.0"
+mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*--verify-tag*" "https://example.test/release/2026.4.0"
 
 When call run_step "${ACTION_DIR}" "create-release"
 The status should be success
 The stdout should include "Release created successfully"
+Assert expect_gh_calls "release list --limit" "release create 2026.4.0"
 End
 
 # An annotated tag's ref names a tag object, not the commit, so these two only pass
@@ -176,11 +259,12 @@ It "creates the release on an annotated tag that already points at GITHUB_SHA"
 setup_release
 git tag -a -m test 2026.4.0
 export GITHUB_SHA="$(git rev-parse HEAD)"
-mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*" "https://example.test/release/2026.4.0"
+mock_command gh "release create 2026.4.0*--target=${GITHUB_SHA}*--verify-tag*" "https://example.test/release/2026.4.0"
 
 When call run_step "${ACTION_DIR}" "create-release"
 The status should be success
 The stdout should include "Release created successfully"
+Assert expect_gh_calls "release list --limit" "release create 2026.4.0"
 End
 End
 
@@ -211,6 +295,34 @@ The status should be success
 The stdout should include "$3"
 The stderr should not include "not completely converted"
 Assert expect_output release_tag "$3"
+End
+End
+
+Describe "verify-release"
+# The mock matches only the exact argv, so a view that does not name the repository
+# the release was made in is unregistered, exits 127, and fails the step.
+setup_verify() {
+  export INPUT_TOKEN="ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  export INPUT_DRY_RUN="false"
+  export HARNESS_STEP_OUTPUTS='{"create-release": {"outputs": {"release_tag": "2026.4.0"}}}'
+}
+
+It "finds the release in the repository the step made it in"
+setup_verify
+mock_command gh "release view 2026.4.0 --repo=${GITHUB_REPOSITORY}" ""
+
+When call run_step "${ACTION_DIR}" "verify-release"
+The status should be success
+The stdout should include "Release verification successful"
+End
+
+It "fails when the release is not there"
+setup_verify
+mock_command gh "release view 2026.4.0 --repo=${GITHUB_REPOSITORY}" "" 1
+
+When call run_step "${ACTION_DIR}" "verify-release"
+The status should be failure
+The stdout should include "::error::Failed to verify release creation"
 End
 End
 End
