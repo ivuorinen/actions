@@ -34,9 +34,7 @@ The status should be success
 End
 End
 
-It "sets up the pinned Bun"
-The contents of file "${ACTION_DIR}/action.yml" should include 'bun-version: ${{ env.BUN_VERSION }}'
-End
+# bun-install/install.spec.sh tests the Install Bun step.
 
 Describe "Ensure Prettier"
 before_ensure() {
@@ -69,7 +67,7 @@ Parameters
 "npm" "npx" "--no-install prettier"
 "pnpm" "pnpm" "exec prettier"
 "yarn" "yarn" "run --binaries-only prettier"
-"bun" "bunx" "--no-install prettier"
+"bun" "bun" "x --no-install prettier"
 End
 
 # npm is not mocked, so any install fails the step.

@@ -155,21 +155,51 @@ runs:
             ;;
         esac
 
-    # setup-bun downloads Bun without checking it against a digest, and has no option to, so Bun
-    # comes unverified, unlike the release binaries the actions install through install_tool.py.
-    # no-cache keeps it from restoring Bun from the Actions cache, which another run could have
-    # saved, or saving one. It first runs whatever bun is already in the runner user's home, to
-    # read its version, and keeps it if that matches, all unchecked; only a self-hosted runner can
-    # keep one from an earlier job.
-    - name: Setup Bun
+    # Bun's release zip, installed once its SHA-256 matches the digest this action's tools.sha256
+    # pins, rather than a checksums file from the same release. An x64 runner gets Bun's baseline
+    # build, which also runs on a CPU without AVX2, so no CPU check picks the build. Bun, and bunx
+    # linked to it, go in this step's own new directory, which goes ahead of any bun already on the
+    # runner's PATH.
+    - name: Install Bun
       if: steps.detect-pm.outputs.package-manager == 'bun'
-      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        # Update this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
         BUN_VERSION: '1.4.4'
-      with:
-        bun-version: ${{ env.BUN_VERSION }}
-        no-cache: true
+      run: |
+        set -eu
+        command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install Bun"; exit 1; }
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to install Bun"; exit 1; }
+
+        # Bun's release zip names.
+        case "${RUNNER_OS}/${RUNNER_ARCH}" in
+          Linux/X64) platform=linux-x64-baseline exe='' ;;
+          Linux/ARM64) platform=linux-aarch64 exe='' ;;
+          macOS/X64) platform=darwin-x64-baseline exe='' ;;
+          macOS/ARM64) platform=darwin-aarch64 exe='' ;;
+          Windows/X64) platform=windows-x64-baseline exe=.exe ;;
+          Windows/ARM64) platform=windows-aarch64 exe=.exe ;;
+          *)
+            printf '::error::This action pins no Bun binary for %s on %s\n' "$RUNNER_ARCH" "$RUNNER_OS"
+            exit 1
+            ;;
+        esac
+
+        tools=$(mktemp -d "${RUNNER_TEMP}/bun.XXXXXX")
+        # The release's zip names carry no version, so the zip is saved under a name that adds it,
+        # the name tools.sha256 pins its digest under.
+        archive="${tools}/bun-v${BUN_VERSION}-${platform}.zip"
+        python3 "${ACTION_PATH}/install_tool.py" download \
+          "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-${platform}.zip" "$archive"
+        python3 "${ACTION_PATH}/install_tool.py" install "${ACTION_PATH}/tools.sha256" "$archive" "bun-${platform}/bun${exe}" "$tools"
+        # The directory PATH gets keeps Bun, not its zip.
+        rm -f -- "$archive"
+        # bunx is Bun started under that name. A package's scripts can call it, as setup-bun's link
+        # let them, so it is linked here too.
+        ln -s "${tools}/bun${exe}" "${tools}/bunx${exe}"
+        printf '%s\n' "$tools" >> "$GITHUB_PATH"
 
     # Always a clean install from the lockfile: this job holds publish credentials,
     # so it must not run anything restored from the Actions cache.

@@ -456,10 +456,11 @@ The stdout should include "node_modules/@biomejs/biome needs @biomejs/cli-linux-
 End
 
 # pnpm and Yarn are not involved: npm installs the action's own lockfile, whatever the
-# repository uses.
+# repository uses. oven-sh/ names both setup-bun and Bun's own release, so neither way of
+# getting Bun is in the action.
 It "does not set up a package manager just to install its own tool"
 The contents of file "${ACTION_DIR}/action.yml" should not include "corepack"
-The contents of file "${ACTION_DIR}/action.yml" should not include "setup-bun"
+The contents of file "${ACTION_DIR}/action.yml" should not include "oven-sh/"
 The contents of file "${ACTION_DIR}/action.yml" should not include "detect-pm"
 End
 End

@@ -35,9 +35,9 @@ untrusted_saves() {
 }
 
 # setup_caches_on [ROOT]: each setup step, in the actions under ROOT (the repository by default),
-# whose own cache is not turned off in so many words. setup-go, setup-node, setup-bun,
-# setup-buildx and setup-qemu keep a cache when the input is left out; setup-dotnet and
-# setup-tflint keep none unless asked, and are held to an explicit false all the same.
+# whose own cache is not turned off in so many words. setup-go, setup-node, setup-buildx and
+# setup-qemu keep a cache when the input is left out; setup-dotnet and setup-tflint keep none
+# unless asked, and are held to an explicit false all the same.
 # setup-node's and setup-python's cache input names a package manager to cache for, so it must be
 # left out, whatever setup-node's package-manager-cache says. (yq's // would read an explicit
 # false as missing, so the value is compared as text.)
@@ -52,7 +52,6 @@ setup_caches_on() {
           or (((.uses // "") | test("^actions/setup-node@"))
             and (((.with."package-manager-cache" | tostring) != "false") or ((.with.cache // "") | tostring) != ""))
           or (((.uses // "") | test("^actions/setup-python@")) and ((.with.cache // "") | tostring) != "")
-          or (((.uses // "") | test("^oven-sh/setup-bun@")) and ((.with."no-cache" | tostring) != "true"))
           or (((.uses // "") | test("^docker/setup-buildx-action@")) and ((.with."cache-binary" | tostring) != "false"))
           or (((.uses // "") | test("^docker/setup-qemu-action@")) and ((.with."cache-image" | tostring) != "false")))
       | .uses' "$action_file" | sed "s|^|${action%/action.yml}: |"
@@ -124,7 +123,6 @@ End
 Describe "a setup step whose cache is on by default"
 Parameters
 actions/setup-go "cache: false"
-oven-sh/setup-bun "no-cache: true"
 docker/setup-buildx-action "cache-binary: false"
 docker/setup-qemu-action "cache-image: false"
 End

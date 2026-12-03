@@ -79,10 +79,6 @@ recorded() {
   cat "${RUNNER_TEMP}/$1.$2"
 }
 
-lines() {
-  printf '%s\n' "$@"
-}
-
 # history: make the workspace a repository with two commits, and set RANGE to them.
 history() {
   fixture_repo

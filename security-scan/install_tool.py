@@ -1,7 +1,7 @@
 """Install a tool binary an action runs from its pinned release archive.
 
-security-scan and docker-build each ship this same file, since each action is
-self-contained, and docker-build's tests check that the copies stay identical.
+Each action that installs a release binary ships this same file, since each action is
+self-contained, and security-scan's tests check that every copy stays identical.
 
 Usage:
 
@@ -10,11 +10,12 @@ Usage:
 
 ``download`` fetches URL over HTTPS into ARCHIVE. ``install`` checks ARCHIVE's SHA-256
 against the line for its file name in SUMS, a sha256sum-format list in which lines starting
-with ``#`` are comments, then writes the archive member MEMBER, the binary, to DEST_DIR as
-an executable and prints its path. The digest pinned in SUMS is what makes the archive
-trusted: a release asset can be replaced under the same name, and a checksums file from
-the same release would be replaced with it. Each failure prints an ``::error::`` line and
-exits 1 before anything is written to DEST_DIR. Standard library only, like validate.py.
+with ``#`` are comments, then writes the archive member MEMBER, the binary's path in the
+archive such as ``bun-linux-aarch64/bun``, to DEST_DIR under its last part, as an executable,
+and prints its path. The digest pinned in SUMS is what makes the archive trusted: a release
+asset can be replaced under the same name, and a checksums file from the same release would
+be replaced with it. Each failure prints an ``::error::`` line and exits 1 before anything is
+written to DEST_DIR. Standard library only, like validate.py.
 
 This is Python rather than shell because the actions run on macOS and Windows as well, where
 .claude/rules/posix-shell.md allows no reliance on GNU tools such as sha256sum, and a shell
@@ -127,15 +128,21 @@ def member_bytes(data: bytes, archive_name: str, member: str) -> bytes:
 
 
 def install(sums: Path, archive: Path, member: str, dest_dir: Path) -> Path:
-    """Verify ARCHIVE against SUMS and write its MEMBER to DEST_DIR as an executable."""
-    if "/" in member or "\\" in member or member in ("", ".", ".."):
-        fail(f"the member name must be a plain file name: {member!r}")
+    """Verify ARCHIVE against SUMS and write its MEMBER to DEST_DIR as an executable.
+
+    MEMBER is a relative path of /-separated names, none empty, . or .., and holds no
+    backslash or colon, which Windows reads as a separator or a drive, so its last part names
+    a file in DEST_DIR and nothing else.
+    """
+    parts = member.split("/")
+    if "\\" in member or ":" in member or any(part in ("", ".", "..") for part in parts):
+        fail(f"the member must be a relative path in the archive: {member!r}")
     data = archive.read_bytes()
     expected = pinned_digest(sums, archive.name)
     actual = hashlib.sha256(data).hexdigest()
     if actual != expected:
         fail(f"{archive.name} has SHA-256 {actual}, but {sums.name} pins {expected}")
-    target = dest_dir / member
+    target = dest_dir / parts[-1]
     target.write_bytes(member_bytes(data, archive.name, member))
     target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return target

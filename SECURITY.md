@@ -90,9 +90,13 @@ Every action includes explicit permissions comments documenting required GitHub 
 
 ### 6. Third-Party Tools
 
-- Third-party actions, such as `oven-sh/setup-bun`, are pinned to a full commit SHA.
+- Third-party actions, such as `hashicorp/setup-terraform`, are pinned to a full commit SHA.
 - security-scan runs Gitleaks, Trivy and jactionlint from their release archives.
 - docker-build's image scan runs Trivy from its release archive.
+- eslint-lint, npm-publish, npm-semantic-release, pr-lint and prettier-lint run Bun from its release archive, for a
+  repository that uses Bun.
+- terraform-lint-fix runs its pinned Terraform from the release archive. A version named in its `terraform-version`
+  input comes through setup-terraform, which checks it against no digest, as the input's description says.
 - An archive is installed only when its SHA-256 matches the digest pinned in the action's `tools.sha256`. A checksums
   file from the same release would be replaced along with the archive, so it is not used.
 - docker-build and docker-publish use the runner's Docker Buildx and fail when it has none, because setup-buildx would
@@ -245,6 +249,8 @@ When security issues are fixed:
 - docker-build's image scan replaced trivy-action with the same pinned Trivy release binary
 - docker-build and docker-publish stopped downloading Buildx unverified, and docker-publish pins its BuildKit image by
   digest
+- The actions that install with Bun replaced setup-bun, which Phase 2 adopted, with Bun's release zip checked against
+  pinned digests, and terraform-lint-fix installs its pinned Terraform the same way
 - Status: ✅ Complete
 
 ## Security Testing
