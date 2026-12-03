@@ -76,13 +76,14 @@ runs:
         fi
         python3 validate.py
 
-    # The checkout runs git. When git cannot convert a file to the working-tree-encoding the
-    # repository's .gitattributes asks for, it prints the file's name as it is, and the encoding's
-    # name as .gitattributes gives it, and either could start a workflow command. No step of this
-    # action runs before the checkout to stop that. Fix mode's commit step, through
-    # git-auto-commit-action, prints the encoding's name again when it looks for and stages the
-    # files Biome fixed, and on a pull request checks the pull request's branch out again, with the
-    # same messages; the checkout has printed them already.
+    # The checkout runs git, which prints the repository's file names and .gitattributes text as
+    # they are in some of its messages: a file it cannot convert to the working-tree-encoding
+    # .gitattributes asks for, with the encoding's name, or an attribute name in a .gitattributes
+    # that it does not take, with that file's path. Any of these could start a workflow command,
+    # and no step of this action runs before the checkout to stop that. Fix mode's commit step,
+    # through git-auto-commit-action, prints that .gitattributes text again when it looks for and
+    # stages the files Biome fixed, and on a pull request checks the pull request's branch out
+    # again, with the same messages; the checkout has printed them already.
     - name: Checkout Repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

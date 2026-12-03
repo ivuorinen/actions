@@ -357,6 +357,33 @@ The status should be failure
 The output should equal "::error::tar could not extract the export of the base commit"
 End
 
+# git archive warns of an attribute name it cannot take in a .gitattributes of the base commit,
+# quoting the name and naming the file.
+It "fences what git archive says of the base commit's .gitattributes on $1"
+base_file 'b##[warning]x/.gitattributes' '* ##[warning]y' 2>/dev/null
+"$1"
+When call run_check_configs
+The status should be success
+The output should include '##[warning]y is not a valid attribute name: b##[warning]x/.gitattributes:1'
+The output should satisfy no_workflow_command
+The stderr should equal ""
+Assert in_scan_dir 'b##[warning]x/.gitattributes' '* ##[warning]y'
+End
+
+# A blob the base commit names but the repository lacks stops git archive, which names the file.
+It "fences what git archive prints when it cannot export the base commit on $1"
+base_file 'b##[warning]x.js' 'x'
+blob=$(git rev-parse "${BASE}:b##[warning]x.js")
+rm -f ".git/objects/${blob%"${blob#??}"}/${blob#??}"
+"$1"
+When call run_check_configs
+The status should be failure
+The output should include "for 'b##[warning]x.js'"
+The output should end with "::error::git archive could not export the base commit"
+The output should satisfy no_workflow_command '^::error::git archive could not export the base commit$'
+The stderr should equal ""
+End
+
 It "leaves no info/attributes behind when there was none on $1"
 "$1"
 When call run_check_configs
