@@ -74,6 +74,11 @@ runs:
         fi
         python3 validate.py
 
+    # The checkout runs git, which prints the repository's file names and .gitattributes text as
+    # they are in some of its messages: a file it cannot convert to the working-tree-encoding
+    # .gitattributes asks for, with the encoding's name, or an attribute name in a .gitattributes
+    # that it does not take, with that file's path. Any of these could start a workflow command,
+    # and no step of this action runs before the checkout to stop that.
     - name: Checkout Repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -172,9 +177,9 @@ runs:
         # The empty helper drops any configured one, and the next answers git's credential request
         # from this step's environment, for the GitHub server alone, as the lint actions' push steps
         # do: a URL the repository names for another host, such as an LFS server, gets no token.
-        # core.safecrlf off keeps git add from warning that a file's line endings will change, a
-        # warning that names the file; a caller's core.safecrlf=true is replaced too, since git
-        # names the file when it refuses one.
+        # core.safecrlf off keeps git add from warning that a file's line endings will change, which
+        # the step would print as a warning; a caller's core.safecrlf=true is replaced too, since
+        # git refuses such a file under it and the step fails.
         GIT_CONFIG_COUNT: '3'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''

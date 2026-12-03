@@ -327,6 +327,63 @@ Assert expect_output gitleaks_config ".gitleaks.toml"
 Assert in_scan_dir .gitleaks.toml 'title = "base"'
 End
 
+# git archive gives each file the base commit's time, and tar warns of a time ahead of its clock,
+# naming the file.
+It "extracts the base commit without its times, so tar names no file, on $1"
+GIT_COMMITTER_DATE='2099-01-01T00:00:00Z' base_file 'b##[warning]x.js' 'x'
+"$1"
+When call run_check_configs
+The status should be success
+The output should equal ""
+The stderr should equal ""
+Assert in_scan_dir 'b##[warning]x.js' 'x'
+End
+
+# The base commit's file names are the repository's, and tar names a file in its messages.
+It "fences what tar prints on $1"
+mock_command tar '-x -m -f * -C *' 'tar: b##[warning]x.js: Cannot open: File name too long'
+"$1"
+When call run_check_configs
+The status should be success
+The output should include 'tar: b##[warning]x.js: Cannot open'
+The output should satisfy no_workflow_command
+End
+
+It "fails on $1 when tar cannot extract the base commit"
+mock_command tar '-x -m -f * -C *' '' 2
+"$1"
+When call run_check_configs
+The status should be failure
+The output should equal "::error::tar could not extract the export of the base commit"
+End
+
+# git archive warns of an attribute name it cannot take in a .gitattributes of the base commit,
+# quoting the name and naming the file.
+It "fences what git archive says of the base commit's .gitattributes on $1"
+base_file 'b##[warning]x/.gitattributes' '* ##[warning]y' 2>/dev/null
+"$1"
+When call run_check_configs
+The status should be success
+The output should include '##[warning]y is not a valid attribute name: b##[warning]x/.gitattributes:1'
+The output should satisfy no_workflow_command
+The stderr should equal ""
+Assert in_scan_dir 'b##[warning]x/.gitattributes' '* ##[warning]y'
+End
+
+# A blob the base commit names but the repository lacks stops git archive, which names the file.
+It "fences what git archive prints when it cannot export the base commit on $1"
+base_file 'b##[warning]x.js' 'x'
+blob=$(git rev-parse "${BASE}:b##[warning]x.js")
+rm -f ".git/objects/${blob%"${blob#??}"}/${blob#??}"
+"$1"
+When call run_check_configs
+The status should be failure
+The output should include "for 'b##[warning]x.js'"
+The output should end with "::error::git archive could not export the base commit"
+The output should satisfy no_workflow_command '^::error::git archive could not export the base commit$'
+The stderr should equal ""
+End
+
 It "leaves no info/attributes behind when there was none on $1"
 "$1"
 When call run_check_configs

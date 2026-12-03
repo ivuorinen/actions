@@ -104,6 +104,29 @@ Every action includes explicit permissions comments documenting required GitHub 
   `buildx-version` input is downloaded that way, as its description says. Both run BuildKit from an image pinned by
   digest.
 
+### 7. Workflow Commands in Logs
+
+The runner reads a workflow command in a log line that starts with `::` after any white space, or that holds `##[`
+anywhere, so a file name printed as it is could start one. biome-lint, compress-images and security-scan run no code
+of the repository's that can write to the log, as Biome runs the repository's plugins only in a runtime with no output
+of its own, and keep the repository's file names from starting one:
+
+- biome-lint and security-scan print the output that names or quotes the repository's files through
+  `fence_output.sh`, inside which the runner reads no workflow command.
+- compress-images escapes each file name it prints, an error's message included, and prints what git says as the data
+  of one workflow command.
+- biome-lint fails the run, before Biome starts, when the repository holds a file or directory whose name could start
+  a workflow command where git prints it: a name with `##[` or a line break, or one at the top of the repository
+  starting with `::` after any white space.
+
+**Limit**: each of these actions checks the repository out with actions/checkout, and git prints the repository's file
+names and `.gitattributes` text as they are in some of its messages: a file it cannot convert to the
+`working-tree-encoding` `.gitattributes` asks for, with the encoding's name, or an attribute name in a `.gitattributes`
+that it does not take, with that file's path. No step runs before the checkout to stop that. biome-lint's fix mode
+prints that `.gitattributes` text again, after the checkout has, when git-auto-commit-action looks for and stages the
+fixed files, and, on a pull request, when it checks the pull request's branch out again. In an action that runs the
+repository's code, such as its linter configuration or its build, that code can print any workflow command itself.
+
 ## Security Best Practices
 
 When using these actions in your workflows:

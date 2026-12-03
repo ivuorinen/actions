@@ -2,9 +2,7 @@
 # The push token never stays in git config. Each checkout persists none (workflow_safety.spec.sh
 # checks every checkout), and the one step that pushes, git-auto-commit-action, gets the token in
 # its own environment through a git credential helper, so code that runs before it finds no token
-# in .git/config. Every action that pushes fixes gives its push step the same environment, but for
-# biome-lint's core.safecrlf entry: biome-lint runs none of the repository's code, so git's
-# warning naming a file is worth keeping out of its log, where the other actions guard nothing.
+# in .git/config. Every action that pushes fixes gives its push step the same environment.
 
 # push_env ACTION: the push step's environment, as one line of JSON.
 push_env() {
@@ -14,6 +12,7 @@ push_env() {
 
 Describe "push credentials"
 Parameters
+biome-lint
 eslint-lint
 pre-commit
 prettier-lint
@@ -25,15 +24,6 @@ It "$1 gives its push step the environment ansible-lint-fix does"
 When call push_env "$1"
 The output should equal "$(push_env ansible-lint-fix)"
 End
-End
-
-It "gives biome-lint's push step that environment, plus core.safecrlf off"
-biome_env_without_safecrlf() {
-  push_env biome-lint | jq -c 'del(.GIT_CONFIG_KEY_2, .GIT_CONFIG_VALUE_2) | .GIT_CONFIG_COUNT = "2"'
-}
-When call biome_env_without_safecrlf
-The output should equal "$(push_env ansible-lint-fix | jq -c .)"
-Assert test "$(push_env biome-lint | jq -r '[.GIT_CONFIG_KEY_2, .GIT_CONFIG_VALUE_2] | join("=")')" = "core.safecrlf=false"
 End
 
 It "takes the token from the action's input, or the workflow's"
@@ -71,23 +61,6 @@ fill_credential() {
     (cd "$repo" && GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false with_push_config ansible-lint-fix git credential fill 2>/dev/null)
 }
 
-# add_with_new_line_endings: what git add -u prints for a file whose line endings it will change,
-# in a repository whose .gitattributes asks for CRLF, as biome-lint's push step stages Biome's LF
-# output.
-add_with_new_line_endings() {
-  local repo name
-  repo=$(mktemp -d "${SHELLSPEC_TMPBASE}/safecrlf.XXXXXX")
-  fixture_repo "$repo"
-  name="$(printf 'a\n::warning::forged ##[warning]legacy.js')"
-  printf '* text eol=crlf\n' >"$repo/.gitattributes"
-  printf 'x\r\n' >"$repo/$name"
-  # The fixture's own commit, quiet about .gitattributes' LF endings.
-  git -C "$repo" -c core.safecrlf=false add -A
-  git -C "$repo" commit -q -m one
-  printf 'y\n' >"$repo/$name"
-  (cd "$repo" && with_push_config biome-lint git add -u 2>&1 && git diff --cached --name-only | wc -l | tr -d ' ')
-}
-
 It "answers with the step's token, not a helper the repository configures"
 When call fill_credential
 The status should be success
@@ -108,12 +81,5 @@ When call fill_credential "$1"
 The status should be failure
 The output should not include "step-token"
 End
-End
-
-# git warns with the file's name as it is, and a name can hold a workflow command.
-It "stages a file whose line endings change without printing its name, in biome-lint's push step"
-When call add_with_new_line_endings
-The status should be success
-The output should equal "1"
 End
 End

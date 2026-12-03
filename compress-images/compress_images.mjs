@@ -195,8 +195,10 @@ function readFound(file) {
 }
 
 // Put data at file by renaming a new file over it, so the path, and nothing it pointed to, changes.
+// The new file's name is not the image's with more added, since the image's can already be as long
+// as a name can be.
 function replace(file, data, mode) {
-  const temporary = `${file}.compress-images-${randomBytes(6).toString('hex')}`;
+  const temporary = path.join(path.dirname(file), `.compress-images-${randomBytes(6).toString('hex')}`);
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a new name beside an image the walk found
     writeFileSync(temporary, data, { flag: 'wx', mode: 0o600 });
@@ -276,5 +278,12 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+  try {
+    await main();
+  } catch (error) {
+    // An error's message can quote a path under working-directory, so it is one workflow
+    // command's data, escaped, rather than the report Node prints of an error nothing caught.
+    console.log(`::error::${escapeData(String(error?.message ?? error))}`);
+    process.exitCode = 1;
+  }
 }

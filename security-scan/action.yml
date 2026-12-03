@@ -108,6 +108,11 @@ runs:
         fi
         python3 validate.py
 
+    # The checkout runs git, which prints the repository's file names and .gitattributes text as
+    # they are in some of its messages: a file it cannot convert to the working-tree-encoding
+    # .gitattributes asks for, with the encoding's name, or an attribute name in a .gitattributes
+    # that it does not take, with that file's path. Any of these could start a workflow command,
+    # and no step of this action runs before the checkout to stop that.
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -119,6 +124,7 @@ runs:
       id: check-configs
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         ACTIONLINT_ENABLED: ${{ inputs.actionlint-enabled }}
         # An empty gitleaks-config is the default, as the input's own default.
         GITLEAKS_CONFIG: ${{ inputs.gitleaks-config || '.gitleaks.toml' }}
@@ -229,19 +235,35 @@ runs:
             fi
             mkdir -p "$(dirname "$attributes")"
             printf '* -export-ignore -export-subst -filter -text -eol -ident -working-tree-encoding\n' >"$attributes"
+            # What git archive and tar say names the base commit's files, and git archive quotes a
+            # .gitattributes it cannot read, so both write to one log that goes through
+            # fence_output.sh. git archive gives each file the base commit's time, which can be
+            # ahead of the runner's clock, and tar warns of each such file; -m leaves the times
+            # out, as nothing reads them.
+            log="${configs}/extract.log"
             exported=true
-            git archive --format=tar --output="${configs}/base.tar" "$base" || exported=false
+            status=0
+            git archive --format=tar --output="${configs}/base.tar" "$base" >"$log" 2>&1 || exported=false
             if [ -e "${configs}/info-attributes" ]; then
               mv "${configs}/info-attributes" "$attributes"
             else
               rm -f "$attributes"
             fi
+            if [ "$exported" = "true" ]; then
+              tar -x -m -f "${configs}/base.tar" -C "$scan_dir" >>"$log" 2>&1 || status=$?
+            fi
+            if [ -s "$log" ]; then
+              sh "$ACTION_PATH/fence_output.sh" cat -- "$log"
+            fi
+            rm -f "${configs}/base.tar" "$log"
             if [ "$exported" != "true" ]; then
               echo "::error::git archive could not export the base commit"
               exit 1
             fi
-            tar -x -f "${configs}/base.tar" -C "$scan_dir"
-            rm -f "${configs}/base.tar"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::tar could not extract the export of the base commit"
+              exit 1
+            fi
 
             # Without --config, Gitleaks falls back to the .gitleaks.toml of the repository it
             # scans, the changes' own, so it always gets one: the base commit's, or its

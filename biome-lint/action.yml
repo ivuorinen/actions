@@ -6,7 +6,9 @@
 name: Biome Lint
 description: >-
   Run Biome linter in check or fix mode. A repository holding a symlink whose target is absolute or climbs with ..
-  fails the run, since Biome could follow it out of the checkout.
+  fails the run, since Biome could follow it out of the checkout, and so does one holding a file or directory whose
+  name could start a workflow command where git prints it: a name with ##[ or a line break, or one at its top
+  starting with :: after any white space.
 author: Ismo Vuorinen
 
 branding:
@@ -42,7 +44,7 @@ inputs:
 outputs:
   status:
     description: 'Overall status (success/failure)'
-    value: ${{ steps.check.outputs.status || steps.fix.outputs.status || steps.links.outputs.status }}
+    value: ${{ steps.check.outputs.status || steps.fix.outputs.status || steps.paths.outputs.status }}
   errors_count:
     description: 'Number of errors found (check mode only)'
     value: ${{ steps.check.outputs.errors }}
@@ -74,6 +76,14 @@ runs:
         fi
         python3 validate.py
 
+    # The checkout runs git, which prints the repository's file names and .gitattributes text as
+    # they are in some of its messages: a file it cannot convert to the working-tree-encoding
+    # .gitattributes asks for, with the encoding's name, or an attribute name in a .gitattributes
+    # that it does not take, with that file's path. Any of these could start a workflow command,
+    # and no step of this action runs before the checkout to stop that. Fix mode's commit step,
+    # through git-auto-commit-action, prints that .gitattributes text again when it looks for and
+    # stages the files Biome fixed, and on a pull request checks the pull request's branch out
+    # again, with the same messages; the checkout has printed them already.
     - name: Checkout Repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -82,24 +92,27 @@ runs:
         # code that runs before it finds none in .git/config.
         persist-credentials: false
 
-    # Biome follows symlinks, so a link the repository commits could hand it a file elsewhere on
-    # the runner: check mode would quote that file in its diagnostics and in the report it
-    # uploads, and fix mode would rewrite it. outside_links.py names each link whose target is
-    # absolute or climbs with .., the links Biome could follow out of the checkout, and one such
-    # link stops the run before Biome starts.
-    - name: Refuse Symlinks Out of the Checkout
-      id: links
+    # Two kinds of path stop the run before Biome starts, each named by refused_paths.py. Biome
+    # follows symlinks, so a link the repository commits could hand it a file elsewhere on the
+    # runner: check mode would quote that file in its diagnostics and in the report it uploads,
+    # and fix mode would rewrite it. A link whose target is absolute or climbs with .. is one Biome
+    # could follow out of the checkout. And git names a file as it is in some of its messages, so
+    # a name holding ##[ or a line break, or one at the top of the checkout starting with :: after
+    # any white space, could start a workflow command in fix mode's commit step. Check mode
+    # refuses those names too, so the action takes the same repositories in either mode.
+    - name: Refuse Unsafe Paths in the Checkout
+      id: paths
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || {
-          echo "::error::python3 is required to look for symlinks out of the checkout"
+          echo "::error::python3 is required to look for unsafe paths in the checkout"
           printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
           exit 1
         }
-        if ! python3 -I "$ACTION_PATH/outside_links.py"; then
+        if ! python3 -I "$ACTION_PATH/refused_paths.py"; then
           printf 'status=%s\n' "failure" >> "$GITHUB_OUTPUT"
           exit 1
         fi
@@ -374,18 +387,15 @@ runs:
         GH_TOKEN: ${{ inputs.token || github.token }}
         # The empty helper drops any configured one, and the next answers git's credential request
         # from this step's environment, for the GitHub server alone: a URL the repository names for
-        # another host, such as an LFS server, gets no token. core.safecrlf off keeps git add from
-        # warning that a file's line endings will change: the warning prints the file's name as it
-        # is, and a name can hold a workflow command. A caller's core.safecrlf=true is replaced too,
-        # since git names the file when it refuses one; the lint actions that run the repository's
-        # code leave it, as no guard protects there. The commit's summary names no file it modifies.
-        GIT_CONFIG_COUNT: '3'
+        # another host, such as an LFS server, gets no token. git names a file as it is in some of
+        # its messages, such as a warning that the file's line endings will change, and the Refuse
+        # Unsafe Paths step stopped the run for any name in the checkout that could start a
+        # workflow command; the comment above the checkout says what it does not cover.
+        GIT_CONFIG_COUNT: '2'
         GIT_CONFIG_KEY_0: credential.helper
         GIT_CONFIG_VALUE_0: ''
         GIT_CONFIG_KEY_1: credential.${{ github.server_url }}.helper
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-        GIT_CONFIG_KEY_2: core.safecrlf
-        GIT_CONFIG_VALUE_2: 'false'
       with:
         commit_message: 'style: autofix Biome violations'
         commit_user_name: ${{ inputs.username }}
