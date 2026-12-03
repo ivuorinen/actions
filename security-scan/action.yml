@@ -108,6 +108,10 @@ runs:
         fi
         python3 validate.py
 
+    # The checkout runs git. When git cannot convert a file to the working-tree-encoding the
+    # repository's .gitattributes asks for, it prints the file's name as it is, and the encoding's
+    # name as .gitattributes gives it, and either could start a workflow command. No step of this
+    # action runs before the checkout to stop that.
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -119,6 +123,7 @@ runs:
       id: check-configs
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         ACTIONLINT_ENABLED: ${{ inputs.actionlint-enabled }}
         # An empty gitleaks-config is the default, as the input's own default.
         GITLEAKS_CONFIG: ${{ inputs.gitleaks-config || '.gitleaks.toml' }}
@@ -240,8 +245,20 @@ runs:
               echo "::error::git archive could not export the base commit"
               exit 1
             fi
-            tar -x -f "${configs}/base.tar" -C "$scan_dir"
-            rm -f "${configs}/base.tar"
+            # git archive gives each file the base commit's time, which can be ahead of the
+            # runner's clock, and tar warns of each such file by name; -m leaves the times out, as
+            # nothing reads them. tar names a file in its other messages too, so what it prints
+            # goes through fence_output.sh.
+            status=0
+            tar -x -m -f "${configs}/base.tar" -C "$scan_dir" >"${configs}/tar.log" 2>&1 || status=$?
+            if [ -s "${configs}/tar.log" ]; then
+              sh "$ACTION_PATH/fence_output.sh" cat -- "${configs}/tar.log"
+            fi
+            rm -f "${configs}/base.tar" "${configs}/tar.log"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::tar could not extract the export of the base commit"
+              exit 1
+            fi
 
             # Without --config, Gitleaks falls back to the .gitleaks.toml of the repository it
             # scans, the changes' own, so it always gets one: the base commit's, or its

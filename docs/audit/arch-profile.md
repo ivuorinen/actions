@@ -11,11 +11,12 @@ Evidence:
 - Each action is a directory at the repository root with its own `action.yml`, a generated `README.md` and a
   generated `validate.py`. No action `uses:` another action of this repository: no `*/action.yml` holds a reference of
   the form `ivuorinen/actions/<name>@<sha>`.
-- An action keeps the tools and helpers it runs in its own directory: npm locks (`biome-lint`, `eslint-lint`,
-  `prettier-lint`), hash-locked Python requirements (`ansible-lint-fix`, `pre-commit`, `python-lint-fix`), release
-  binaries checked against `tools.sha256` by `install_tool.py` (Bun in `eslint-lint`, `npm-publish`,
-  `npm-semantic-release`, `pr-lint` and `prettier-lint`, the pinned Terraform in `terraform-lint-fix`, Trivy in
-  `docker-build`, the scanners in `security-scan`), and single-purpose scripts (`python-lint-fix/flake8_to_sarif.py`,
+- An action keeps the tools and helpers it runs in its own directory: npm locks (`biome-lint`, `compress-images`,
+  `eslint-lint`, `prettier-lint`), hash-locked Python requirements (`ansible-lint-fix`, `pre-commit`,
+  `python-lint-fix`), release binaries checked against `tools.sha256` by `install_tool.py` (Bun in `eslint-lint`,
+  `npm-publish`, `npm-semantic-release`, `pr-lint` and `prettier-lint`, the pinned Terraform in `terraform-lint-fix`,
+  Trivy in `docker-build`, the scanners in `security-scan`), and single-purpose scripts
+  (`biome-lint/refused_paths.py`, `compress-images/compress_images.mjs`, `python-lint-fix/flake8_to_sarif.py`,
   `security-scan/inline_allows.mjs`, `sync-labels/sync.py`).
 - Each of those actions holds a byte-identical copy of `install_tool.py`, so each stays usable from its own directory;
   a test compares every copy with security-scan's.

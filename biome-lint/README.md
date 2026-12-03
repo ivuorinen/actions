@@ -2,7 +2,8 @@
 
 ![check-circle](https://img.shields.io/badge/icon-check-circle-green) ![GitHub](https://img.shields.io/badge/GitHub%20Action-%20-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-> Run Biome linter in check or fix mode. A repository holding a symlink whose target is absolute or climbs with .. fails the run, since Biome could follow it out of the checkout.
+> Run Biome linter in check or fix mode. A repository holding a symlink whose target is absolute or climbs with .. fails the run, since Biome could follow it out of the checkout, and so does one
+> holding a file or directory whose name could start a workflow command where git prints it: a name with ##[ or a line break, or one at its top starting with :: after any white space.
 
 ## 🚀 Quick Start
 

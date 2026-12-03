@@ -352,7 +352,29 @@ When call run_script
 The status should be success
 The stdout should include "1 compressed"
 The result of function big_png_mode should equal "640"
-Assert test -z "$(find . -name '*.compress-images-*' -print)"
+Assert test -z "$(find . -name '.compress-images-*' -print)"
+End
+
+# A name of 255 bytes is as long as Linux allows, so the new file cannot be named after it.
+It "rewrites an image whose name is as long as a name can be"
+long="$(printf '%0251d' 0).png"
+image "$long" 20000
+export STUB_SIZES="{\"${long}\": 1}"
+When call run_script
+The status should be success
+The stdout should include "1 compressed"
+Assert test "$(size_of "$long")" -eq 1
+Assert test -z "$(find . -name '.compress-images-*' -print)"
+End
+
+# An error the script does not handle can quote a path, which could hold a workflow command.
+It "fails on an error it does not handle with one workflow command, escaping what the error quotes"
+export WORKING_DIRECTORY="$(printf 'gone\n::warning::x ##[warning]y')"
+When call run_script
+The status should be failure
+The stdout should include "::error::ENOENT: no such file or directory, scandir "
+The stdout should include "gone%0A::warning::x ##[warning]y"
+The stdout should satisfy no_workflow_command '^::error::ENOENT: '
 End
 
 # As the validator splits it: an unclosed brace groups nothing, so the list holds {a and b.

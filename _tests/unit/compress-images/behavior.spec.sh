@@ -114,6 +114,17 @@ When call step_helpers
 The output should equal "$(push_helpers)"
 End
 
+# git add warns of each file whose line endings it will change, which the step would print as a
+# warning, and under a caller's core.safecrlf=true refuses the file and fails the step.
+It "turns core.safecrlf off in the step that commits, over the caller's own setting"
+safecrlf() {
+  yq -r '.runs.steps[] | select(.name == "Create New Pull Request If Needed") | .env |
+    (.GIT_CONFIG_COUNT, .GIT_CONFIG_KEY_2, .GIT_CONFIG_VALUE_2)' "${ACTION_DIR}/action.yml"
+}
+When call safecrlf
+The output should equal "$(printf '%s\n' 3 core.safecrlf false)"
+End
+
 Describe "running it"
 # Stand-ins for git and gh record each call to CALLS, one per line, git's -c options included.
 # git says main is checked out unless STUB_SYMBOLIC names another exit status, reports staged
