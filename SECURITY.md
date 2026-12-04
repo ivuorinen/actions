@@ -148,7 +148,7 @@ biome-lint's and security-scan's tools at a file elsewhere on the runner, such a
   above the checkout, which the repository cannot write.
 - security-scan runs jactionlint on a copy of the repository's workflows outside any repository, so jactionlint reads
   none of the local actions and reusable workflows a workflow names, which it would follow out of the repository, and
-  the configuration it starts from is a regular file, never a symlink. On a pull request or merge group, that
+  the configuration it starts from is a regular file, not a symlink. On a pull request or merge group, that
   configuration comes from the base branch, as Gitleaks' and Trivy's do.
 
 **Limit**: on any other event, such as a push, security-scan's configurations come from the checkout, and jactionlint

@@ -153,6 +153,35 @@ def listed(value: object) -> list[object]:
     return list(value)
 
 
+def plugin_entries(config: dict[str, object]) -> list[tuple[str, object]]:
+    """Each plugin path CONFIG names, a string or an object's path, with the key it is listed under.
+
+    UncheckedError when plugins, overrides or an override has a shape Biome rejects.
+    """
+    plugins = [("plugins", plugin) for plugin in listed(config.get("plugins"))]
+    for override in listed(config.get("overrides")):
+        if not isinstance(override, dict):
+            raise UncheckedError
+        plugins += [("overrides.plugins", plugin) for plugin in listed(override.get("plugins"))]
+    return [
+        (key, plugin.get("path") if isinstance(plugin, dict) else plugin) for key, plugin in plugins
+    ]
+
+
+def outside_root(config: dict[str, object]) -> list[str]:
+    """CONFIG's vcs.root as the entry refused, when it is absolute or climbs with .., else none.
+
+    UncheckedError when vcs or its root has a shape Biome rejects.
+    """
+    vcs = config.get("vcs")
+    if vcs is not None and not isinstance(vcs, dict):
+        raise UncheckedError
+    root = (vcs or {}).get("root")
+    if root is not None and not isinstance(root, str):
+        raise UncheckedError
+    return [] if root is None or inside(root) else [f"vcs.root {quoted(root)}"]
+
+
 def outside_entries(config: object) -> tuple[list[str], list[str]]:
     """The entries of CONFIG that could load a file outside the checkout, then its ./ extends.
 
@@ -163,25 +192,9 @@ def outside_entries(config: object) -> tuple[list[str], list[str]]:
         raise UncheckedError
     extends = config.get("extends")
     extended = [] if extends == "//" else listed(extends)
-    found = [f"extends {quoted(entry)}" for entry in extended if not local(entry)]
-    plugins = [("plugins", plugin) for plugin in listed(config.get("plugins"))]
-    for override in listed(config.get("overrides")):
-        if not isinstance(override, dict):
-            raise UncheckedError
-        plugins += [("overrides.plugins", plugin) for plugin in listed(override.get("plugins"))]
-    for key, plugin in plugins:
-        entry = plugin.get("path") if isinstance(plugin, dict) else plugin
-        if not local(entry):
-            found.append(f"{key} {quoted(entry)}")
-    vcs = config.get("vcs")
-    if vcs is not None and not isinstance(vcs, dict):
-        raise UncheckedError
-    root = (vcs or {}).get("root")
-    if root is not None and not isinstance(root, str):
-        raise UncheckedError
-    if root is not None and not inside(root):
-        found.append(f"vcs.root {quoted(root)}")
-    return found, [entry for entry in extended if local(entry)]
+    entries = [("extends", entry) for entry in extended] + plugin_entries(config)
+    found = [f"{key} {quoted(entry)}" for key, entry in entries if not local(entry)]
+    return found + outside_root(config), [entry for entry in extended if local(entry)]
 
 
 def within(top: str, path: Path) -> bool:
