@@ -84,7 +84,7 @@ repos:
         exclude: '^_tests/.*\.sh$'
 
   - repo: https://github.com/bridgecrewio/checkov.git
-    rev: af20f73b3f9ef72c04c8a524ed41f6c5f39a3490 # frozen: 3.4.5
+    rev: a8ee1c49faec5e324ddf27afb1a7d37a33d109e1 # frozen: 3.4.11
     hooks:
       - id: checkov
         args:
