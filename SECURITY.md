@@ -127,6 +127,36 @@ prints that `.gitattributes` text again, after the checkout has, when git-auto-c
 fixed files, and, on a pull request, when it checks the pull request's branch out again. In an action that runs the
 repository's code, such as its linter configuration or its build, that code can print any workflow command itself.
 
+### 8. Files Outside the Checkout
+
+A linter quotes a file it reads and cannot parse in its output, and the fence in
+[section 7](#7-workflow-commands-in-logs) stops workflow commands, not text. These keep a repository from pointing
+biome-lint's and security-scan's tools at a file elsewhere on the runner, such as a registry login or
+`/proc/self/environ`, within the limit below:
+
+- biome-lint fails the run, before Biome starts, when the repository holds a symlink whose target is absolute or climbs
+  with `..`, which Biome could follow out of the checkout.
+- biome-lint fails the run, before Biome starts, when the repository holds a Biome configuration, at any depth or named
+  in an `extends` entry, whose `extends` is neither `"//"` nor a list of `./` paths without `..`, whose `plugins` or
+  `overrides`' `plugins` entry is other than a `./` path without `..`, or whose `vcs.root` is absolute or climbs with
+  `..`, each path read as Windows reads one too. Biome resolves any other `extends` or `plugins` name as a package too,
+  whose `package.json` can point anywhere, and a `"//"` in an `extends` list as a path from the root of the file
+  system. It also fails the run when the repository holds a configuration that cannot be read, does not parse as JSON
+  with each key once, holds a `\u` escape, or has `extends`, `plugins`, `overrides` or `vcs` in a shape Biome rejects,
+  since what that loads cannot be checked. Biome has no setting that keeps what a configuration loads inside the
+  project, so biome-lint checks it. Biome also reads a configuration, `.editorconfig` or `package.json` in a directory
+  above the checkout, which the repository cannot write.
+- security-scan runs jactionlint on a copy of the repository's workflows outside any repository, so jactionlint reads
+  none of the local actions and reusable workflows a workflow names, which it would follow out of the repository, and
+  the configuration it starts from is a regular file, not a symlink. On a pull request or merge group, that
+  configuration comes from the base branch, as Gitleaks' and Trivy's do.
+
+**Limit**: on any other event, such as a push, security-scan's configurations come from the checkout, and jactionlint
+reads the files its configuration's `extends` names wherever they are; a repository that can push can change its
+workflows too. A JavaScript plugin is the repository's own code, and can read any file the runner can and put it in a
+diagnostic, which biome-lint prints inside the fence; biome-lint does not confine it. In an action that runs the
+repository's code in other ways, such as its build, that code can read any file the runner can and print it.
+
 ## Security Best Practices
 
 When using these actions in your workflows:

@@ -3,8 +3,9 @@
 # Biome follows symlinks, so a link that leads out of the checkout would hand it a file elsewhere
 # on the runner: the step refuses every link whose target is absolute or climbs with .., which
 # Biome and the kernel can resolve to different places. git names a file as it is in some of its
-# messages, so the step also refuses a name that could start a workflow command there. Either
-# stops the run before Biome starts.
+# messages, so the step also refuses a name that could start a workflow command there. And Biome
+# loads the files a configuration names, quoting one it cannot parse, so the step refuses a
+# configuration that could name one outside the checkout. Each stops the run before Biome starts.
 
 Describe "biome-lint paths refused in the checkout"
 ACTION_DIR="${PROJECT_ROOT}/biome-lint"
@@ -203,6 +204,298 @@ The output should include "$(printf '\tdir/::warning::x.js')"
 The output should include "in the working copy of ' leading space.js', LF will be replaced by CRLF"
 The output should include "failed to encode 'a##b.js' from UTF-8 to UTF-16"
 The output should satisfy no_workflow_command
+End
+End
+
+# Biome loads the files a configuration's extends, plugins and overrides' plugins name, and reads
+# the ignore files of the directory its vcs.root names; its diagnostics quote a file it cannot
+# parse. It loads the file an extends entry names as a configuration too, whatever its name.
+Describe "Biome configurations"
+# config_refusal FILE ENTRY: the error the step prints for the entry ENTRY of the configuration
+# FILE, both as the error gives them.
+config_refusal() {
+  printf '::error::The Biome configuration %s could load a file outside the checkout: %s' "$1" "$2"
+}
+
+# unchecked_refusal FILE: the error the step prints for the configuration FILE, as the error gives
+# it, when it cannot check it.
+unchecked_refusal() {
+  printf '::error::The Biome configuration %s cannot be checked: %s' "$1" \
+    'it cannot be read, does not parse as JSON with each key once, holds a \u escape, or has extends, plugins, overrides or vcs in a shape Biome rejects'
+}
+
+Describe "that could load a file outside the checkout"
+Parameters
+# the configuration file, its text, the entry refused as the error gives it
+biome.json '{"extends": ["../config.json"]}' 'extends "../config.json"'
+biome.json '{"extends": ["/proc/self/environ"]}' 'extends "/proc/self/environ"'
+biome.json '{"extends": ["zzpkg"]}' 'extends "zzpkg"'
+biome.json '{"extends": ["./a/../../config.json"]}' 'extends "./a/../../config.json"'
+biome.json '{"plugins": ["../p.grit"]}' 'plugins "../p.grit"'
+biome.json '{"plugins": ["rules/p.grit"]}' 'plugins "rules/p.grit"'
+biome.json '{"plugins": [{"path": "/tmp/p.js", "includes": ["**"]}]}' 'plugins "/tmp/p.js"'
+biome.json '{"overrides": [{"includes": ["**"], "plugins": ["../p.js"]}]}' 'overrides.plugins "../p.js"'
+biome.json '{"vcs": {"root": "../out"}}' 'vcs.root "../out"'
+biome.json '{"vcs": {"root": "/etc"}}' 'vcs.root "/etc"'
+biome.json '{"vcs": {"root": "C:\\out"}}' 'vcs.root "C:\\out"'
+biome.json '{"vcs": {"root": "C:out"}}' 'vcs.root "C:out"'
+biome.json '{"vcs": {"root": "\\\\srv\\share"}}' 'vcs.root "\\\\srv\\share"'
+biome.json '{"vcs": {"root": "..\\out"}}' 'vcs.root "..\\out"'
+.biome.json '{"extends": ["../config.json"]}' 'extends "../config.json"'
+biome.jsonc '{"extends": ["../config.json"],} // ./' 'extends "../config.json"'
+.biome.jsonc '{/* ./ */ "plugins": ["./..\\p.grit"]}' 'plugins "./..\\p.grit"'
+sub/biome.json '{"root": false, "extends": ["../../config.json"]}' 'extends "../../config.json"'
+.hidden/biome.json '{"root": false, "vcs": {"root": "../.."}}' 'vcs.root "../.."'
+node_modules/pkg/biome.json '{"root": false, "extends": ["zzpkg"]}' 'extends "zzpkg"'
+sub/biome.json '{"root": false, "extends": ["//"]}' 'extends "//"'
+End
+
+It "refuses $1 holding $3, naming both on its error's one line"
+mkdir -p "$(dirname "$1")"
+printf '%s\n' "$2" >"$1"
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal "\"$1\"" "$3")"
+End
+End
+
+It "names each entry it refuses in a configuration, on an error of its own"
+printf '%s\n' '{"extends": ["./base.json", "../a.json"], "plugins": ["./p.grit", "../b.grit"], "vcs": {"root": "../c"}}' \
+  >biome.json
+printf '%s\n' '{}' >base.json
+When call run_paths
+The status should be failure
+The output should equal "$(lines "$(config_refusal '"biome.json"' 'extends "../a.json"')" \
+  "$(config_refusal '"biome.json"' 'plugins "../b.grit"')" "$(config_refusal '"biome.json"' 'vcs.root "../c"')")"
+Assert expect_output status failure
+End
+
+# The entry's value is the error command's data, JSON-quoted and with its % escaped, whatever it
+# holds.
+It "keeps an entry on its error's one line, where it starts no workflow command"
+printf '%s\n' '{"extends": ["../\n::warning::x ##[warning]y%"]}' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal '"biome.json"' 'extends "../\n::warning::x ##[warning]y%25"')"
+The output should satisfy no_workflow_command '^::error::The Biome configuration '
+End
+
+Describe "that cannot be checked"
+Parameters
+# the text of biome.json, what keeps the step from checking it
+'{"extends": ["./a.json"], "extends": ["../b.json"]}' "a repeated key"
+'{"vcs": {"root": "../out", "root": "."}}' "a repeated key in an object inside it"
+'{"extends": ["./a.json"]} // a comment' "a comment, which only a .jsonc may hold"
+'{"extends": ' "JSON that does not parse"
+'["./a.json"]' "JSON that is no object"
+'{"extends": "./a.json"}' "an extends that is neither // nor a list"
+'{"plugins": "./p.grit"}' "plugins that are no list"
+'{"overrides": [["./p.grit"]]}' "an override that is no object"
+'{"vcs": "../out"}' "a vcs that is no object"
+'{"extends": [5]}' "an extends entry that is no string"
+'{"plugins": [5]}' "a plugin that is neither a string nor an object"
+'{"plugins": [{"includes": ["**"]}]}' "a plugin object with no path"
+'{"vcs": {"root": 5}}' "a vcs.root that is no string"
+'{"extends": ["./a\u0000b.json"]}' "a \u escape, here of a NUL"
+'{"vcs": {"root": "\\\u0000"}}' "a \u escape after an escaped backslash"
+'{"ext\udcffends": ["../config.json"]}' "a lone surrogate escape in a key, which Biome drops and Python keeps"
+'{"vcs": {"root": ".\ud800."}}' "a lone surrogate escape in a value, which Biome drops and Python keeps"
+End
+
+It "refuses a configuration holding $2, as what it loads cannot be checked"
+printf '%s\n' "$1" >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.json"')"
+End
+End
+
+# Biome drops both escapes of a surrogate pair, so this extends names ./../x.json, where Python reads
+# the pair as one character in a name inside the checkout.
+It "refuses a configuration holding an escaped surrogate pair, as what it loads cannot be checked"
+mkdir -p '.😀.'
+printf '%s\n' '{}' >'.😀./x.json'
+printf '{"extends": ["./.\\ud83d\\ude00./x.json"]}\n' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.json"')"
+End
+
+# Each string or comment that never ends runs to the end of the text, where trying each again from
+# every later position would take minutes for these files and grow with the square of a length.
+Describe "whose strings or comments never end"
+Parameters
+# what never ends, a Python expression for the text of biome.jsonc
+comments '"{" + "/* " * 50000'
+strings '"{" + (chr(34) + chr(92)) * 30000'
+End
+
+It "reads a .jsonc whose $1 never end in time that grows with its length alone"
+python3 -c "open('biome.jsonc', 'w').write($2)"
+When run command timeout 20 python3 -I "${ACTION_DIR}/refused_paths.py"
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.jsonc"')"
+End
+End
+
+It "refuses a configuration that is not UTF-8"
+printf '{"extends": ["./a\377.json"]}\n' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.json"')"
+End
+
+It "refuses a configuration nested too deep to read"
+python3 -c 'print("[" * 100000 + "]" * 100000)' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.json"')"
+End
+
+It "refuses a configuration that is a link to nothing"
+ln -s missing.json biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"biome.json"')"
+Assert expect_output status failure
+End
+
+# A configuration that is a link the step refuses is not read: the link could lead anywhere.
+It "refuses a configuration that is a link out of the checkout as a link, without reading it"
+printf '%s\n' '{"extends": ["../config.json"]}' >"${outside}/biome.json"
+ln -s "${outside}/biome.json" biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(link_refusal '"biome.json"')"
+End
+
+It "reads a configuration through a link that stays inside the checkout"
+mkdir -p conf
+printf '%s\n' '{"extends": ["../config.json"]}' >conf/settings.txt
+ln -s conf/settings.txt biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal '"biome.json"' 'extends "../config.json"')"
+End
+
+Describe "that an extends entry names"
+Parameters
+# the file biome.json extends, its text, the entry refused as the error gives it
+shared.json '{"extends": ["../config.json"]}' 'extends "../config.json"'
+shared.json '{"extends": ["zzpkg"]}' 'extends "zzpkg"'
+cfg/base.jsonc '{"plugins": ["../../p.grit"],} // a comment' 'plugins "../../p.grit"'
+base '/* a name with no extension reads as .jsonc */ {"vcs": {"root": "../out"}}' 'vcs.root "../out"'
+End
+
+It "checks $1, whatever its name, as a configuration, naming it on the error for $3"
+mkdir -p "$(dirname "$1")"
+printf '%s\n' "{\"extends\": [\"./$1\"]}" >biome.json
+printf '%s\n' "$2" >"$1"
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal "\"$1\"" "$3")"
+End
+End
+
+# Biome resolves an extended file's ./ entries from that file's own directory.
+It "follows a chain of extends, resolving each file's entries from its own directory"
+mkdir -p sub
+printf '%s\n' '{"extends": ["./a.json"]}' >biome.json
+printf '%s\n' '{"extends": ["./sub/b.json"]}' >a.json
+printf '%s\n' '{"extends": ["./c.json"]}' >sub/b.json
+printf '%s\n' '{"extends": ["../../config.json"]}' >sub/c.json
+printf '%s\n' '{}' >c.json
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal '"sub/c.json"' 'extends "../../config.json"')"
+End
+
+# Biome resolves an extended file that is a link to its target, and that file's entries from the
+# target's directory.
+It "resolves the entries of an extended file that is a link from its target's directory"
+mkdir -p sub/deeper
+printf '%s\n' '{"extends": ["./sub/link.cfg"]}' >biome.json
+printf '%s\n' '{"extends": ["./y.cfg"]}' >sub/deeper/real.cfg
+ln -s deeper/real.cfg sub/link.cfg
+printf '%s\n' '{}' >sub/y.cfg
+printf '%s\n' '{"extends": ["../config.json"]}' >sub/deeper/y.cfg
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal '"sub/deeper/y.cfg"' 'extends "../config.json"')"
+End
+
+# Biome resolves the entries of a configuration it finds from the directory it finds it in, a link
+# or not.
+It "resolves the entries of a configuration that is a link from the link's own directory"
+mkdir -p conf
+printf '%s\n' '{"extends": ["./x.cfg"]}' >conf/settings.txt
+ln -s conf/settings.txt biome.json
+printf '%s\n' '{"extends": ["../config.json"]}' >x.cfg
+printf '%s\n' '{}' >conf/x.cfg
+When call run_paths
+The status should be failure
+The output should equal "$(config_refusal '"x.cfg"' 'extends "../config.json"')"
+End
+
+# What the link leads to would be refused too, were the step to read it.
+It "refuses an extends entry naming a link out of the checkout, without reading what it leads to"
+printf '%s\n' '{"extends": ["../zz"]}' >"${outside}/x.json"
+ln -s "${outside}/x.json" leak.json
+printf '%s\n' '{"extends": ["./leak.json"]}' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(lines "$(link_refusal '"leak.json"')" "$(config_refusal '"biome.json"' 'extends "./leak.json"')")"
+End
+
+It "refuses an extended file that is missing, as what it loads cannot be checked"
+printf '%s\n' '{"extends": ["./missing.json"]}' >biome.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"missing.json"')"
+End
+
+# Biome reads a file whose name ends in .json as JSON, which holds no comment.
+It "refuses an extended file whose name ends in .json and that holds a comment"
+printf '%s\n' '{"extends": ["./shared.json"]}' >biome.json
+printf '%s\n' '{} // a comment' >shared.json
+When call run_paths
+The status should be failure
+The output should equal "$(unchecked_refusal '"shared.json"')"
+End
+
+It "follows an extends loop once, naming each entry it refuses once"
+printf '%s\n' '{"extends": ["./shared.json", "./shared.json", "../a", "../a"]}' >biome.json
+printf '%s\n' '{"extends": ["./biome.json"], "plugins": ["../b.grit"]}' >shared.json
+When call run_paths
+The status should be failure
+The output should equal "$(lines "$(config_refusal '"biome.json"' 'extends "../a"')" \
+  "$(config_refusal '"shared.json"' 'plugins "../b.grit"')")"
+End
+
+# "//" is the root configuration when it is extends' whole value, as a nested configuration names
+# it; in a list, Biome resolves it as a path from the root of the file system, which the refusals
+# above cover. A byte order mark, and, unless a file's name ends in .json, comments and trailing
+# commas, are read as Biome reads them, and a // or a ../ inside a string or a comment is neither.
+# A colon in a name is no drive, a key whose value is null is as if it were absent, a character
+# written as it is is no \u escape, nor is a u after an escaped backslash, and a directory named
+# biome.json is no configuration.
+It "lets configurations through whose entries stay inside the checkout, printing nothing"
+mkdir -p sub/deeper/a .hidden node_modules/pkg dir/biome.json cfg
+printf '%s%s\n' '{"extends": ["./base.json", "./a:b.json"], "plugins": ["./rules/a.grit", {"path": "./rules/b.js", "includes": ["src/**"]}], ' \
+  '"overrides": [{"includes": ["**"], "plugins": ["./rules/c.grit"]}], "vcs": {"root": "."}}' >biome.json
+printf '\357\273\277%s\n' '{"extends": ["./cfg/more"]}' >base.json
+printf '%s\n' '{"plugins": ["./rules/d.grit",], /* ../ */ "vcs": {"root": "src"}} // ../' >cfg/more
+printf '%s\n' '{"extends": "//", "$schema": "./\\u😀.json"}' >a:b.json
+printf '%s\n' '{"root": false, "extends": "//"}' >sub/biome.json
+printf '%s\n' '{"root": false, "extends": ["./local.json"], "vcs": {"root": "deeper"}}' >.hidden/.biome.json
+printf '%s\n' '{}' >.hidden/local.json
+printf '\357\273\277%s\n' '{"extends": null, "plugins": null, "overrides": null, "vcs": null}' >node_modules/pkg/biome.json
+printf '%b' '// "extends": ["../x"]\n{\n  /* ../ */ "extends": ["./a//b.json",], // ../\n  "vcs": {"root": "sub",},\n}\n' \
+  >sub/deeper/.biome.jsonc
+printf '%s\n' '{}' >sub/deeper/a/b.json
+When call run_paths
+The status should be success
+The output should equal ""
 End
 End
 
