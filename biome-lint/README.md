@@ -3,7 +3,11 @@
 ![check-circle](https://img.shields.io/badge/icon-check-circle-green) ![GitHub](https://img.shields.io/badge/GitHub%20Action-%20-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 > Run Biome linter in check or fix mode. A repository holding a symlink whose target is absolute or climbs with .. fails the run, since Biome could follow it out of the checkout, and so does one
-> holding a file or directory whose name could start a workflow command where git prints it: a name with ##[ or a line break, or one at its top starting with :: after any white space.
+> holding a file or directory whose name could start a workflow command where git prints it: a name with ##[ or a line break, or one at its top starting with :: after any white space. So does one
+> holding a Biome configuration, at any depth or named in an extends entry, whose extends is neither "//" nor a list of ./ paths without .., whose plugins or overrides' plugins entry is other than a
+> ./ path without .., or whose vcs.root is absolute or climbs with .., each path read as Windows reads one too, since Biome could load a file outside the checkout and quote it in the log; and so does
+> one holding a configuration that cannot be read, does not parse as JSON with each key once, holds a \u escape, or has extends, plugins, overrides or vcs in a shape Biome rejects. A JavaScript plugin
+> is the repository's own code, and can read any file the runner can and put it in a diagnostic.
 
 ## 🚀 Quick Start
 

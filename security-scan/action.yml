@@ -192,8 +192,9 @@ runs:
         configs=$(mktemp -d "${RUNNER_TEMP}/security-scan-configs.XXXXXX")
         # pick_jactionlint_config DIR: the jactionlint config in DIR, the first regular file of the names
         # jactionlint looks for, never a symlink; an empty one when DIR has none. jactionlint runs on
-        # a copy of the workflows outside any repository, so it reads only the config named here,
-        # never the checkout's or a user-global one on the runner.
+        # a copy of the workflows outside any repository, so the only config it starts from is the
+        # one named here, never one it would find by itself in the checkout or a user-global one on
+        # the runner, and it also reads the files that config's extends names.
         pick_jactionlint_config() {
           if [ ! -L "$1/.github" ]; then
             for name in jactionlint.yaml jactionlint.yml actionlint.yaml actionlint.yml; do
