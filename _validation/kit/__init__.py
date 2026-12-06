@@ -152,6 +152,7 @@ EXAMPLES = {
     "network_mode": "default",
     "no_prefix_version": "1.2.3",
     "node_version": "20",
+    "npm_package_name": "@eslint/js",
     "npm_spec_list": "@semantic-release/git@10.0.1",
     "numeric_range_0_10000": "0",
     "numeric_range_1_100": "80",

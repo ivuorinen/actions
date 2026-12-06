@@ -16,7 +16,11 @@ branding:
 
 inputs:
   token:
-    description: 'GitHub token for authentication. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that opens the pull request, never written to git config. That step's
+      git calls run the hooks, and the other programs git config names, that an earlier step of the job set up, such as
+      husky's hooks or Git LFS's filters, with the token in their environment, so run the action only after steps whose
+      git setup you trust. Defaults to the workflow token.
     required: false
     default: ''
   username:
@@ -134,9 +138,12 @@ runs:
         echo "::remove-matcher owner=eslint-compact::"
 
     # sharp comes from this action's package-lock.json: npm ci installs each package of the
-    # tree at its locked version and integrity hash, with no lifecycle scripts, into a new
-    # prefix under RUNNER_TEMP, outside the checkout, and compress_images.mjs loads it from
-    # there. The step needs no token: it only reads and rewrites files in the checkout.
+    # tree, sharp's platform binaries included, at its locked version and integrity hash, with
+    # no lifecycle scripts, into a new prefix under RUNNER_TEMP, outside the checkout, and
+    # compress_images.mjs loads it from there. The binaries are optional dependencies, so
+    # --include=optional keeps a caller's NPM_CONFIG_OMIT=optional from leaving them out, as it
+    # does for biome-lint's platform binary. The step needs no token: it only reads and rewrites
+    # files in the checkout.
     - name: Compress Images
       id: compress
       shell: sh
@@ -154,7 +161,7 @@ runs:
         tools=$(mktemp -d "${RUNNER_TEMP:?}/compress-images-tools.XXXXXX")
         trap 'rm -rf "$tools"' EXIT
         cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$tools/"
-        npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+        npm ci --prefix "$tools" --include=optional --ignore-scripts --no-audit --no-fund
         TOOLS="$tools" node "$ACTION_PATH/compress_images.mjs"
 
     # The action's own git and gh, not peter-evans/create-pull-request, which logs git status and
@@ -191,15 +198,15 @@ runs:
         set -eu
         command -v git >/dev/null 2>&1 || { echo "::error::git is required to commit the compressed images"; exit 1; }
         command -v gh >/dev/null 2>&1 || { echo "::error::gh is required to open the pull request"; exit 1; }
-        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to hold git's messages"; exit 1; }
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to hold git's messages and the pull request body"; exit 1; }
         command -v node >/dev/null 2>&1 || { echo "::error::node is required to write the pull request body"; exit 1; }
 
-        log=$(mktemp "$RUNNER_TEMP/compress-images-git.XXXXXX")
-        body=$(mktemp "$RUNNER_TEMP/compress-images-body.XXXXXX")
-        hooks=$(mktemp -d "$RUNNER_TEMP/compress-images-hooks.XXXXXX")
         # On every exit after the branch is made, the checkout goes back to the branch it was on,
         # as create-pull-request left it, so later steps of the job see the workflow's branch. A
         # switch that fails is reported and fails the step, which keeps an earlier failure's status.
+        # The temporary files go on every exit, the first too if the second cannot be made.
+        log=
+        body=
         base=
         switched=
         cleanup() {
@@ -208,15 +215,17 @@ runs:
             say error "git switch back failed"
             [ "$status" -ne 0 ] || status=1
           fi
-          rm -rf "$log" "$body" "$hooks"
+          [ -z "$log" ] || rm -f "$log"
+          [ -z "$body" ] || rm -f "$body"
           exit "$status"
         }
         trap cleanup EXIT
-        # Every git call runs with hooks from an empty directory of this step's own, so a hook a
-        # step before it set up does not run with the token, and takes the workspace as safe, as a
-        # container job's checkout needs and create-pull-request did.
+        log=$(mktemp "$RUNNER_TEMP/compress-images-git.XXXXXX")
+        body=$(mktemp "$RUNNER_TEMP/compress-images-body.XXXXXX")
+        # Every git call takes the workspace as safe, as a container job's checkout needs and
+        # create-pull-request did.
         g() {
-          git -c core.hooksPath="$hooks" -c safe.directory="$PWD" "$@"
+          git -c safe.directory="$PWD" "$@"
         }
 
         # say KIND TEXT: print TEXT and what git wrote to the log as one workflow command of KIND,
@@ -256,8 +265,11 @@ runs:
         # The run's id keeps two runs that start in the same second apart.
         branch="compress-images/$(date -u +%Y%m%d%H%M%S)-${GITHUB_RUN_ID}"
 
-        quietly "git switch" g switch -q -c "$branch"
+        # git moves HEAD before it runs a post-checkout hook, whose status becomes the switch's, so
+        # the switch back is due even when this switch fails; to the branch already checked out, it
+        # changes nothing.
         switched=yes
+        quietly "git switch" g switch -q -c "$branch"
         quietly "git add" g add -A
         staged=0
         g diff --cached --quiet 2>"$log" || staged=$?
@@ -274,8 +286,10 @@ runs:
         esac
         quietly "git commit" g commit -q -m 'chore: compress images'
         # A push relays the server's own messages even with -q, so they are printed only when it
-        # fails.
-        if ! g push -q origin "HEAD:refs/heads/${branch}" 2>"$log"; then
+        # fails. git hands a pre-push hook the push's own stdout, where every other hook gets its
+        # stderr, so both go to the log, and a file name such a hook prints reaches the job log
+        # only inside the one error.
+        if ! g push -q origin "HEAD:refs/heads/${branch}" >"$log" 2>&1; then
           say error "git push failed"
           exit 1
         fi

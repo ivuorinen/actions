@@ -65,7 +65,10 @@ inputs:
     required: false
     default: ''
   token:
-    description: 'GitHub token for authentication. Only the step that pushes fixes gets it, never git config; run fix mode on trusted refs only. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
+      such as its Prettier config and plugins, runs earlier in the same job, so run fix mode only on refs whose code you
+      trust. Defaults to the workflow token.
     required: false
     default: ''
   username:
@@ -479,8 +482,16 @@ runs:
             cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$prefix/"
             npm ci --prefix "$prefix" --ignore-scripts --no-audit --no-fund
           fi
-          bin="$prefix/node_modules/.bin/prettier"
-          [ -x "$bin" ] || { echo "::error::prettier is not at $bin after its install"; exit 1; }
+          # npm links .bin/prettier to the file a lock's "bin" field names, and no hash covers that
+          # field, so Prettier runs from the file its own package.json names, which comes from the
+          # tarball npm checked. npm marks a file executable only when the lock names it as a bin,
+          # so it is marked here. The same as eslint-lint's and biome-lint's.
+          dir="$prefix/node_modules/prettier"
+          rel=$(jq -r '.bin | if type == "string" then . else .prettier // empty end | ltrimstr("./")' "$dir/package.json") || rel=
+          [ -n "$rel" ] || { echo "::error::no prettier bin in $dir/package.json after its install"; exit 1; }
+          bin="$dir/$rel"
+          [ -f "$bin" ] || { echo "::error::prettier is not at $bin after its install"; exit 1; }
+          chmod +x "$bin" || { echo "::error::cannot mark $bin executable"; exit 1; }
           version=$("$bin" --version) || { echo "::error::prettier at $bin does not run"; exit 1; }
           printf 'Running Prettier %s from %s\n' "$version" "$bin"
         fi

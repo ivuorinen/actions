@@ -175,11 +175,14 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - Python tools an action chooses install from its hash-locked `requirements.lock.txt`. Edit `requirements.in`, then run
   the `uv pip compile` command in the lock's header from the repo root
 - Node tools an action installs itself come from its own `package-lock.json`, with `npm ci --ignore-scripts` into a
-  `mktemp -d` prefix under `RUNNER_TEMP`, and run by path. Edit the action's `package.json`, then run
-  `npm install --package-lock-only --ignore-scripts` in its directory. Renovate bumps the `package.json` pins and their
-  lock entries; the rest of the lock moves only with them. A third-party action's own installs are its own. A
-  version the caller names in an input such as `eslint-version` is not in the lock: it installs unlocked, with
-  `--ignore-scripts`, into a prefix of its own, and the input's description says so
+  `mktemp -d` prefix under `RUNNER_TEMP`. A tool it runs is the file its own `package.json` names as its bin, marked
+  executable and run by path, not through `node_modules/.bin`, whose links follow the lock's unhashed `bin` field. Edit
+  the action's `package.json`, then run `npm install --package-lock-only --ignore-scripts` in its directory. Renovate
+  bumps the `package.json` pins and their lock entries, and a Dependabot security update bumps a locked package with a
+  known vulnerability; the rest of the lock moves only with those, or with an `overrides` entry in `package.json`, such
+  as eslint-lint's. A third-party action's own installs are its own. A version the caller names in an input such as
+  `eslint-version` is not in the lock: it installs unlocked, with `--ignore-scripts`, into a prefix of its own, and the
+  input's description says so
 - A repository's Node dependencies, which an action installs only for a tool to read, install with no lifecycle
   scripts, hooks or builds through `install_node_dependencies.sh`, the same file in pr-lint, eslint-lint and
   prettier-lint

@@ -177,19 +177,78 @@ for line in (action_dir / "requirements.in").read_text(encoding="utf-8").splitli
 PY
 }
 
-# Print each problem with the npm lock an action ships for npm ci: a dependency in
-# package.json that is not an exact version or that the lock's root entry does not
-# hold, a package in the lock without an integrity hash or resolved from anywhere but
-# registry.npmjs.org, one with an install script, a dependency or optional dependency
-# of any package (such as Biome's platform binaries) that the lock does not hold where
-# Node would look for it, or, by npm ls, a locked version outside the range the package
-# that needs it declares. Prints nothing for a complete lock.
+# Print each problem with the npm lock an action ships for npm ci, and nothing for a
+# complete one. In package.json: a dependency that is not an exact version, or that the
+# lock's root entry does not hold. For each entry: a path npm does not write for a
+# package, a name other than its path's, a version other than X.Y.Z with an optional
+# pre-release and build, no 64-byte sha512 integrity hash, a resolved URL other than its
+# package and version's tarball on registry.npmjs.org (npm ci installs the tarball an
+# entry names, whatever its path), an install script, a shrinkwrap of its own, a link or a
+# bundled package, nothing in the lock requiring it, and a dependency (such as one of
+# Biome's platform binaries) that is no package's name or that the lock does not hold
+# where Node would look. By npm ls: a locked version outside the range the package that
+# needs it declares. Fails when the check cannot run, as without npm or the kit.
 package_lock_problems() {
-  python3 - "$1" <<'PY'
+  command -v npm >/dev/null 2>&1 || {
+    echo "npm is required to check the lock" >&2
+    return 1
+  }
+  python3 - "$1" "${PROJECT_ROOT:-}/_validation" <<'PY' || return 1
+import base64
+import binascii
 import json
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, sys.argv[2])
+from kit import CHECKS
+from kit.common import is_blank
+
+
+def package_name(value):
+    """Whether value is one npm package's name, by the kit's check, which refuses any part of
+    a path or URL that could make it another's, and node_modules."""
+    return not is_blank(value) and CHECKS["npm_package_name"](value) is None
+
+
+def package_names(path):
+    """The package names a lock path holds, the outermost first, or None for a path npm does
+    not write for a package: node_modules/NAME, then /node_modules/NAME for each nested one.
+    npm and the tarball URL below could each read another package's folder or tarball from
+    any other path."""
+    segments, names = path.split("/"), []
+    while segments:
+        if segments.pop(0) != "node_modules" or not segments:
+            return None
+        name = segments.pop(0)
+        if name.startswith("@") and segments:
+            name += "/" + segments.pop(0)
+        if not package_name(name):
+            return None
+        names.append(name)
+    return names
+
+
+def plain_version(value):
+    """X.Y.Z with an optional pre-release and build, as npm locks a registry package: the
+    kit's checks, one of which refuses a v prefix or "latest", the other a partial version or
+    any character outside a version's, such as one of a path."""
+    return not is_blank(value) and all(
+        CHECKS[check](value) is None for check in ("no_prefix_version", "strict_semantic_version")
+    )
+
+
+def sha512_digest(integrity):
+    """The 64 bytes an sha512 integrity names, or b"" for any other value: npm checks nothing
+    against a hash it cannot read, such as a bare "sha512-"."""
+    if not integrity.startswith("sha512-"):
+        return b""
+    try:
+        return base64.b64decode(integrity[len("sha512-") :], validate=True)
+    except binascii.Error:
+        return b""
+
 
 action_dir = pathlib.Path(sys.argv[1])
 manifest = json.loads((action_dir / "package.json").read_text(encoding="utf-8"))
@@ -209,40 +268,87 @@ for name, spec in wanted.items():
 for path, entry in packages.items():
     if not path:
         continue
-    if not entry.get("integrity"):
-        print(f"no integrity hash: {path}")
-    if not entry.get("resolved", "").startswith("https://registry.npmjs.org/"):
-        print(f"not from registry.npmjs.org: {path}")
-    if entry.get("hasInstallScript"):
-        print(f"has an install script: {path}")
+    names = package_names(path)
+    if names is None:
+        print(f"not a path npm writes for a package: {path}")
+        continue
+    if len(sha512_digest(str(entry.get("integrity") or ""))) != 64:
+        print(f"no sha512 integrity hash: {path}")
+    # npm runs no install script under --ignore-scripts, installs the tree a package's own
+    # shrinkwrap names rather than this lock's entries, links a folder rather than installing
+    # a tarball, and takes a bundled package from another's tarball rather than its entry.
+    for flag, problem in (
+        ("hasInstallScript", "has an install script"),
+        ("hasShrinkwrap", "has a shrinkwrap of its own"),
+        ("link", "is a link, not a package"),
+        ("inBundle", "is bundled in another package"),
+    ):
+        if entry.get(flag):
+            print(f"{problem}: {path}")
+    # npm writes "name" only for an alias, a package installed under another's name, and npm
+    # ls checks a version against its range but never the name. The tarball below is the
+    # path's package, so an entry naming another, or a version that could hold a path, is
+    # reported.
+    name = names[-1]
+    if entry.get("name", name) != name:
+        print(f"named {entry['name']} at another package's path: {path}")
+    version = str(entry.get("version") or "")
+    if not plain_version(version):
+        print(f"not a version: {path}@{version}")
+        continue
+    tarball = f"https://registry.npmjs.org/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
+    if entry.get("resolved") != tarball:
+        print(f"not resolved to {tarball}: {path}")
 
 
 def resolve(path, name):
-    """Return the lock entry Node finds for name from path: its own node_modules, then each
-    parent's, as require() walks up."""
+    """Return the lock path at which Node finds name from path, or None: its own
+    node_modules, then each parent's, as require() walks up."""
     base = path
     while True:
-        entry = packages.get(f"{base}/node_modules/{name}" if base else f"node_modules/{name}")
-        if entry is not None or not base:
-            return entry
+        found = f"{base}/node_modules/{name}" if base else f"node_modules/{name}"
+        if found in packages:
+            return found
+        if not base:
+            return None
         cut = base.rfind("/node_modules/")
         base = base[:cut] if cut >= 0 else ""
 
 
-# npm ls below checks versions against their ranges, but takes a missing optional dependency
-# for one this platform skips, so presence is checked here.
+# A dependency's name is a path below its parent's, so one that is no package's could have
+# Node, npm and resolve() each find a different folder. npm ls below checks versions against
+# their ranges, but takes a missing optional dependency for one this platform skips, so
+# presence is checked here; a peer dependency may be left out.
 for path, entry in packages.items():
-    for kind in ("dependencies", "optionalDependencies"):
+    for kind in ("dependencies", "optionalDependencies", "peerDependencies"):
         for name in entry.get(kind, {}):
-            if resolve(path, name) is None:
+            if not package_name(name):
+                print(f"{path or 'the root'} needs {name}, which is no package's name")
+            elif kind != "peerDependencies" and resolve(path, name) is None:
                 print(f"{path or 'the root'} needs {name}, which the lock does not hold")
+
+# npm ci installs every entry, but Node loads only those a chain of requires from the root
+# reaches, and npm ls looks at no other, so an entry nothing requires is reported.
+reached, queue = {""}, [""]
+while queue:
+    path = queue.pop()
+    for kind in ("dependencies", "optionalDependencies", "peerDependencies"):
+        for name in packages.get(path, {}).get(kind, {}):
+            found = resolve(path, name) if package_name(name) else None
+            if found is not None and found not in reached:
+                reached.add(found)
+                queue.append(found)
+for path in packages:
+    if path not in reached:
+        print(f"nothing in the lock requires {path}")
 PY
   # npm's own resolver, from the lock alone: a locked version outside the range the package
-  # that needs it declares is "invalid".
+  # that needs it declares is "invalid". A run that fails prints every line, since npm words
+  # its errors differently from one release to the next.
   # The output options are given here, since an npm_config_depth or npm_config_parseable in
   # the environment would otherwise cut the walk short or change what it prints.
   if ! _npm_ls=$(npm ls --prefix "$1" --package-lock-only --all --depth=Infinity --no-parseable --no-json 2>&1); then
-    printf '%s\n' "$_npm_ls" | grep -E 'invalid|missing|ERR' | sed -E 's/^/npm ls: /'
+    printf '%s\n' "$_npm_ls" | sed -E 's/^/npm ls: /'
   fi
 }
 

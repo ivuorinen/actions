@@ -223,6 +223,31 @@ def check_npm_spec_list(value: str) -> str | None:
     return None
 
 
+def check_npm_package_name(value: str) -> str | None:
+    """One npm package name, as npm accepts a new one, and no part of a path.
+
+    Lowercase letters, digits, ``-``, ``.`` and ``_``, at most 214 characters. An unscoped
+    name starts with none of ``.``, ``-`` and ``_``, and the name after a scope does not start
+    with ``.``, as npm requires; nor does the scope, which npm does not check, so that neither
+    can be ``.`` or ``..``. The name after any scope is neither ``node_modules``, the folder
+    Node searches, nor ``favicon.ico``.
+
+    The test harness checks an npm lock's paths and dependency names with it, so that each
+    path names one package and each folder named ``node_modules`` is one Node searches.
+    Unlike ``npm_spec_list``'s, it takes no version and none of the uppercase names npm
+    accepted before it refused them.
+    """
+    if _skip(value):
+        return None
+    if (
+        len(value) <= 214
+        and value.rsplit("/", 1)[-1] not in ("node_modules", "favicon.ico")
+        and re.fullmatch(r"(?:@[a-z0-9_-][a-z0-9._-]*/[a-z0-9_-]|[a-z0-9])[a-z0-9._-]*", value)
+    ):
+        return None
+    return "must be an npm package name, such as eslint or @eslint/js"
+
+
 def check_php_extensions(value: str) -> str | None:
     """Comma-separated PHP extension names."""
     if _skip(value):

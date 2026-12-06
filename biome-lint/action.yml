@@ -28,7 +28,10 @@ inputs:
     required: false
     default: 'check'
   token:
-    description: 'GitHub token for authentication. Only the step that pushes fixes gets it, never git config; run fix mode on trusted refs only. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
+      such as the plugins its Biome config names, runs earlier in the same job, so run fix mode only on refs whose code
+      you trust. Defaults to the workflow token.
     required: false
     default: ''
   username:
@@ -181,22 +184,36 @@ runs:
         unset BIOME_BINARY
         command -v npm >/dev/null 2>&1 || { echo "::error::npm is required to install Biome"; exit 1; }
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to create the install prefix"; exit 1; }
+        command -v jq >/dev/null 2>&1 || { echo "::error::jq is required to read Biome's package.json"; exit 1; }
         prefix=$(mktemp -d "$RUNNER_TEMP/biome-lint-tools.XXXXXX")
         cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$prefix/"
-        bin="$prefix/node_modules/.bin/biome"
+        dir="$prefix/node_modules/@biomejs/biome"
 
         # An install counts only once its Biome runs: npm can leave the launcher without the
-        # platform binary it starts.
+        # platform binary it starts. npm links .bin/biome to the file a lock's "bin" field names,
+        # and no hash covers that field, so the launcher runs from the file Biome's own
+        # package.json names, which comes from the tarball npm checked. npm marks a file
+        # executable only when the lock names it as a bin, so it is marked here. The same as
+        # eslint-lint's and prettier-lint's.
         attempt=1
         while [ "$attempt" -le "$MAX_RETRIES" ]; do
           echo "Attempt $attempt of $MAX_RETRIES"
           if npm ci --prefix "$prefix" --include=optional --ignore-scripts --no-audit --no-fund; then
-            if [ -x "$bin" ] && version=$("$bin" --version); then
+            rel=$(jq -r '.bin | if type == "string" then . else .biome // empty end | ltrimstr("./")' "$dir/package.json") || rel=
+            bin="$dir/$rel"
+            if [ -z "$rel" ]; then
+              echo "no biome bin in $dir/package.json after npm ci"
+            elif [ ! -f "$bin" ]; then
+              echo "biome is not at $bin after npm ci"
+            elif ! chmod +x "$bin"; then
+              echo "cannot mark $bin executable"
+            elif version=$("$bin" --version); then
               printf 'Running Biome %s from %s\n' "$version" "$bin"
               printf 'bin=%s\n' "$bin" >> "$GITHUB_OUTPUT"
               exit 0
+            else
+              echo "biome at $bin does not run"
             fi
-            echo "npm ci left no Biome that runs at $bin"
           fi
 
           if [ "$attempt" -lt "$MAX_RETRIES" ]; then

@@ -1,8 +1,11 @@
 #!/usr/bin/env shellspec
-# Lockfile detection for eslint-lint: Bun writes bun.lock (text, Bun 1.2+) or
-# bun.lockb (binary, older); both must select bun, not fall through to npm ci.
+# Lockfiles for eslint-lint. The repository's lockfile picks the package manager: Bun
+# writes bun.lock (text, Bun 1.2+) or bun.lockb (binary, older); both must select bun, not
+# fall through to npm ci. The repository's dependencies install without install scripts,
+# and the action's own npm lock for ESLint is complete; examples show what the lock check
+# reports.
 
-Describe "eslint-lint (lockfile detection)"
+Describe "eslint-lint (lockfiles)"
 ACTION_DIR="${PROJECT_ROOT}/eslint-lint"
 
 before() {
@@ -54,23 +57,260 @@ The stdout should include "the lock's root dependencies differ from package.json
 The stdout should include "the lock does not install eslint@1.0.0"
 End
 
-# The SARIF formatter needs ESLint ^8.9.0; without its nested copy, Node would hand it the
-# root ESLint 10, which npm ls reports as outside that range.
-It "reports a locked version outside the range the package that needs it declares"
-mkdir -p nested
-cp "${ACTION_DIR}/package.json" nested/package.json
-python3 - "${ACTION_DIR}/package-lock.json" nested/package-lock.json <<'PY'
+# npm ci installs the tarball an entry names, whatever its path, so another package's
+# tarball under ESLint's path, or a hash weaker than sha512, is reported, as are a null
+# hash, a bare "sha512-" and a hash with a character base64 has not, which npm cannot read
+# and so checks nothing against.
+It "reports an entry that names another package's tarball, or no sha512 hash"
+eslint_version=$(jq -r '.dependencies.eslint' "${ACTION_DIR}/package.json")
+mkdir -p swapped
+cp "${ACTION_DIR}/package.json" swapped/package.json
+python3 - "${ACTION_DIR}/package-lock.json" swapped/package-lock.json <<'PY'
 import json
 import sys
 
 lock = json.load(open(sys.argv[1], encoding="utf-8"))
-nested = "node_modules/@microsoft/eslint-formatter-sarif/node_modules/eslint"
-for path in [p for p in lock["packages"] if p == nested or p.startswith(nested + "/")]:
-    del lock["packages"][path]
+packages = lock["packages"]
+formatter = packages["node_modules/@microsoft/eslint-formatter-sarif"]
+packages["node_modules/eslint"]["resolved"] = formatter["resolved"]
+formatter["integrity"] = "sha1-" + "A" * 27 + "="
+packages["node_modules/levn"]["integrity"] = None
+packages["node_modules/utf8"]["integrity"] = "sha512-"
+# A digest of 64 bytes once the "!" is left out, as a decoder that skips such characters does.
+digest = packages["node_modules/acorn"]["integrity"]
+packages["node_modules/acorn"]["integrity"] = digest[:20] + "!" + digest[20:]
 json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
 PY
-When call package_lock_problems nested
+When call package_lock_problems swapped
+The status should be success
+The stdout should include "not resolved to https://registry.npmjs.org/eslint/-/eslint-${eslint_version}.tgz: node_modules/eslint"
+The stdout should include "no sha512 integrity hash: node_modules/@microsoft/eslint-formatter-sarif"
+The stdout should include "no sha512 integrity hash: node_modules/levn"
+The stdout should include "no sha512 integrity hash: node_modules/utf8"
+The stdout should include "no sha512 integrity hash: node_modules/acorn"
+End
+
+# npm installs the tree a package's own shrinkwrap names rather than this lock's entries,
+# links a folder rather than installing a tarball, and takes a bundled package from
+# another's tarball, so none of them is held to the checks above.
+It "reports an entry with a shrinkwrap of its own, a link, or a bundled package"
+mkdir -p flagged
+cp "${ACTION_DIR}/package.json" flagged/package.json
+python3 - "${ACTION_DIR}/package-lock.json" flagged/package-lock.json <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+packages = lock["packages"]
+packages["node_modules/lodash"]["hasShrinkwrap"] = True
+packages["node_modules/utf8"]["link"] = True
+packages["node_modules/levn"]["inBundle"] = True
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+When call package_lock_problems flagged
+The status should be success
+The stdout should include "has a shrinkwrap of its own: node_modules/lodash"
+The stdout should include "is a link, not a package: node_modules/utf8"
+The stdout should include "is bundled in another package: node_modules/levn"
+End
+
+# The tarball is built from the entry's path and version, so an entry naming another package
+# is reported, as is a version other than X.Y.Z with an optional pre-release and build: one
+# holding a path, a v prefix, "latest", a partial one, or none. A pre-release or build
+# version passes.
+It "reports an entry named for another package, or with a version that could hold a path"
+mkdir -p renamed
+cp "${ACTION_DIR}/package.json" renamed/package.json
+python3 - "${ACTION_DIR}/package-lock.json" renamed/package-lock.json <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+packages = lock["packages"]
+packages["node_modules/lodash"]["name"] = "other"
+for path, version in (
+    ("node_modules/jschardet", "4.1.0/../../other/-/other-1.0.0"),
+    ("node_modules/optionator", "v0.9.4"),
+    ("node_modules/esquery", "latest"),
+    ("node_modules/esutils", "2.0"),
+    ("node_modules/utf8", "3.0.0-rc.1"),
+    ("node_modules/levn", "0.4.1+build.1"),
+):
+    name = path.rsplit("/", 1)[-1]
+    packages[path]["version"] = version
+    packages[path]["resolved"] = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
+del packages["node_modules/@microsoft/eslint-formatter-sarif"]["version"]
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+When call package_lock_problems renamed
+The status should be success
+The stdout should include "named other at another package's path: node_modules/lodash"
+The stdout should include "not a version: node_modules/jschardet@4.1.0/../../other/-/other-1.0.0"
+The stdout should include "not a version: node_modules/optionator@v0.9.4"
+The stdout should include "not a version: node_modules/esquery@latest"
+The stdout should include "not a version: node_modules/esutils@2.0"
+The stdout should include "not a version: node_modules/@microsoft/eslint-formatter-sarif@"
+The stdout should not include "not a version: node_modules/utf8"
+The stdout should not include "not resolved to https://registry.npmjs.org/utf8/"
+The stdout should not include "not a version: node_modules/levn"
+The stdout should not include "not resolved to https://registry.npmjs.org/levn/"
+End
+
+# npm ci installs every entry, but Node loads only those a chain of requires from the root
+# reaches, so an entry nothing requires is reported. A peer dependency is required too, by
+# the package that declares it, so one only a peer dependency reaches is not.
+It "reports an entry nothing requires, and not one that only a peer dependency reaches"
+mkdir -p unreached
+cp "${ACTION_DIR}/package.json" unreached/package.json
+python3 - "${ACTION_DIR}/package-lock.json" unreached/package-lock.json <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+packages = lock["packages"]
+copy = packages["node_modules/lodash"]
+for name in ("unused", "peer-only"):
+    packages[f"node_modules/{name}"] = dict(
+        copy, version="1.0.0", resolved=f"https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz"
+    )
+packages["node_modules/levn"]["peerDependencies"] = {"peer-only": "1.0.0"}
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+When call package_lock_problems unreached
+The status should be success
+The stdout should include "nothing in the lock requires node_modules/unused"
+The stdout should not include "node_modules/peer-only"
+End
+
+# A lock path and a dependency's name are each a path, which npm resolves on disk and the
+# tarball URL resolves as a URL: a ".." or an empty part climbs out of the name differently
+# in each, a "?" ends a URL's path, and node_modules is a folder Node searches rather than a
+# package. So each path other than node_modules/NAME, nested as npm nests it, is reported,
+# one with another folder before a name included, as is a dependency's name that is no
+# package's, an optional one and a peer one npm ls leaves alone included.
+# A scope that ends in node_modules is a package's, so its tarball is that package's.
+It "reports a path npm does not write for a package, and a dependency no package can be"
+levn_version=$(jq -r '.packages["node_modules/levn"].version' "${ACTION_DIR}/package-lock.json")
+mkdir -p paths
+cp "${ACTION_DIR}/package.json" paths/package.json
+python3 - "${ACTION_DIR}/package-lock.json" paths/package-lock.json <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+packages = lock["packages"]
+copy = packages["node_modules/levn"]
+for path in (
+    "node_modules/@someone/../levn",
+    "node_modules//../levn",
+    "node_modules/levn/",
+    "node_modules/@scope/node_modules",
+    "node_modules/lodash?x",
+    "node_modules/@scopenode_modules/levn",
+    "node_modules/eslint/lib/levn",
+    "lib/levn",
+):
+    packages[path] = dict(copy)
+levn = packages["node_modules/levn"]
+levn["dependencies"] = dict(levn["dependencies"], **{"lodash?x": "1.0.0"})
+levn["optionalDependencies"] = {"lodash#x": "1.0.0"}
+levn["peerDependencies"] = {"@someone/../levn": "*"}
+levn["peerDependenciesMeta"] = {"@someone/../levn": {"optional": True}}
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+When call package_lock_problems paths
+The status should be success
+The stdout should include "not a path npm writes for a package: node_modules/@someone/../levn"
+The stdout should include "not a path npm writes for a package: node_modules//../levn"
+The stdout should include "not a path npm writes for a package: node_modules/levn/"
+The stdout should include "not a path npm writes for a package: node_modules/@scope/node_modules"
+The stdout should include "not a path npm writes for a package: node_modules/lodash?x"
+The stdout should include "not a path npm writes for a package: node_modules/eslint/lib/levn"
+The stdout should include "not a path npm writes for a package: lib/levn"
+The stdout should include "not resolved to https://registry.npmjs.org/@scopenode_modules/levn/-/levn-${levn_version}.tgz: node_modules/@scopenode_modules/levn"
+The stdout should include "node_modules/levn needs lodash?x, which is no package's name"
+The stdout should include "node_modules/levn needs lodash#x, which is no package's name"
+The stdout should include "node_modules/levn needs @someone/../levn, which is no package's name"
+End
+
+# The check fails, rather than printing nothing, when it cannot run, here without the kit.
+without_kit() {
+  local PROJECT_ROOT="${SHELLSPEC_TMPBASE}/no-project"
+  package_lock_problems "$1"
+}
+It "fails when it cannot load the kit's checks"
+When call without_kit "${ACTION_DIR}"
+The status should be failure
+The stderr should include "ModuleNotFoundError"
+End
+
+# ...and without npm, whose resolver checks the versions.
+without_npm() {
+  local PATH="${SHELLSPEC_TMPBASE}/no-npm"
+  package_lock_problems "$1"
+}
+It "fails when npm is not installed"
+When call without_npm "${ACTION_DIR}"
+The status should be failure
+The stderr should include "npm is required to check the lock"
+End
+
+# npm words its errors differently from one release to the next, such as npm 11's
+# "npm error code EMISSINGTARGET" for a link with no target, so a run that fails prints
+# every line. The stand-in npm fails with a line no earlier release printed.
+with_failing_npm() {
+  local stubs="${SHELLSPEC_TEST_TEMP_DIR}/stubs"
+  mkdir -p "$stubs"
+  printf '%s\n' '#!/bin/sh' 'echo "npm error code ENEWCODE"' 'exit 1' >"$stubs/npm"
+  chmod +x "$stubs/npm"
+  local PATH="$stubs:$PATH"
+  package_lock_problems "$1"
+}
+It "prints every line of an npm ls that fails, whatever its wording"
+When call with_failing_npm "${ACTION_DIR}"
+The status should be success
+The stdout should equal "npm ls: npm error code ENEWCODE"
+End
+
+# The SARIF formatter declares ESLint ^8.9.0, but it loads the ESLint that runs it, so
+# package.json overrides that range with the root ESLint and the lock holds no copy of its own.
+# Without the override, npm ls reports the root ESLint 10 as outside the range. A lock that
+# held the formatter's own ESLint 8 again would satisfy the range, so npm ls would report
+# nothing and this example would fail; so would a formatter release that accepts ESLint 10,
+# which also makes the override unnecessary.
+It "reports a locked version outside the range the package that needs it declares"
+mkdir -p unoverridden
+python3 - "${ACTION_DIR}/package.json" unoverridden/package.json <<'PY'
+import json
+import sys
+
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+del manifest["overrides"]
+json.dump(manifest, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+cp "${ACTION_DIR}/package-lock.json" unoverridden/package-lock.json
+When call package_lock_problems unoverridden
 The stdout should include 'invalid: "^8.9.0" from node_modules/@microsoft/eslint-formatter-sarif'
+End
+
+# The SARIF formatter declares jschardet as "latest", a dist-tag that npm takes any release of,
+# so package.json overrides it with one version, and a lock that holds another is outside it.
+# Without the override, npm ls would report nothing and this example would fail.
+It "reports a locked jschardet other than the version package.json's overrides name"
+mkdir -p retagged
+cp "${ACTION_DIR}/package.json" retagged/package.json
+python3 - "${ACTION_DIR}/package-lock.json" retagged/package-lock.json <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+entry = lock["packages"]["node_modules/jschardet"]
+entry["version"] = "3.1.4"
+entry["resolved"] = "https://registry.npmjs.org/jschardet/-/jschardet-3.1.4.tgz"
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+When call package_lock_problems retagged
+The stdout should include 'jschardet@3.1.4 invalid: "4.1.0" from node_modules/@microsoft/eslint-formatter-sarif'
 End
 
 Describe "Install Dependencies"

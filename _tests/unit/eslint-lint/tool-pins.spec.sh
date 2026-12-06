@@ -47,13 +47,15 @@ before_ensure() {
 }
 BeforeEach 'before_ensure'
 
-# Lay out what npm would leave in a prefix, since npm itself is mocked: an eslint binary that
-# prints its version, and the SARIF formatter.
+# Lay out what npm would leave in a prefix, since npm itself is mocked: ESLint's package.json,
+# whose bin names a script that prints its version, and the SARIF formatter. npm marks that
+# script executable only when the lock names it as a bin, so it is left unmarked here, and the
+# step marks it.
 installed_eslint() {
-  mkdir -p "$1/node_modules/.bin"
-  printf '%s\n' '#!/bin/sh' 'echo v10.14.0' >"$1/node_modules/.bin/eslint"
-  chmod +x "$1/node_modules/.bin/eslint"
-  printf '%s' "$1/node_modules/.bin/eslint"
+  mkdir -p "$1/node_modules/eslint/bin"
+  printf '%s\n' '{"name": "eslint", "bin": {"eslint": "./bin/eslint.js"}}' >"$1/node_modules/eslint/package.json"
+  printf '%s\n' '#!/bin/sh' 'echo v10.14.0' >"$1/node_modules/eslint/bin/eslint.js"
+  printf '%s' "$1/node_modules/eslint/bin/eslint.js"
 }
 
 installed_formatter() {
@@ -246,6 +248,68 @@ Assert expect_output bin ""
 Assert expect_output formatter "$path"
 End
 
+# Node reads a main that is left out, empty, or the package's own folder as index.js. ESLint
+# loads the path as is, so the step names the file itself.
+Describe "the formatter's main"
+Parameters
+"left out" '{"name": "@microsoft/eslint-formatter-sarif"}' "index.js"
+"empty" '{"name": "@microsoft/eslint-formatter-sarif", "main": ""}' "index.js"
+"of ./" '{"name": "@microsoft/eslint-formatter-sarif", "main": "./"}' "index.js"
+"of ." '{"name": "@microsoft/eslint-formatter-sarif", "main": "."}' "index.js"
+"starting with ./" '{"name": "@microsoft/eslint-formatter-sarif", "main": "./sarif.js"}' "sarif.js"
+End
+
+It "takes the file a main $1 names"
+use_package_manager npm
+mkdir -p node_modules/eslint
+dir=$(dirname "$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")")
+printf '%s\n' "$2" >"$dir/package.json"
+: >"$dir/$3"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be success
+Assert expect_output formatter "$dir/$3"
+End
+End
+
+It "fails when the formatter's package.json names exports, which Node reads in place of its main"
+use_package_manager npm
+mkdir -p node_modules/eslint
+dir=$(dirname "$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")")
+printf '%s\n' '{"name": "@microsoft/eslint-formatter-sarif", "main": "sarif.js", "exports": "./other.js"}' >"$dir/package.json"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::$dir/package.json names exports, which Node reads in place of its main"
+The contents of file "$GITHUB_OUTPUT" should not include "formatter="
+End
+
+It "fails when npm ci leaves no file at the formatter's main"
+use_package_manager npm
+mkdir -p node_modules/eslint
+path=$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")
+rm "$path"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::the SARIF formatter is not at $path after its install"
+The contents of file "$GITHUB_OUTPUT" should not include "formatter="
+End
+
+It "fails when npm ci leaves no package.json for the formatter"
+use_package_manager npm
+mkdir -p node_modules/eslint
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::cannot read ${RUNNER_TEMP}/eslint-lint-tools/node_modules/${FORMATTER}/package.json after its install"
+The stderr should include "package.json"
+End
+
 It "installs no formatter for another report format"
 use_package_manager npm
 mkdir -p node_modules/eslint
@@ -275,16 +339,30 @@ The path "${RUNNER_TEMP}/eslint-lint-tools/package-lock.json" should be file
 Assert expect_argv npm ci --prefix "${RUNNER_TEMP}/eslint-lint-tools" --ignore-scripts --no-audit --no-fund
 End
 
+# npm links .bin/eslint to the file a lock's "bin" field names, which no hash covers, so the
+# step runs the file ESLint's own package.json names, whatever .bin holds.
+It "runs the file ESLint's package.json names, not the one in .bin"
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+mkdir -p "${RUNNER_TEMP}/eslint-lint-tools/node_modules/.bin"
+printf '%s\n' '#!/bin/sh' 'echo another' >"${RUNNER_TEMP}/eslint-lint-tools/node_modules/.bin/eslint"
+chmod +x "${RUNNER_TEMP}/eslint-lint-tools/node_modules/.bin/eslint"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be success
+The stdout should include "Running ESLint v10.14.0 from $bin"
+The stdout should not include "another"
+Assert expect_output bin "$bin"
+End
+
 It "fails when the installed ESLint does not run"
-_dir="${RUNNER_TEMP}/eslint-lint-tools/node_modules/.bin"
-mkdir -p "$_dir"
-printf '%s\n' '#!/bin/sh' 'exit 1' >"$_dir/eslint"
-chmod +x "$_dir/eslint"
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+printf '%s\n' '#!/bin/sh' 'exit 1' >"$bin"
 mock_prefix eslint-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be failure
-The stdout should include "::error::eslint at $_dir/eslint does not run"
+The stdout should include "::error::eslint at $bin does not run"
 Assert expect_output status failure
 The contents of file "$GITHUB_OUTPUT" should not include "bin="
 End
@@ -327,12 +405,52 @@ Assert expect_output bin "$bin"
 Assert expect_output formatter "$path"
 End
 
-It "fails when npm ci leaves no eslint binary"
+It "fails when npm ci leaves no package.json for ESLint"
 mock_prefix eslint-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be failure
-The stdout should include "::error::eslint is not at ${RUNNER_TEMP}/eslint-lint-tools/node_modules/.bin/eslint after its install"
+The stdout should include "::error::no eslint bin in ${RUNNER_TEMP}/eslint-lint-tools/node_modules/eslint/package.json after its install"
+The stderr should include "package.json"
+End
+
+# Parameters apply to every example after them in a block, so these have their own.
+Describe "a package.json that names no eslint bin"
+Parameters
+"a bin of another name" '{"name": "eslint", "bin": {"other": "./bin/eslint.js"}}'
+"no bin" '{"name": "eslint"}'
+End
+
+It "fails when ESLint's package.json has $1"
+installed_eslint "${RUNNER_TEMP}/eslint-lint-tools" >/dev/null
+printf '%s\n' "$2" >"${RUNNER_TEMP}/eslint-lint-tools/node_modules/eslint/package.json"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::no eslint bin in ${RUNNER_TEMP}/eslint-lint-tools/node_modules/eslint/package.json after its install"
+End
+End
+
+It "fails when it cannot mark ESLint's bin executable"
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+mock_command chmod "+x $bin" "" 1
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::cannot mark $bin executable"
+The contents of file "$GITHUB_OUTPUT" should not include "bin="
+End
+
+It "fails when npm ci leaves no file at the bin ESLint's package.json names"
+bin=$(installed_eslint "${RUNNER_TEMP}/eslint-lint-tools")
+rm "$bin"
+mock_prefix eslint-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::eslint is not at $bin after its install"
 End
 
 It "fails the step when the locked install fails"
@@ -384,11 +502,11 @@ BeforeEach 'before_run'
 
 # A copy the action installed runs by its path, kept whole however many spaces it holds.
 It "runs the copy the action installed by its path"
-dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/eslint-lint-tools/node_modules/.bin"
+dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/eslint-lint-tools/node_modules/eslint/bin"
 mkdir -p "$dir"
-printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$@" >"$(dirname "$0")/argv"' >"$dir/eslint"
-chmod +x "$dir/eslint"
-export HARNESS_STEP_OUTPUTS="{\"ensure-eslint\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/eslint\",\"formatter\":\"\"}}}"
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$@" >"$(dirname "$0")/argv"' >"$dir/eslint.js"
+chmod +x "$dir/eslint.js"
+export HARNESS_STEP_OUTPUTS="{\"ensure-eslint\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/eslint.js\",\"formatter\":\"\"}}}"
 export INPUT_CONFIG_FILE=".eslintrc" INPUT_CACHE="false" INPUT_MAX_WARNINGS="0"
 export INPUT_REPORT_FORMAT="stylish" INPUT_FAIL_ON_ERROR="true"
 run_check() { run_step "${ACTION_DIR}" "check" >/dev/null && cat "$dir/argv"; }
