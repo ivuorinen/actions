@@ -24,13 +24,19 @@ no_tools_left() {
 }
 
 Describe "Compress Images"
-# The step runs the compressor by path, from the prefix npm ci filled.
-It "installs sharp from the action's lock without scripts into a new prefix, runs the compressor, and removes the prefix"
-mock_command npm "ci --prefix ${RUNNER_TEMP}/compress-images-tools.* --ignore-scripts --no-audit --no-fund" ""
+# The step runs the compressor by path, from the prefix npm ci filled. sharp's platform
+# binaries are optional dependencies, so the install includes them whatever the caller's npm
+# config omits. mock_command matches a space-joined argv; expect_argv checks each argument
+# stands alone.
+It "installs sharp and its optional binaries from the action's lock without scripts into a new prefix, runs the compressor, and removes the prefix"
+mkdir -p "${RUNNER_TEMP}/compress-images-tools.fixed"
+mock_command mktemp "-d ${RUNNER_TEMP}/compress-images-tools.XXXXXX" "${RUNNER_TEMP}/compress-images-tools.fixed"
+mock_command npm "ci --prefix ${RUNNER_TEMP}/compress-images-tools.fixed --include=optional --ignore-scripts --no-audit --no-fund" ""
 mock_command node "${ACTION_DIR}/compress_images.mjs" "1 compressed, 0 unchanged, 0 unreadable"
 When call run_step "${ACTION_DIR}" "compress"
 The status should be success
 The stdout should include "1 compressed, 0 unchanged, 0 unreadable"
+Assert expect_argv npm ci --prefix "${RUNNER_TEMP}/compress-images-tools.fixed" --include=optional --ignore-scripts --no-audit --no-fund
 Assert no_tools_left
 End
 
@@ -162,8 +168,8 @@ run_pr_step() {
     sh -c "$(step_value "$ACTION_DIR" 'Create New Pull Request If Needed' run)"
 }
 
-# The options every git call starts with: hooks from an empty directory, and the workspace as safe.
-G='-c core\.hooksPath=[^ ]+ -c safe\.directory=[^ ]+ '
+# The option every git call starts with: the workspace as safe.
+G='-c safe\.directory=[^ ]+ '
 BRANCH='compress-images/[0-9]{14}-4242'
 
 # called ERE: true when a recorded call matches ERE whole; not_called ERE: when none does.
@@ -192,14 +198,6 @@ Assert called "${G}push -q origin HEAD:refs/heads/${BRANCH}"
 Assert called "pr create --repo github.com/acme/widget --base main --head ${BRANCH} --title chore: compress images --body-file .*"
 The contents of file "$BODY" should equal "$REPORT"
 Assert back_on_main
-End
-
-It "runs git with hooks from a directory that is empty, and gone afterwards"
-When call run_pr_step
-The status should be success
-The output should be present
-Assert test -z "$(sed -n 's/^-c core\.hooksPath=\([^ ]*\) .*/\1/p' "$CALLS" | sort -u | while read -r d; do [ ! -e "$d" ] || echo "$d"; done)"
-Assert test "$(sed -n 's/^-c core\.hooksPath=\([^ ]*\) .*/\1/p' "$CALLS" | sort -u | wc -l | tr -d ' ')" = "1"
 End
 
 It "names the GitHub Enterprise Server host to gh"
@@ -241,6 +239,19 @@ export STUB_GH_EXIT=4 STUB_BACK_EXIT=1 STUB_BACK_STDERR="fatal: locked"
 When call run_pr_step
 The status should equal 4
 The output should equal "::error::git switch back failed: fatal: locked "
+End
+
+# The exit trap is set before the temporary files are made, so the first goes too when the
+# second cannot be made. The stand-in mktemp writes each file it makes to MADE.
+It "removes the file for git's messages when the one for the body cannot be made"
+export MADE="${SHELLSPEC_TEST_TEMP_DIR}/made"
+printf '%s\n' '#!/bin/sh' 'case "$1" in *body*) exit 1 ;; esac' \
+  "made=\$($(command -v mktemp) \"\$@\") || exit" 'printf "%s\n" "$made" >>"$MADE"' 'printf "%s\n" "$made"' >"$stubs/mktemp"
+chmod +x "$stubs/mktemp"
+When call run_pr_step
+The status should be failure
+The contents of file "$MADE" should include "/compress-images-git."
+Assert test ! -e "$(cat "$MADE")"
 End
 
 It "stops with git's own error when it cannot stage the images"

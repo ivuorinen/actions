@@ -7,5 +7,11 @@
   "dependencies": {
     "@microsoft/eslint-formatter-sarif": "3.1.0",
     "eslint": "10.15.0"
+  },
+  "overrides": {
+    "@microsoft/eslint-formatter-sarif": {
+      "eslint": "$eslint",
+      "jschardet": "4.1.0"
+    }
   }
 }

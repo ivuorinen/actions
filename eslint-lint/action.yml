@@ -60,7 +60,10 @@ inputs:
     required: false
     default: '3'
   token:
-    description: 'GitHub token for authentication. Only the step that pushes fixes gets it, never git config; run fix mode on trusted refs only. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
+      such as its ESLint config and plugins, runs earlier in the same job, so run fix mode only on refs whose code you
+      trust. Defaults to the workflow token.
     required: false
     default: ''
   username:
@@ -415,12 +418,20 @@ runs:
             requested=$(mktemp -d "$RUNNER_TEMP/eslint-lint-requested.XXXXXX")
             npm install --prefix "$requested" --no-package-lock --no-audit --no-fund --ignore-scripts \
               "eslint@$REQUESTED_VERSION"
-            bin="$requested/node_modules/.bin/eslint"
+            dir="$requested/node_modules/eslint"
           else
             install_locked
-            bin="$tools/node_modules/.bin/eslint"
+            dir="$tools/node_modules/eslint"
           fi
-          [ -x "$bin" ] || { echo "::error::eslint is not at $bin after its install"; exit 1; }
+          # npm links .bin/eslint to the file a lock's "bin" field names, and no hash covers that
+          # field, so ESLint runs from the file its own package.json names, which comes from the
+          # tarball npm checked. npm marks a file executable only when the lock names it as a bin,
+          # so it is marked here. The same as prettier-lint's and biome-lint's.
+          rel=$(jq -r '.bin | if type == "string" then . else .eslint // empty end | ltrimstr("./")' "$dir/package.json") || rel=
+          [ -n "$rel" ] || { echo "::error::no eslint bin in $dir/package.json after its install"; exit 1; }
+          bin="$dir/$rel"
+          [ -f "$bin" ] || { echo "::error::eslint is not at $bin after its install"; exit 1; }
+          chmod +x "$bin" || { echo "::error::cannot mark $bin executable"; exit 1; }
           version=$("$bin" --version) || { echo "::error::eslint at $bin does not run"; exit 1; }
           printf 'Running ESLint %s from %s\n' "$version" "$bin"
         fi
@@ -429,11 +440,22 @@ runs:
         # ESLint loads a formatter named as a package from the working directory, which the
         # action's prefix is outside of and Plug'n'Play limits to declared dependencies. A path it
         # loads as is, so a formatter the repository does not have comes from the lockfile too.
+        # Node reads a main that is left out, empty, or the package's own folder as index.js, and
+        # reads exports, where a package has them, in place of main, so a formatter with exports
+        # fails here rather than run another file than Node would. ESLint adds no extension or
+        # index file to a path, so the file the formatter's package.json names must be there.
         formatter="@microsoft/eslint-formatter-sarif"
         if [ "$REPORT_FORMAT" = "sarif" ] && ! owns "$formatter"; then
           install_locked
           dir="$tools/node_modules/$formatter"
-          formatter="$dir/$(jq -r '.main // "index.js"' "$dir/package.json")"
+          rel=$(jq -r '.main // "" | ltrimstr("./") | if . == "" or . == "." then "index.js" else . end' "$dir/package.json") || rel=
+          [ -n "$rel" ] || { echo "::error::cannot read $dir/package.json after its install"; exit 1; }
+          jq -e 'has("exports") | not' "$dir/package.json" >/dev/null || {
+            echo "::error::$dir/package.json names exports, which Node reads in place of its main"
+            exit 1
+          }
+          formatter="$dir/$rel"
+          [ -f "$formatter" ] || { echo "::error::the SARIF formatter is not at $formatter after its install"; exit 1; }
         fi
         printf 'formatter=%s\n' "$formatter" >> "$GITHUB_OUTPUT"
 

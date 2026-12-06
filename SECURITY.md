@@ -99,6 +99,16 @@ action needs and why, one line per permission, such as `#   - contents: write  #
 - docker-build's image scan runs Trivy from its release archive.
 - eslint-lint, npm-publish, npm-semantic-release, pr-lint and prettier-lint run Bun from its release archive, for a
   repository that uses Bun.
+- eslint-lint, prettier-lint, biome-lint and compress-images install their Node tools from their own `package-lock.json`
+  with `npm ci --ignore-scripts`, which checks each package against the integrity hash its lock entry gives. No hash
+  covers the rest of an entry, such as the dependencies it names, their ranges and its `bin` field, and npm ci takes
+  those from the lock as they are. The tests check each lock's form and run `npm ls` against the action's
+  `package.json`, but a hand-edited entry can pass both, so a change to a lock, Renovate's and Dependabot's included, is
+  reviewed as a change to the action's code. eslint-lint, prettier-lint and biome-lint run their tool from the file the
+  tool's own `package.json` names, not from the link npm makes from the lock's `bin` field. eslint-lint and
+  prettier-lint run the repository's own copy of their tool when it has one, and a version named in their
+  `eslint-version` or `prettier-version` input installs from the registry without the lock, as the inputs'
+  descriptions say.
 - terraform-lint-fix runs its pinned Terraform from the release archive. A version named in its `terraform-version`
   input comes through setup-terraform, which checks it against no digest, as the input's description says.
 - An archive is installed only when its SHA-256 matches the digest pinned in the action's `tools.sha256`. A checksums
@@ -389,13 +399,13 @@ Security scan results are available as:
 ### Dependency Updates
 
 Renovate opens pull requests for dependency and pin updates, and labels the ones that fix a known vulnerability
-`security`.
+`security`. Dependabot security updates also open a pull request for a locked package with a known vulnerability.
 
 ### Regular Reviews
 
 1. Scans of every pull request and push to `main`
 2. Weekly scheduled scans: CodeQL on Sundays, Scorecard on Saturdays
-3. Dependency updates from Renovate
+3. Dependency updates from Renovate, and Dependabot security updates
 
 ### Required Secrets
 

@@ -20,19 +20,22 @@ AfterEach 'after'
 
 Describe "Install Biome"
 # mktemp names the prefix at random; the mock names it, so the layout below is where npm
-# installed. npm itself is mocked, so the biome binary it would leave is laid out by hand.
+# installed. npm itself is mocked, so what it would leave is laid out by hand: Biome's
+# package.json, whose bin names the launcher at _bin, as Biome's does.
 before_install() {
-  mkdir -p "${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin"
+  _pkg="${RUNNER_TEMP}/biome-lint-tools/node_modules/@biomejs/biome"
+  _bin="$_pkg/bin/biome"
+  mkdir -p "$_pkg/bin"
+  printf '%s\n' '{"name": "@biomejs/biome", "bin": {"biome": "bin/biome"}}' >"$_pkg/package.json"
   mock_command mktemp "-d ${RUNNER_TEMP}/biome-lint-tools.XXXXXX" "${RUNNER_TEMP}/biome-lint-tools"
 }
 BeforeEach 'before_install'
 
 # The stand-in reports BIOME_BINARY too, which the step must clear: the real launcher would run
-# whatever binary it names.
+# whatever binary it names. npm marks the launcher executable only when the lock names it as a
+# bin, so it is left unmarked here, and the step marks it.
 installed_biome() {
-  _bin="${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
   printf '%s\n' '#!/bin/sh' 'echo "Version: 2.6.6 ${BIOME_BINARY:-(no BIOME_BINARY)}"' >"$_bin"
-  chmod +x "$_bin"
   printf '%s' "$_bin"
 }
 
@@ -97,22 +100,74 @@ The stdout should include "from $bin"
 The contents of file "$GITHUB_PATH" should equal ""
 End
 
-It "fails when npm ci leaves no biome binary"
+# npm links .bin/biome to the file a lock's "bin" field names, which no hash covers, so the
+# step runs the launcher Biome's own package.json names, whatever .bin holds.
+It "runs the launcher Biome's package.json names, not the one in .bin"
+bin=$(installed_biome)
+mkdir -p "${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin"
+printf '%s\n' '#!/bin/sh' 'echo another' >"${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
+chmod +x "${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "install-biome"
+The status should be success
+The stdout should include "Running Biome Version: 2.6.6 (no BIOME_BINARY) from $bin"
+The stdout should not include "another"
+Assert expect_output bin "$bin"
+End
+
+It "fails when npm ci leaves no launcher at the bin Biome's package.json names"
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "install-biome"
 The status should be failure
-The stdout should include "npm ci left no Biome that runs at ${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
+The stdout should include "biome is not at $_bin after npm ci"
 The stdout should include "::error::Failed to install Biome after 1 attempts"
+End
+
+It "fails when npm ci leaves no package.json for Biome"
+installed_biome >/dev/null
+rm "$_pkg/package.json"
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "install-biome"
+The status should be failure
+The stdout should include "no biome bin in $_pkg/package.json after npm ci"
+The stdout should include "::error::Failed to install Biome after 1 attempts"
+The stderr should include "package.json"
+End
+
+It "fails when it cannot mark the launcher executable"
+installed_biome >/dev/null
+mock_command npm "$(locked_install_args)" ""
+mock_command chmod "+x $_bin" "" 1
+When call run_step "${ACTION_DIR}" "install-biome"
+The status should be failure
+The stdout should include "cannot mark $_bin executable"
+The stdout should include "::error::Failed to install Biome after 1 attempts"
+End
+
+# Parameters apply to every example after them in a block, so these have their own.
+Describe "a package.json that names no biome bin"
+Parameters
+"a bin of another name" '{"name": "@biomejs/biome", "bin": {"other": "bin/biome"}}'
+"no bin" '{"name": "@biomejs/biome"}'
+End
+
+It "fails when Biome's package.json has $1"
+installed_biome >/dev/null
+printf '%s\n' "$2" >"$_pkg/package.json"
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "install-biome"
+The status should be failure
+The stdout should include "no biome bin in $_pkg/package.json after npm ci"
+The stdout should include "::error::Failed to install Biome after 1 attempts"
+End
 End
 
 # A probe that fails sends the step to the next attempt, which can still succeed.
 It "retries an install whose Biome does not run yet"
 export INPUT_MAX_RETRIES="2"
-_bin="${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
 printf '%s\n' '#!/bin/sh' \
   'marker="$(dirname "$0")/probed"' \
   'if [ -f "$marker" ]; then echo "Version: 2.6.6"; else : >"$marker"; exit 1; fi' >"$_bin"
-chmod +x "$_bin"
 mock_command npm "$(locked_install_args)" ""
 mock_command sleep "5" ""
 When call run_step "${ACTION_DIR}" "install-biome"
@@ -126,13 +181,12 @@ End
 
 # npm can leave the launcher without the platform binary it starts; that is no install.
 It "names no Biome whose version probe fails"
-_bin="${RUNNER_TEMP}/biome-lint-tools/node_modules/.bin/biome"
 printf '%s\n' '#!/bin/sh' 'echo "no platform binary" >&2' 'exit 1' >"$_bin"
-chmod +x "$_bin"
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "install-biome"
 The status should be failure
 The stderr should include "no platform binary"
+The stdout should include "biome at $_bin does not run"
 The stdout should include "::error::Failed to install Biome after 1 attempts"
 The contents of file "$GITHUB_OUTPUT" should not include "bin="
 End
@@ -149,7 +203,7 @@ Describe "running the installed Biome"
 # A copy the action installed runs by its path, kept whole however many spaces it holds. The
 # stand-in records each argument on its own line, and whether BIOME_BINARY reached it.
 before_run() {
-  dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/biome-lint-tools/node_modules/.bin"
+  dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/biome-lint-tools/node_modules/@biomejs/biome/bin"
   mkdir -p "$dir"
   printf '%s\n' '#!/bin/sh' \
     '{ printf "%s\n" "$@"; echo "${BIOME_BINARY:-(no BIOME_BINARY)}"; } >"$(dirname "$0")/argv"' \

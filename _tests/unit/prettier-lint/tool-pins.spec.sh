@@ -42,12 +42,17 @@ before_ensure() {
 }
 BeforeEach 'before_ensure'
 
-# Lay out the prettier binary npm would leave in a prefix, since npm itself is mocked.
+# Lay out what npm would leave in a prefix, since npm itself is mocked: Prettier's
+# package.json, whose bin names, as a string as Prettier's does, a script that prints its
+# version: bin/prettier.cjs as Prettier 3 has it, or the path given. npm marks that script
+# executable only when the lock names it as a bin, and Prettier 3's tarball ships it
+# unmarked, so it is left unmarked here, and the step marks it.
 installed_prettier() {
-  mkdir -p "$1/node_modules/.bin"
-  printf '%s\n' '#!/bin/sh' 'echo 3.9.10' >"$1/node_modules/.bin/prettier"
-  chmod +x "$1/node_modules/.bin/prettier"
-  printf '%s' "$1/node_modules/.bin/prettier"
+  _rel="${2:-bin/prettier.cjs}"
+  mkdir -p "$1/node_modules/prettier/$(dirname "$_rel")"
+  printf '{"name": "prettier", "bin": "./%s"}\n' "$_rel" >"$1/node_modules/prettier/package.json"
+  printf '%s\n' '#!/bin/sh' 'echo 3.9.10' >"$1/node_modules/prettier/$_rel"
+  printf '%s' "$1/node_modules/prettier/$_rel"
 }
 
 locked_install_args() {
@@ -229,16 +234,30 @@ Assert expect_output bin "$bin"
 Assert expect_argv npm ci --prefix "${RUNNER_TEMP}/prettier-lint-tools" --ignore-scripts --no-audit --no-fund
 End
 
+# npm links .bin/prettier to the file a lock's "bin" field names, which no hash covers, so the
+# step runs the file Prettier's own package.json names, whatever .bin holds.
+It "runs the file Prettier's package.json names, not the one in .bin"
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+mkdir -p "${RUNNER_TEMP}/prettier-lint-tools/node_modules/.bin"
+printf '%s\n' '#!/bin/sh' 'echo another' >"${RUNNER_TEMP}/prettier-lint-tools/node_modules/.bin/prettier"
+chmod +x "${RUNNER_TEMP}/prettier-lint-tools/node_modules/.bin/prettier"
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be success
+The stdout should include "Running Prettier 3.9.10 from $bin"
+The stdout should not include "another"
+Assert expect_output bin "$bin"
+End
+
 It "fails when the installed Prettier does not run"
-_dir="${RUNNER_TEMP}/prettier-lint-tools/node_modules/.bin"
-mkdir -p "$_dir"
-printf '%s\n' '#!/bin/sh' 'exit 1' >"$_dir/prettier"
-chmod +x "$_dir/prettier"
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+printf '%s\n' '#!/bin/sh' 'exit 1' >"$bin"
 mock_prefix prettier-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be failure
-The stdout should include "::error::prettier at $_dir/prettier does not run"
+The stdout should include "::error::prettier at $bin does not run"
 Assert expect_output status failure
 The contents of file "$GITHUB_OUTPUT" should not include "bin="
 End
@@ -268,12 +287,52 @@ The stdout should include "Running Prettier 3.9.10 from $bin"
 Assert expect_output bin "$bin"
 End
 
-It "fails when npm ci leaves no prettier binary"
+It "fails when npm ci leaves no package.json for Prettier"
 mock_prefix prettier-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be failure
-The stdout should include "::error::prettier is not at ${RUNNER_TEMP}/prettier-lint-tools/node_modules/.bin/prettier after its install"
+The stdout should include "::error::no prettier bin in ${RUNNER_TEMP}/prettier-lint-tools/node_modules/prettier/package.json after its install"
+The stderr should include "package.json"
+End
+
+# Parameters apply to every example after them in a block, so these have their own.
+Describe "a package.json that names no prettier bin"
+Parameters
+"a bin of another name" '{"name": "prettier", "bin": {"other": "./bin/prettier.cjs"}}'
+"no bin" '{"name": "prettier"}'
+End
+
+It "fails when Prettier's package.json has $1"
+installed_prettier "${RUNNER_TEMP}/prettier-lint-tools" >/dev/null
+printf '%s\n' "$2" >"${RUNNER_TEMP}/prettier-lint-tools/node_modules/prettier/package.json"
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be failure
+The stdout should include "::error::no prettier bin in ${RUNNER_TEMP}/prettier-lint-tools/node_modules/prettier/package.json after its install"
+End
+End
+
+It "fails when it cannot mark Prettier's bin executable"
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+mock_command chmod "+x $bin" "" 1
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be failure
+The stdout should include "::error::cannot mark $bin executable"
+The contents of file "$GITHUB_OUTPUT" should not include "bin="
+End
+
+It "fails when npm ci leaves no file at the bin Prettier's package.json names"
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-tools")
+rm "$bin"
+mock_prefix prettier-lint-tools
+mock_command npm "$(locked_install_args)" ""
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be failure
+The stdout should include "::error::prettier is not at $bin after its install"
 End
 
 It "fails the step when the locked install fails"
@@ -296,15 +355,16 @@ Assert expect_output bin "$bin"
 End
 
 Parameters
-"3.0.0"
-"latest"
+"3.0.0" "bin/prettier.cjs"
+"latest" "bin/prettier.cjs"
+"2.8.8" "bin-prettier.js"
 End
 
 # The lockfile holds one version, so a version the caller names comes from the registry,
-# without lifecycle scripts.
+# without lifecycle scripts. Prettier 2 names another file as its bin.
 It "installs $1 without lifecycle scripts when the caller asks for it"
 export INPUT_PRETTIER_VERSION="$1"
-bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-requested")
+bin=$(installed_prettier "${RUNNER_TEMP}/prettier-lint-requested" "$2")
 mock_prefix prettier-lint-requested
 mock_command npm "install --prefix ${RUNNER_TEMP}/prettier-lint-requested --no-package-lock --no-audit --no-fund --ignore-scripts prettier@$1" ""
 When call run_step "${ACTION_DIR}" "ensure-prettier"
@@ -335,11 +395,11 @@ End
 
 # A copy the action installed runs by its path, kept whole however many spaces it holds.
 It "runs the copy the action installed by its path"
-dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/prettier-lint-tools/node_modules/.bin"
+dir="${SHELLSPEC_TEST_TEMP_DIR}/runner temp/prettier-lint-tools/node_modules/prettier/bin"
 mkdir -p "$dir"
-printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$@" >"$(dirname "$0")/argv"' >"$dir/prettier"
-chmod +x "$dir/prettier"
-export HARNESS_STEP_OUTPUTS="{\"ensure-prettier\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/prettier\"}}}"
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$@" >"$(dirname "$0")/argv"' >"$dir/prettier.cjs"
+chmod +x "$dir/prettier.cjs"
+export HARNESS_STEP_OUTPUTS="{\"ensure-prettier\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/prettier.cjs\"}}}"
 run_check() { run_step "${ACTION_DIR}" "check" >/dev/null && cat "$dir/argv"; }
 When call run_check
 The status should be success
@@ -378,9 +438,9 @@ End
 # that left color on would count nothing.
 Describe "under GitHub Actions"
 before_color() {
-  dir="${SHELLSPEC_TEST_TEMP_DIR}/colored/node_modules/.bin"
+  dir="${SHELLSPEC_TEST_TEMP_DIR}/colored/node_modules/prettier/bin"
   mkdir -p "$dir"
-  export HARNESS_STEP_OUTPUTS="{\"ensure-prettier\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/prettier\"}}}"
+  export HARNESS_STEP_OUTPUTS="{\"ensure-prettier\":{\"outputs\":{\"command\":\"\",\"bin\":\"$dir/prettier.cjs\"}}}"
   export CI="true" GITHUB_ACTIONS="true" INPUT_FAIL_ON_ERROR="false"
   unset NO_COLOR FORCE_COLOR
 }
@@ -391,8 +451,8 @@ colored_prettier() {
     'o="[$(printf "\033[31m")" c="$(printf "\033[39m")]"' \
     'if [ -n "${NO_COLOR:-}" ]; then o="[" c="]"; fi' \
     'case "${FORCE_COLOR:-}" in "" | 0) ;; *) o="[$(printf "\033[31m")" c="$(printf "\033[39m")]" ;; esac' \
-    "printf '%s%s%s %s\n' \"\$o\" \"$1\" \"\$c\" \"$2\" >&2" "exit 1" >"$dir/prettier"
-  chmod +x "$dir/prettier"
+    "printf '%s%s%s %s\n' \"\$o\" \"$1\" \"\$c\" \"$2\" >&2" "exit 1" >"$dir/prettier.cjs"
+  chmod +x "$dir/prettier.cjs"
 }
 
 It "still fails when Prettier cannot load a plugin"

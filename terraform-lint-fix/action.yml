@@ -55,15 +55,18 @@ inputs:
     required: false
     default: 'sarif'
   token:
-    description: 'GitHub token for authentication. Only the step that pushes fixes gets it, never git config; run auto-fix on trusted refs only. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
+      such as the plugins its TFLint config names, runs earlier in the same job, so run auto-fix only on refs whose code
+      you trust. Defaults to the workflow token.
     required: false
     default: ''
   username:
-    description: 'GitHub username for commits'
+    description: 'GitHub username for commits (auto-fix only)'
     required: false
     default: 'github-actions'
   email:
-    description: 'GitHub email for commits'
+    description: 'GitHub email for commits (auto-fix only)'
     required: false
     default: 'github-actions@github.com'
 

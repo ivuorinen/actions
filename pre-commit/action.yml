@@ -19,7 +19,10 @@ inputs:
     description: 'Base branch name (for example main); only files changed since it diverged from HEAD are checked, and the full history is fetched'
     required: false
   token:
-    description: 'GitHub token for authentication. Only the step that pushes fixes gets it, never git config; run on trusted refs only. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
+      such as the hooks its pre-commit config names, runs earlier in the same job, so run the action only on refs whose
+      code you trust. Defaults to the workflow token.
     required: false
     default: ''
   commit_user:

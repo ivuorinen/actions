@@ -1,8 +1,10 @@
 #!/usr/bin/env shellspec
-# Lockfile detection for prettier-lint: Bun writes bun.lock (text, Bun 1.2+) or
-# bun.lockb (binary, older); both must select bun, not fall through to npm ci.
+# Lockfiles for prettier-lint. The repository's lockfile picks the package manager: Bun
+# writes bun.lock (text, Bun 1.2+) or bun.lockb (binary, older); both must select bun, not
+# fall through to npm ci. The repository's dependencies install without install scripts,
+# and the action's own npm lock for Prettier is complete.
 
-Describe "prettier-lint (lockfile detection)"
+Describe "prettier-lint (lockfiles)"
 ACTION_DIR="${PROJECT_ROOT}/prettier-lint"
 
 before() {
