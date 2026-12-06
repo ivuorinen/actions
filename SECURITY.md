@@ -121,14 +121,16 @@ action needs and why, one line per permission, such as `#   - contents: write  #
 ### 7. Workflow Commands in Logs
 
 The runner reads a workflow command in a log line that starts with `::` after any white space, or that holds `##[`
-anywhere, so a file name printed as it is could start one. biome-lint, compress-images and security-scan run no code
-of the repository's that can write to the log, as Biome runs the repository's plugins only in a runtime with no output
-of its own, and keep the repository's file names from starting one:
+anywhere, so a file name printed as it is could start one. biome-lint and security-scan run no code of the repository's
+that can write to the log, as Biome runs the repository's plugins only in a runtime with no output of its own.
+compress-images runs none either, apart from the git hooks an earlier step of the job sets up, such as husky's, which
+its pull request step's git calls run, as its `token` input says. All three keep the repository's file names from
+starting one:
 
 - biome-lint and security-scan print the output that names or quotes the repository's files through
   `fence_output.sh`, inside which the runner reads no workflow command.
-- compress-images escapes each file name it prints, an error's message included, and prints what git says as the data
-  of one workflow command.
+- compress-images escapes each file name it prints, an error's message included, and prints what git and the hooks it
+  runs say, a pre-push hook's stdout included, as the data of one workflow command.
 - biome-lint fails the run, before Biome starts, when the repository holds a file or directory whose name could start
   a workflow command where git prints it: a name with `##[` or a line break, or one at the top of the repository
   starting with `::` after any white space.

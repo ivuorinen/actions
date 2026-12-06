@@ -286,8 +286,10 @@ runs:
         esac
         quietly "git commit" g commit -q -m 'chore: compress images'
         # A push relays the server's own messages even with -q, so they are printed only when it
-        # fails.
-        if ! g push -q origin "HEAD:refs/heads/${branch}" 2>"$log"; then
+        # fails. git hands a pre-push hook the push's own stdout, where every other hook gets its
+        # stderr, so both go to the log, and a file name such a hook prints reaches the job log
+        # only inside the one error.
+        if ! g push -q origin "HEAD:refs/heads/${branch}" >"$log" 2>&1; then
           say error "git push failed"
           exit 1
         fi

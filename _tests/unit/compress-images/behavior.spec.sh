@@ -134,9 +134,9 @@ End
 Describe "running it"
 # Stand-ins for git and gh record each call to CALLS, one per line, git's -c options included.
 # git says main is checked out unless STUB_SYMBOLIC names another exit status, reports staged
-# changes unless STUB_STAGED names another, writes STUB_<SUBCOMMAND>_STDERR to stderr, and fails
-# with STUB_<SUBCOMMAND>_EXIT; the switch back to main takes STUB_BACK_STDERR and STUB_BACK_EXIT
-# instead. gh copies its --body-file to BODY.
+# changes unless STUB_STAGED names another, writes STUB_<SUBCOMMAND>_STDERR to stderr and then
+# STUB_<SUBCOMMAND>_STDOUT to stdout, and fails with STUB_<SUBCOMMAND>_EXIT; the switch back to
+# main takes STUB_BACK_STDERR and STUB_BACK_EXIT instead. gh copies its --body-file to BODY.
 before_run() {
   stubs="${SHELLSPEC_TEST_TEMP_DIR}/stubs"
   mkdir -p "$stubs"
@@ -146,8 +146,9 @@ before_run() {
     '  exit "${STUB_BACK_EXIT:-0}"' \
     'fi' \
     'sub=$(printf "%s" "$1" | tr "a-z-" "A-Z_")' \
-    'eval "stderr=\${STUB_${sub}_STDERR:-}; status=\${STUB_${sub}_EXIT:-0}"' \
+    'eval "stderr=\${STUB_${sub}_STDERR:-}; stdout=\${STUB_${sub}_STDOUT:-}; status=\${STUB_${sub}_EXIT:-0}"' \
     '[ -z "$stderr" ] || printf "%s\n" "$stderr" >&2' \
+    '[ -z "$stdout" ] || printf "%s\n" "$stdout"' \
     'case "$1" in' \
     '  symbolic-ref) [ "${STUB_SYMBOLIC:-0}" = 0 ] || exit "$STUB_SYMBOLIC"; echo main ;;' \
     '  diff) exit "${STUB_STAGED:-1}" ;;' \
@@ -296,6 +297,22 @@ When call run_pr_step
 The status should be failure
 The output should equal "::error::git push failed: fatal: unable to access the remote "
 Assert not_called "pr create .*"
+End
+
+# git hands a pre-push hook the push's stdout, so a hook that prints a tracked file's name, one
+# that holds a workflow command here, writes it there.
+It "keeps what a pre-push hook prints out of the log when the push works"
+export STUB_PUSH_STDOUT="##[warning]forged.png"
+When call run_pr_step
+The status should be success
+The output should equal "https://github.com/acme/widget/pull/1"
+End
+
+It "prints what a pre-push hook printed only inside the push's one error when the push fails"
+export STUB_PUSH_EXIT=1 STUB_PUSH_STDERR="error: failed to push some refs" STUB_PUSH_STDOUT="##[warning]forged.png"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git push failed: error: failed to push some refs ##[warning]forged.png "
 End
 
 # A pull request body holds 65536 characters at most; the cut keeps a surrogate pair whole.
