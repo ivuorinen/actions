@@ -15,9 +15,13 @@ jobs:
     name: 🧹 Clean up stale issues and PRs
     runs-on: ubuntu-latest
 
+    # No actions: read or write. actions/stale keeps a state in the Actions cache, so that a run that
+    # stops at operations-per-run resumes where it stopped. Without actions: read it cannot find that
+    # state, and each run starts from the first issue. That costs nothing while runs finish under
+    # operations-per-run, as they do here.
     permissions:
-      issues: write
-      pull-requests: write
+      issues: write # Marks and closes stale issues
+      pull-requests: write # Marks and closes stale pull requests
 
     steps:
       - name: 🚀 Run stale

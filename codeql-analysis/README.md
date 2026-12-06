@@ -14,12 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: CodeQL Analysis
-        uses: ivuorinen/actions/codeql-analysis@vYYYY.MM.DD
+        uses: ivuorinen/actions/codeql-analysis@<40-char-sha> # vYYYY.MM.DD
         with:
           build-mode: 'none'
           category: 'my-analysis'
@@ -74,6 +75,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `read`       |
 | `security-events` | `write`      |
 
@@ -81,6 +83,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: read
   security-events: write
 ```
@@ -92,7 +95,7 @@ permissions:
 
 ```yaml
 - name: CodeQL Analysis
-  uses: ivuorinen/actions/codeql-analysis@vYYYY.MM.DD
+  uses: ivuorinen/actions/codeql-analysis@<40-char-sha> # vYYYY.MM.DD
   with:
     build-mode: 'none'
     category: 'my-analysis'
@@ -119,7 +122,7 @@ permissions:
 
 ```yaml
 - name: CodeQL Analysis with custom settings
-  uses: ivuorinen/actions/codeql-analysis@vYYYY.MM.DD
+  uses: ivuorinen/actions/codeql-analysis@<40-char-sha> # vYYYY.MM.DD
   with:
     build-mode: 'none'
     category: 'my-analysis'

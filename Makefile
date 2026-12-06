@@ -137,7 +137,7 @@ docs: $(GAR) ## Generate documentation for all actions
 		if $(GAR) gen "$$dir" --config $(GAR_CONFIG) --output-dir "$$dir" --quiet >/dev/null 2>&1; then \
 			python3 _tools/fix-generated-readme.py "$$dir/README.md"; \
 			npx --no-install prettier --write --prose-wrap always "$$dir/README.md" >/dev/null 2>&1; \
-			if grep -q "uses: ivuorinen/actions/$$dir@vYYYY.MM.DD" "$$dir/README.md"; then \
+			if grep -qF "uses: ivuorinen/actions/$$dir@<40-char-sha> # vYYYY.MM.DD" "$$dir/README.md"; then \
 				echo "$(GREEN)✅ Updated $$dir/README.md$(RESET)"; \
 			else \
 				echo "$(RED)❌ $$dir/README.md has no usable 'uses:' line$(RESET)" | tee -a $(LOG_FILE); \
@@ -230,7 +230,7 @@ fix-local-refs-dry: ## Preview local action reference fixes (dry run)
 	fi
 
 # Version management targets
-release: ## Create a new release with version tags (usage: make release [VERSION=v2025.10.18])
+release: ## Create a new release with a CalVer tag (usage: make release [VERSION=v2025.10.18])
 	@VERSION_TO_USE=$$(if [ -n "$(VERSION)" ]; then echo "$(VERSION)"; else date +v%Y.%m.%d; fi); \
 	echo "$(BLUE)🚀 Creating release $$VERSION_TO_USE...$(RESET)"; \
 	sh _tools/release.sh "$$VERSION_TO_USE"
@@ -244,20 +244,20 @@ release-dry: ## Preview release without making changes (usage: make release-dry 
 	echo "$(BLUE)🔍 Previewing release $$VERSION_TO_USE (dry run)...$(RESET)"; \
 	sh _tools/release.sh --dry-run "$$VERSION_TO_USE"
 
-release-prep: ## Update action refs and commit (no tags) (usage: make release-prep [VERSION=v2025.11.01])
+release-prep: ## Record HEAD for a later release-tag (no tag) (usage: make release-prep [VERSION=v2025.11.01])
 	@VERSION_TO_USE=$$(if [ -n "$(VERSION)" ]; then echo "$(VERSION)"; else date +v%Y.%m.%d; fi); \
 	echo "$(BLUE)🔧 Preparing release $$VERSION_TO_USE...$(RESET)"; \
 	sh _tools/release.sh --prep-only "$$VERSION_TO_USE"; \
 	echo "$(GREEN)✅ Preparation complete$(RESET)"; \
 	echo "$(YELLOW)Next: make release-tag VERSION=$$VERSION_TO_USE$(RESET)"
 
-release-tag: ## Create tags only (assumes prep done) (usage: make release-tag VERSION=v2025.11.01)
+release-tag: ## Create the release tag only (assumes prep done) (usage: make release-tag VERSION=v2025.11.01)
 	@if [ -z "$(VERSION)" ]; then \
 		echo "$(RED)❌ Error: VERSION parameter required for release-tag$(RESET)"; \
 		echo "Usage: make release-tag VERSION=v2025.11.01"; \
 		exit 1; \
 	fi; \
-	echo "$(BLUE)🏷️  Creating tags for release $(VERSION)...$(RESET)"; \
+	echo "$(BLUE)🏷️  Creating the tag for release $(VERSION)...$(RESET)"; \
 	sh _tools/release.sh --tag-only "$(VERSION)"
 
 release-undo: ## Rollback the most recent release (delete tags and reset HEAD)

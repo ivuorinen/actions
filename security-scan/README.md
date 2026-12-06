@@ -19,13 +19,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Security Scan
-        uses: ivuorinen/actions/security-scan@vYYYY.MM.DD
+        uses: ivuorinen/actions/security-scan@<40-char-sha> # vYYYY.MM.DD
         with:
           actionlint-enabled: 'true'
           gitleaks-config: '.gitleaks.toml'
@@ -64,6 +65,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `read`       |
 | `pull-requests`   | `write`      |
 | `security-events` | `write`      |
@@ -72,6 +74,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: read
   pull-requests: write
   security-events: write
@@ -84,7 +87,7 @@ permissions:
 
 ```yaml
 - name: Security Scan
-  uses: ivuorinen/actions/security-scan@vYYYY.MM.DD
+  uses: ivuorinen/actions/security-scan@<40-char-sha> # vYYYY.MM.DD
   with:
     actionlint-enabled: 'true'
     gitleaks-config: '.gitleaks.toml'
@@ -102,7 +105,7 @@ permissions:
 
 ```yaml
 - name: Security Scan with custom settings
-  uses: ivuorinen/actions/security-scan@vYYYY.MM.DD
+  uses: ivuorinen/actions/security-scan@<40-char-sha> # vYYYY.MM.DD
   with:
     actionlint-enabled: 'true'
     gitleaks-config: '.gitleaks.toml'

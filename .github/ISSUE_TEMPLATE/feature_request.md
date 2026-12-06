@@ -1,21 +1,22 @@
 ---
 name: Feature request
-about: Suggest an idea for this project
+about: Suggest a new action, or an input or behaviour for an existing one
 title: ''
 labels: enhancement
 assignees: ivuorinen
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always
-frustrated when [...]
+**Action**
+The existing action this is about, or "new action".
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+**Problem**
+What you cannot do with the actions today, and the workflow where you need it.
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've
-considered.
+**Proposed change**
+The input, output or behaviour you would like, with an example step if it helps.
+
+**Alternatives**
+Other actions or workarounds you have tried.
 
 **Additional context**
-Add any other context or screenshots about the feature request here.
+Anything else that helps.

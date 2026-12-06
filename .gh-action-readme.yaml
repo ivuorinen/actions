@@ -17,11 +17,13 @@ output_format: md
 
 # Pins the `uses:` ref in generated examples. Without this the tool emits the
 # repository's default branch (`@main`), and floating refs are not a supported
-# way to consume these actions.
+# way to consume these actions. The tool writes the value verbatim after `@`, so
+# the examples read `@<40-char-sha> # vYYYY.MM.DD`: a commit SHA, the only ref
+# GitHub does not let anyone move here, with the release tag beside it.
 #
 # Only `version` is set here, never `organization`/`repository`: the tool
 # resolves those from git along with the action's subdirectory, giving
 # `ivuorinen/actions/<action>@<version>`. Setting them explicitly switches it to
 # a manual mode that drops the subdirectory and emits `ivuorinen/actions@<version>`,
 # which points at the repository root rather than at an action.
-version: vYYYY.MM.DD
+version: '<40-char-sha> # vYYYY.MM.DD'

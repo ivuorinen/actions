@@ -2,13 +2,15 @@
 
 ## Project Architecture
 
-This is a **flat-structure GitHub Actions monorepo** with over 40 self-contained actions. Each action directory contains:
+This is a **flat-structure GitHub Actions monorepo** of self-contained actions. Each action directory contains:
 
 - `action.yml` - Action definition with inputs/outputs/branding
 - `README.md` - Auto-generated documentation
 - `validate.py` - Auto-generated, self-contained pure-stdlib input validator (do not edit manually; run via `python3 validate.py`)
 
-**Core principle**: Actions are designed for external consumption with pinned refs like `ivuorinen/actions/action-name@2025-01-15`.
+**Core principle**: Actions are designed for external consumption, pinned to a commit SHA with the release tag in a
+comment, `ivuorinen/actions/action-name@<40-char-sha> # vYYYY.MM.DD`, or to the release tag `@vYYYY.MM.DD` alone, which
+GitHub does not lock.
 
 ## Essential Workflows
 
@@ -122,7 +124,8 @@ a `package.json`. `language-version-detect` detects a version as a separate acti
 - **Don't** edit README.md between `<!--LISTING-->` markers
 - **Don't** create actions without proper input validation
 - **Don't** skip the `make all` verification step
-- **Don't** use relative paths in action references (use `./action-name`)
+- **Don't** reference an internal action in an `action.yml` other than as `ivuorinen/actions/<name>@<40-char-sha>`;
+  workflows use `./<name>`, never `../<name>`
 
 ## Integration Points
 

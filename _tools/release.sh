@@ -1,5 +1,5 @@
 #!/bin/sh
-# Release script for creating versioned tags and updating action references
+# Release script: creates one CalVer release tag (Renovate updates action references)
 set -eu
 
 # Parse arguments
@@ -34,8 +34,8 @@ while [ $# -gt 0 ]; do
     printf '  --dry-run        Show what would happen without making changes\n'
     printf '  --yes            Skip confirmation prompt\n'
     printf '  --no-confirm     Alias for --yes\n'
-    printf '  --prep-only      Pre-flight prep only (no tags)\n'
-    printf '  --tag-only       Only create tags (assumes prep done)\n'
+    printf '  --prep-only      Pre-flight prep only (no tag)\n'
+    printf '  --tag-only       Only create the tag (assumes prep done)\n'
     printf '  --help, -h       Show this help message\n'
     printf '\n'
     printf 'Examples:\n'
@@ -190,15 +190,16 @@ if [ "$PREP_ONLY" = "true" ]; then
   msg_item "Wrote prepared SHA to .release-prepared-sha"
   printf '\n'
   msg_done "Preparation complete (--prep-only mode)"
-  msg_warn "Run with --tag-only to create tags"
+  msg_warn "Run with --tag-only to create the tag"
   exit 0
 fi
 
-# Create/update tags
+# Create the release tag
 printf '\n'
-msg_info "Creating tags..."
+msg_info "Creating tag..."
 
-# Create immutable patch tag only (no mutable minor/major tags)
+# Create the release tag only, with no floating minor/major tags. GitHub does not lock it,
+# so it stays put by policy alone.
 if [ "$DRY_RUN" = "true" ]; then
   msg_warn "[DRY RUN] Would create tag: $patch"
 else

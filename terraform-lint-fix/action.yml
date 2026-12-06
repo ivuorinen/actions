@@ -2,6 +2,7 @@
 # permissions:
 #   - contents: write  # Required for committing fixes
 #   - security-events: write  # Required for uploading SARIF reports
+#   - actions: read  # Required by upload-sarif in private repositories
 ---
 name: Terraform Lint and Fix
 description: 'Lints and fixes Terraform files with advanced validation and security checks.'

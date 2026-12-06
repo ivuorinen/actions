@@ -14,12 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Go Lint Check
-        uses: ivuorinen/actions/go-lint@vYYYY.MM.DD
+        uses: ivuorinen/actions/go-lint@<40-char-sha> # vYYYY.MM.DD
         with:
           cache: 'true'
           config-file: '.golangci.yml'
@@ -71,6 +72,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `read`       |
 | `security-events` | `write`      |
 
@@ -78,6 +80,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: read
   security-events: write
 ```
@@ -89,7 +92,7 @@ permissions:
 
 ```yaml
 - name: Go Lint Check
-  uses: ivuorinen/actions/go-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/go-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.golangci.yml'
@@ -114,7 +117,7 @@ permissions:
 
 ```yaml
 - name: Go Lint Check with custom settings
-  uses: ivuorinen/actions/go-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/go-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.golangci.yml'

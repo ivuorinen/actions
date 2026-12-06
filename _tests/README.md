@@ -45,8 +45,7 @@ brew install uv shellspec shfmt act
 The testing framework uses a **multi-level testing strategy**:
 
 1. **Unit Tests** - Fast validation of action logic, inputs, and outputs using Python validation
-2. **Integration Tests** - Test actions in realistic workflow environments
-3. **External Usage Tests** - Validate actions work via pinned refs (e.g. `ivuorinen/actions/action-name@<sha>`)
+2. **Integration Tests** - Test actions in realistic workflow environments, through local `./action-name` references
 
 ### Technology Stack
 
@@ -139,14 +138,12 @@ jobs:
           required-input: 'test-value'
 
       - name: Validate outputs
+        env:
+          RESULT: ${{ steps.test-local.outputs.result }}
         run: |
-          echo "Output: ${{ steps.test-local.outputs.result }}"
-          [[ -n "${{ steps.test-local.outputs.result }}" ]] || exit 1
-
-      - name: Test external reference
-        uses: ivuorinen/actions/my-action@<40-char-sha> # must be pinned SHA or CalVer tag
-        with:
-          required-input: 'test-value'
+          set -eu
+          echo "Output: $RESULT"
+          [[ -n "$RESULT" ]] || exit 1
 ```
 
 ## 🛠️ Testing Functions

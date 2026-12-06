@@ -14,12 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Terraform Lint and Fix
-        uses: ivuorinen/actions/terraform-lint-fix@vYYYY.MM.DD
+        uses: ivuorinen/actions/terraform-lint-fix@<40-char-sha> # vYYYY.MM.DD
         with:
           auto-fix: 'true'
           config-file: '.tflint.hcl'
@@ -63,6 +64,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `write`      |
 | `security-events` | `write`      |
 
@@ -70,6 +72,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: write
   security-events: write
 ```
@@ -81,7 +84,7 @@ permissions:
 
 ```yaml
 - name: Terraform Lint and Fix
-  uses: ivuorinen/actions/terraform-lint-fix@vYYYY.MM.DD
+  uses: ivuorinen/actions/terraform-lint-fix@<40-char-sha> # vYYYY.MM.DD
   with:
     auto-fix: 'true'
     config-file: '.tflint.hcl'
@@ -102,7 +105,7 @@ permissions:
 
 ```yaml
 - name: Terraform Lint and Fix with custom settings
-  uses: ivuorinen/actions/terraform-lint-fix@vYYYY.MM.DD
+  uses: ivuorinen/actions/terraform-lint-fix@<40-char-sha> # vYYYY.MM.DD
   with:
     auto-fix: 'true'
     config-file: '.tflint.hcl'

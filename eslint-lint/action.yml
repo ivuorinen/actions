@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 # permissions:
-#   - contents: write         # Required for fix mode to push changes
+#   - contents: write         # Required for fix mode to push changes; check mode needs read
 #   - security-events: write  # Required for check mode to upload SARIF
+#   - actions: read           # Required by check mode's upload-sarif in private repositories
 ---
 name: ESLint Lint
 description: 'Run ESLint in check or fix mode with advanced configuration and reporting'

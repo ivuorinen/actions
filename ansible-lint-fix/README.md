@@ -14,12 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Ansible Lint and Fix
-        uses: ivuorinen/actions/ansible-lint-fix@vYYYY.MM.DD
+        uses: ivuorinen/actions/ansible-lint-fix@<40-char-sha> # vYYYY.MM.DD
         with:
           email: 'github-actions@github.com'
           max-retries: '3'
@@ -50,6 +51,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `write`      |
 | `security-events` | `write`      |
 
@@ -57,6 +59,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: write
   security-events: write
 ```
@@ -68,7 +71,7 @@ permissions:
 
 ```yaml
 - name: Ansible Lint and Fix
-  uses: ivuorinen/actions/ansible-lint-fix@vYYYY.MM.DD
+  uses: ivuorinen/actions/ansible-lint-fix@<40-char-sha> # vYYYY.MM.DD
   with:
     email: 'github-actions@github.com'
     max-retries: '3'
@@ -83,7 +86,7 @@ permissions:
 
 ```yaml
 - name: Ansible Lint and Fix with custom settings
-  uses: ivuorinen/actions/ansible-lint-fix@vYYYY.MM.DD
+  uses: ivuorinen/actions/ansible-lint-fix@<40-char-sha> # vYYYY.MM.DD
   with:
     email: 'github-actions@github.com'
     max-retries: '3'

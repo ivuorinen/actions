@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: NPM Semantic Release
-        uses: ivuorinen/actions/npm-semantic-release@vYYYY.MM.DD
+        uses: ivuorinen/actions/npm-semantic-release@<40-char-sha> # vYYYY.MM.DD
         with:
           extra_plugins: '@semantic-release/git@10.0.1'
           github_token: '${{ github.token }}'
@@ -79,7 +79,7 @@ permissions:
 
 ```yaml
 - name: NPM Semantic Release
-  uses: ivuorinen/actions/npm-semantic-release@vYYYY.MM.DD
+  uses: ivuorinen/actions/npm-semantic-release@<40-char-sha> # vYYYY.MM.DD
   with:
     extra_plugins: '@semantic-release/git@10.0.1'
     github_token: '${{ github.token }}'
@@ -96,7 +96,7 @@ permissions:
 
 ```yaml
 - name: NPM Semantic Release with custom settings
-  uses: ivuorinen/actions/npm-semantic-release@vYYYY.MM.DD
+  uses: ivuorinen/actions/npm-semantic-release@<40-char-sha> # vYYYY.MM.DD
   with:
     extra_plugins: '@semantic-release/git@10.0.1'
     github_token: '${{ github.token }}'

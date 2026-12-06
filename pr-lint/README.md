@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: PR Lint
-        uses: ivuorinen/actions/pr-lint@vYYYY.MM.DD
+        uses: ivuorinen/actions/pr-lint@<40-char-sha> # vYYYY.MM.DD
         with:
           token: '${{ github.token }}'
 ```
@@ -61,7 +61,7 @@ permissions:
 
 ```yaml
 - name: PR Lint
-  uses: ivuorinen/actions/pr-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/pr-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     token: '${{ github.token }}'
 ```
@@ -73,7 +73,7 @@ permissions:
 
 ```yaml
 - name: PR Lint with custom settings
-  uses: ivuorinen/actions/pr-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/pr-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     token: '${{ github.token }}'
 ```

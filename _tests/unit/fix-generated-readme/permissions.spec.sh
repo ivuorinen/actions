@@ -106,7 +106,7 @@ End
 Describe "blocks left alone"
 It "does not inject into a snippet that declares no job"
 write_readme codeql-analysis '| `contents` | `read` |' '- name: Run
-  uses: ivuorinen/actions/codeql-analysis@vYYYY.MM.DD'
+  uses: ivuorinen/actions/codeql-analysis@<40-char-sha> # vYYYY.MM.DD'
 When run python3 "$TOOL" "$FIX_ROOT/codeql-analysis/README.md"
 The status should be success
 # The only `permissions:` left is the table's own usage snippet.

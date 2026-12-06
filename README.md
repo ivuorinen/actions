@@ -13,7 +13,7 @@ Each action is fully self-contained and can be used independently in any GitHub 
 
 - **Production-Ready Actions** covering setup, linting, building, testing, and deployment
 - **Self-Contained Design** - each action works independently without dependencies
-- **External Usage Ready** - use any action with pinned refs: `ivuorinen/actions/action-name@2025-01-15` or `@<commit-sha>` for supply-chain security
+- **External Usage Ready** - use any action pinned to a commit SHA, `ivuorinen/actions/action-name@<40-char-sha>`, or to a release tag, `@vYYYY.MM.DD`
 - **Multi-Language Support** including Node.js, PHP, Python, Go, C#, and more
 - **Standardized Patterns** with consistent error handling and input/output interfaces
 - **Comprehensive Testing** with dual testing framework (ShellSpec + pytest)
@@ -185,18 +185,18 @@ This repository contains **25 reusable GitHub Actions** for CI/CD automation.
 All actions can be used independently in your workflows:
 
 ```yaml
-# Recommended: Use pinned refs for supply-chain security
-- uses: ivuorinen/actions/action-name@vYYYY-MM-DD # Date-based tag (example)
+# Recommended: a full commit SHA, which cannot be moved, with its release tag in a comment
+- uses: ivuorinen/actions/action-name@<40-char-sha> # vYYYY.MM.DD
   with:
     # action-specific inputs
 
-# Alternative: Use commit SHA for immutability
-- uses: ivuorinen/actions/action-name@abc123def456 # Full commit SHA
+# Alternative: a release tag, not moved by policy, but GitHub does not lock it
+- uses: ivuorinen/actions/action-name@vYYYY.MM.DD
   with:
     # action-specific inputs
 ```
 
-> **Security Note**: Always pin to specific tags or commit SHAs instead of `@main` to ensure reproducible workflows and supply-chain integrity.
+> **Security Note**: Pin to a commit SHA instead of `@main`. Only a commit SHA cannot be moved, so only it keeps a workflow reproducible; a release tag stays put by policy alone.
 
 <!-- Reference Links -->
 
@@ -236,21 +236,25 @@ All actions can be used independently in your workflows:
 
 All actions in this repository can be used in your workflows like any other GitHub Action.
 
-**⚠️ Security Best Practice**: Always pin actions to specific tags or commit SHAs instead of `@main` to ensure:
+**⚠️ Security Best Practice**: Pin actions to a full commit SHA instead of `@main` to ensure:
 
 - **Reproducibility**: Workflows behave consistently over time
 - **Supply-chain integrity**: Protection against unexpected changes or compromises
-- **Immutability**: Reference exact versions that cannot be modified
+- **Immutability**: A commit SHA names exact code that cannot be modified
+
+A release tag (`vYYYY.MM.DD`) is not moved by policy, but GitHub does not lock it. The older `v2025` and `v2025.11`
+tags are frozen at the v2025.11.23 release, and `v2025.10` at v2025.10.26; they receive no fixes. Neither do tags in
+other formats, such as `25.11.24` and `v25.11.26`, from earlier release processes.
 
 ```yaml
 steps:
   - name: Run Pre-commit Checks
-    uses: ivuorinen/actions/pre-commit@7061aafd35a2f21b57653e34f2b634b2a19334a9
+    uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
     with:
       token: ${{ secrets.GITHUB_TOKEN }}
 
   - name: Publish npm Package
-    uses: ivuorinen/actions/npm-publish@v2025.04.05
+    uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
     with:
       npm_token: ${{ secrets.NPM_TOKEN }}
 ```

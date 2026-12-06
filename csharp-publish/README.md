@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: C# Publish
-        uses: ivuorinen/actions/csharp-publish@vYYYY.MM.DD
+        uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
         with:
           dotnet-version: '8.0.x'
           max-retries: '3'
@@ -72,7 +72,7 @@ permissions:
 
 ```yaml
 - name: C# Publish
-  uses: ivuorinen/actions/csharp-publish@vYYYY.MM.DD
+  uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
   with:
     dotnet-version: '8.0.x'
     max-retries: '3'
@@ -88,7 +88,7 @@ permissions:
 
 ```yaml
 - name: C# Publish with custom settings
-  uses: ivuorinen/actions/csharp-publish@vYYYY.MM.DD
+  uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
   with:
     dotnet-version: '8.0.x'
     max-retries: '3'

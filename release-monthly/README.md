@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Do Monthly Release
-        uses: ivuorinen/actions/release-monthly@vYYYY.MM.DD
+        uses: ivuorinen/actions/release-monthly@<40-char-sha> # vYYYY.MM.DD
         with:
           dry-run: 'false'
           prefix: 'v'
@@ -66,7 +66,7 @@ permissions:
 
 ```yaml
 - name: Do Monthly Release
-  uses: ivuorinen/actions/release-monthly@vYYYY.MM.DD
+  uses: ivuorinen/actions/release-monthly@<40-char-sha> # vYYYY.MM.DD
   with:
     dry-run: 'false'
     prefix: 'v'
@@ -80,7 +80,7 @@ permissions:
 
 ```yaml
 - name: Do Monthly Release with custom settings
-  uses: ivuorinen/actions/release-monthly@vYYYY.MM.DD
+  uses: ivuorinen/actions/release-monthly@<40-char-sha> # vYYYY.MM.DD
   with:
     dry-run: 'false'
     prefix: 'v'

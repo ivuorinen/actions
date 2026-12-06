@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Docker Build
-        uses: ivuorinen/actions/docker-build@vYYYY.MM.DD
+        uses: ivuorinen/actions/docker-build@<40-char-sha> # vYYYY.MM.DD
         with:
           architectures: 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6'
           auto-detect-platforms: 'false'
@@ -118,7 +118,7 @@ permissions:
 
 ```yaml
 - name: Docker Build
-  uses: ivuorinen/actions/docker-build@vYYYY.MM.DD
+  uses: ivuorinen/actions/docker-build@<40-char-sha> # vYYYY.MM.DD
   with:
     architectures: 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6'
     auto-detect-platforms: 'false'
@@ -153,7 +153,7 @@ permissions:
 
 ```yaml
 - name: Docker Build with custom settings
-  uses: ivuorinen/actions/docker-build@vYYYY.MM.DD
+  uses: ivuorinen/actions/docker-build@<40-char-sha> # vYYYY.MM.DD
   with:
     architectures: 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6'
     auto-detect-platforms: 'false'

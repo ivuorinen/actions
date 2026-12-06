@@ -182,21 +182,6 @@ print(" ".join(sorted(scopes)))
 PY
 }
 
-# Prints the paths filters on a workflow's pull_request trigger, pr-lint.yml when no file
-# is given, as a sorted list. PyYAML reads the `on:` key as True.
-pull_request_path_filters() {
-  _harness_python - "${1:-.github/workflows/pr-lint.yml}" <<'PY'
-import sys
-
-import yaml
-
-with open(sys.argv[1], encoding="utf-8") as handle:
-    doc = yaml.safe_load(handle)
-trigger = (doc.get("on", doc.get(True)) or {}).get("pull_request") or {}
-print(sorted(key for key in trigger if key.startswith("paths")))
-PY
-}
-
 # Runs pr-lint.yml's Cleanup step in a scratch directory that holds a temporary MegaLinter
 # file and a report, and prints the files left.
 megalinter_cleanup_leaves() {
@@ -320,7 +305,7 @@ End
 # The branch ruleset requires the MegaLinter check. A workflow that a paths filter skips
 # reports no check, so a pull request it skips can never merge.
 It "run MegaLinter on every pull request, since the ruleset requires its check"
-When call pull_request_path_filters
+When call trigger_path_filters .github/workflows/pr-lint.yml pull_request
 The status should be success
 The output should equal "[]"
 End

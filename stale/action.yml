@@ -2,6 +2,7 @@
 # permissions:
 #   - issues: write        # Required for marking issues as stale
 #   - pull-requests: write # Required for marking PRs as stale
+#   - actions: write       # Recommended by actions/stale, which keeps its state in the Actions cache
 ---
 name: Stale
 description: 'A GitHub Action to close stale issues and pull requests.'
