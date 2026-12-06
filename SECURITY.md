@@ -129,8 +129,10 @@ starting one:
 
 - biome-lint and security-scan print the output that names or quotes the repository's files through
   `fence_output.sh`, inside which the runner reads no workflow command.
-- compress-images escapes each file name it prints, an error's message included, and prints what git and the hooks it
-  runs say, a pre-push hook's stdout included, as the data of one workflow command.
+- compress-images escapes each file name it prints, an error's message included. What git and the hooks it runs say, it
+  prints only as the data of one workflow command: an error's when a git call fails, and a warning's when its switch to
+  the new branch, its staging or its commit works and says something. What a push says, a pre-push hook's stdout
+  included, is printed only when the push fails.
 - biome-lint fails the run, before Biome starts, when the repository holds a file or directory whose name could start
   a workflow command where git prints it: a name with `##[` or a line break, or one at the top of the repository
   starting with `::` after any white space.
