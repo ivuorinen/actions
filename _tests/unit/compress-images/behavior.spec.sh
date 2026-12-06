@@ -254,6 +254,17 @@ The contents of file "$MADE" should include "/compress-images-git."
 Assert test ! -e "$(cat "$MADE")"
 End
 
+# A post-checkout hook runs after git moves HEAD, and its status is the switch's own, so a
+# switch that fails can leave the checkout on the new branch.
+It "switches back to the workflow's branch when the switch to the new branch fails"
+export STUB_SWITCH_EXIT=1 STUB_SWITCH_STDERR="error: post-checkout hook failed"
+When call run_pr_step
+The status should be failure
+The output should equal "::error::git switch failed: error: post-checkout hook failed "
+Assert not_called "${G}add .*"
+Assert back_on_main
+End
+
 It "stops with git's own error when it cannot stage the images"
 export STUB_ADD_EXIT=1 STUB_ADD_STDERR="fatal: pathspec failed"
 When call run_pr_step

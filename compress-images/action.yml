@@ -265,8 +265,11 @@ runs:
         # The run's id keeps two runs that start in the same second apart.
         branch="compress-images/$(date -u +%Y%m%d%H%M%S)-${GITHUB_RUN_ID}"
 
-        quietly "git switch" g switch -q -c "$branch"
+        # git moves HEAD before it runs a post-checkout hook, whose status becomes the switch's, so
+        # the switch back is due even when this switch fails; to the branch already checked out, it
+        # changes nothing.
         switched=yes
+        quietly "git switch" g switch -q -c "$branch"
         quietly "git add" g add -A
         staged=0
         g diff --cached --quiet 2>"$log" || staged=$?
