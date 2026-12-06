@@ -145,4 +145,25 @@ When call echo "$name"
 The output should match pattern "*Docker*"
 End
 End
+
+# build-push-action's default provenance in a public repository is mode=max, which records each
+# build argument's value in the attestation pushed with the image. Its job summary and the
+# build record it uploads as an artifact hold the values too, as does the provenance Buildx adds
+# to the metadata that build-push-action prints and returns.
+Context "when checking the build step"
+It "attaches min-level provenance, which records no build argument's value"
+When call step_value "$ACTION_DIR" build with.provenance
+The output should equal "mode=min"
+End
+
+It "turns off the build summary, and with it the build record artifact"
+When call step_value "$ACTION_DIR" build env.DOCKER_BUILD_SUMMARY
+The output should equal "false"
+End
+
+It "leaves the build's provenance out of the metadata"
+When call step_value "$ACTION_DIR" build env.BUILDX_METADATA_PROVENANCE
+The output should equal "disabled"
+End
+End
 End

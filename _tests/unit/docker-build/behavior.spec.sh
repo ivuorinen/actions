@@ -586,7 +586,9 @@ End
 End
 
 Describe "attestations"
-It "attaches provenance and an SBOM when pushing, without a format flag"
+# Buildx sends --provenance=true with no mode, which BuildKit takes as max: that provenance
+# records each build argument's value.
+It "attaches min-level provenance and an SBOM when pushing, without a format flag"
 export INPUT_PUSH="true"
 export INPUT_SBOM_FORMAT="spdx-json"
 write_docker_build_metadata
@@ -594,7 +596,8 @@ write_docker_build_metadata
 When call run_step "${ACTION_DIR}" "build"
 The status should be success
 The output should include "Build attempt 1 of 1"
-Assert expect_argv docker --push --provenance=true --sbom=true
+Assert expect_argv docker --push --provenance=mode=min --sbom=true
+Assert argv_lacks --provenance=true
 Assert argv_lacks --sbom-format=spdx-json
 End
 
@@ -605,9 +608,16 @@ When call run_step "${ACTION_DIR}" "build"
 The status should be success
 The output should include "Build attempt 1 of 1"
 Assert expect_argv docker --load
-Assert argv_lacks --provenance=true
+Assert argv_lacks --provenance=mode=min
 Assert argv_lacks --sbom=true
 Assert argv_lacks --sbom-format=spdx-json
+End
+
+# The metadata file becomes the metadata output, and the provenance Buildx would add to it
+# records each build argument's value.
+It "leaves the build's provenance out of the metadata file"
+When call step_value "$ACTION_DIR" build env.BUILDX_METADATA_PROVENANCE
+The output should equal "disabled"
 End
 
 Context "with build metadata written"

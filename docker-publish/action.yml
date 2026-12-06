@@ -62,7 +62,12 @@ inputs:
     required: false
     default: 'Dockerfile'
   build-args:
-    description: 'Build arguments (newline-separated KEY=VALUE pairs)'
+    description: >-
+      Build arguments (newline-separated KEY=VALUE pairs). Pass no credential here: a value can stay in the history of
+      the image, which a push publishes, in the build log, and in a file any stage writes, since the Actions cache keeps
+      every stage's layers; docker-build takes credentials through its secrets input. The image's provenance attestation
+      is min-level, which records no build argument's value, and the build summary, its record artifact and the
+      provenance in the metadata output, which would record them, are off.
     required: false
   push:
     description: 'Whether to push the image (lowercase true or false)'
@@ -90,7 +95,7 @@ outputs:
     description: 'Image digest'
     value: ${{ steps.build.outputs.digest }}
   metadata:
-    description: 'Build metadata'
+    description: "Build metadata in JSON format, without the build's provenance"
     value: ${{ steps.build.outputs.metadata }}
 
 runs:
@@ -276,6 +281,12 @@ runs:
     - name: Build and Push Docker Image
       id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      env:
+        # build-push-action's job summary and the build record it uploads as an artifact
+        # hold each build argument's value, and so does the provenance Buildx adds to the
+        # metadata, which build-push-action prints and returns; nothing here reads either.
+        DOCKER_BUILD_SUMMARY: 'false'
+        BUILDX_METADATA_PROVENANCE: disabled
       with:
         context: ${{ inputs.context }}
         file: ${{ inputs.dockerfile }}
@@ -283,6 +294,10 @@ runs:
         push: ${{ inputs.push }}
         tags: ${{ steps.meta.outputs.tags }}
         build-args: ${{ inputs.build-args }}
+        # build-push-action's default provenance in a public repository is mode=max, which records
+        # each build argument's value; mode=min leaves the values out. Set here, it also applies
+        # when the caller's BUILDX_NO_DEFAULT_ATTESTATIONS turns that default off.
+        provenance: mode=min
         # Each image reads and writes a cache scope of its own. Only push, schedule and
         # workflow_dispatch runs write it, as in docker-build: a pull_request_target,
         # issue_comment or workflow_run run shares the default branch's cache scope, and could

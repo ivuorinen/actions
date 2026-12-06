@@ -36,7 +36,10 @@ inputs:
     required: false
     default: '.'
   build-args:
-    description: 'Build arguments in format KEY=VALUE,KEY2=VALUE2, on one line. A VALUE may contain spaces, but no comma or newline.'
+    description: >-
+      Build arguments in format KEY=VALUE,KEY2=VALUE2, on one line. A VALUE may contain spaces, but no comma or newline.
+      A value can stay in the history of the image, which a push publishes, and in the build log, so pass credentials
+      with secrets instead.
     required: false
   cache-from:
     description: 'External cache source, one spec on one line (e.g., type=registry,ref=user/app:cache)'
@@ -133,7 +136,7 @@ outputs:
       so it is the digest the tag points at, not a per-platform image. When push is false, the local image ID.
     value: ${{ steps.build.outputs.digest }}
   metadata:
-    description: 'Build metadata in JSON format'
+    description: "Build metadata in JSON format, without the build's provenance"
     value: ${{ steps.build.outputs.metadata }}
   platforms:
     description: 'Comma-separated platforms in the built image, e.g. linux/amd64,linux/arm/v7. Attestation manifests are not listed.'
@@ -397,6 +400,9 @@ runs:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
         CONTEXT: ${{ inputs.context }}
+        # Buildx adds the build's provenance to the metadata file, which becomes the metadata
+        # output, with each build argument's value; the step reads only the image digest there.
+        BUILDX_METADATA_PROVENANCE: disabled
       run: |
         set -eu
 
@@ -558,8 +564,10 @@ runs:
             "${build_action}"
 
           # Attestations go with a registry push only: --load uses the docker exporter,
-          # which fails on them unless the daemon runs the containerd image store.
-          [ "$PUSH" != "true" ] || set -- "$@" --provenance=true --sbom=true
+          # which fails on them unless the daemon runs the containerd image store. Buildx
+          # sends --provenance=true with no mode, which BuildKit takes as max, recording
+          # each build argument's value; mode=min leaves the values out.
+          [ "$PUSH" != "true" ] || set -- "$@" --provenance=mode=min --sbom=true
           [ "$VERBOSE" != "true" ] || set -- "$@" --progress=plain
 
           set -- "$@" --metadata-file="$metadata_file" -- "$CONTEXT"
