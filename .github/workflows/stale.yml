@@ -15,9 +15,11 @@ jobs:
     name: 🧹 Clean up stale issues and PRs
     runs-on: ubuntu-latest
 
+    # No actions: write, which actions/stale needs only to replace a state it saved when a run reached
+    # operations-per-run. Runs here have not, so there is no state to replace.
     permissions:
-      issues: write
-      pull-requests: write
+      issues: write # Marks and closes stale issues
+      pull-requests: write # Marks and closes stale pull requests
 
     steps:
       - name: 🚀 Run stale

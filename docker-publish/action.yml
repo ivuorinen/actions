@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 # permissions:
 #   - packages: write  # Required for publishing to Docker registries
-#   - contents: read   # Required for checking out repository
+#   - contents: read   # Required by the caller's checkout of the build context
 #
 # Security Considerations:
 #
@@ -25,7 +25,7 @@
 # 1. Only use hard-coded values or trusted workflow variables for `context` and `dockerfile`
 # 2. Never accept these values from PR comments, labels, or external webhooks
 # 3. Review workflow permissions before granting write access to this action
-# 4. Use SHA-pinned action references: `ivuorinen/actions/docker-publish@<commit-sha>`
+# 4. Use SHA-pinned action references: `ivuorinen/actions/docker-publish@<40-char-sha> # vYYYY.MM.DD`
 ---
 name: Docker Publish
 description: >-

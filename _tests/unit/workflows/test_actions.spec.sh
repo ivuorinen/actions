@@ -4,9 +4,54 @@
 # writes it, as does the secret scan, which must pass TruffleHog each event's own commits.
 # The coverage comment goes through the sticky-comment action, which skips a fork's pull request,
 # and its text under RUNNER_TEMP, where no file the pull request commits can stand in for it.
+# Neither trigger has a paths filter: the specs read files all over the repository, so a push
+# filter that missed one would skip the tests and the secret scan of a push that changed it.
 
 Describe "test-actions.yml"
 WORKFLOW="${PROJECT_ROOT}/.github/workflows/test-actions.yml"
+
+Describe "triggers"
+Parameters
+push
+pull_request
+End
+
+It "has no paths filter on $1"
+When call trigger_path_filters "$WORKFLOW" "$1"
+The status should be success
+The output should equal "[]"
+End
+End
+
+# The positive half: each trigger of this fixture answers differently, so a check that
+# reported no filter for every workflow, or always read one trigger, would fail here.
+Describe "the paths filter check"
+split_filters_workflow() {
+  cat >"${SHELLSPEC_TMPBASE}/test-actions.yml" <<'YAML'
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '_tools/**'
+  pull_request:
+    branches:
+      - main
+YAML
+}
+
+Parameters
+push "['paths']"
+pull_request "[]"
+End
+
+It "reports $2 for $1"
+split_filters_workflow
+When call trigger_path_filters "${SHELLSPEC_TMPBASE}/test-actions.yml" "$1"
+The status should be success
+The output should equal "$2"
+End
+End
 
 # Two runs of one pull request would each find no coverage comment and each post one.
 It "runs once per pull request, a newer push cancelling the run before it"

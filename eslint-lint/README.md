@@ -14,12 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read # `mode: 'fix'` needs write to push
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: ESLint Lint
-        uses: ivuorinen/actions/eslint-lint@vYYYY.MM.DD
+        uses: ivuorinen/actions/eslint-lint@<40-char-sha> # vYYYY.MM.DD
         with:
           cache: 'true'
           config-file: '.eslintrc'
@@ -71,6 +72,7 @@ This action requires the following permissions:
 
 | Permission        | Access Level |
 | ----------------- | ------------ |
+| `actions`         | `read`       |
 | `contents`        | `write`      |
 | `security-events` | `write`      |
 
@@ -78,6 +80,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: read
   contents: write
   security-events: write
 ```
@@ -89,7 +92,7 @@ permissions:
 
 ```yaml
 - name: ESLint Lint
-  uses: ivuorinen/actions/eslint-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/eslint-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.eslintrc'
@@ -112,7 +115,7 @@ permissions:
 
 ```yaml
 - name: ESLint Lint with custom settings
-  uses: ivuorinen/actions/eslint-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/eslint-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.eslintrc'

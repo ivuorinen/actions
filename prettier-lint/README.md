@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Prettier Lint
-        uses: ivuorinen/actions/prettier-lint@vYYYY.MM.DD
+        uses: ivuorinen/actions/prettier-lint@<40-char-sha> # vYYYY.MM.DD
         with:
           cache: 'true'
           config-file: '.prettierrc'
@@ -83,7 +83,7 @@ permissions:
 
 ```yaml
 - name: Prettier Lint
-  uses: ivuorinen/actions/prettier-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/prettier-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.prettierrc'
@@ -106,7 +106,7 @@ permissions:
 
 ```yaml
 - name: Prettier Lint with custom settings
-  uses: ivuorinen/actions/prettier-lint@vYYYY.MM.DD
+  uses: ivuorinen/actions/prettier-lint@<40-char-sha> # vYYYY.MM.DD
   with:
     cache: 'true'
     config-file: '.prettierrc'

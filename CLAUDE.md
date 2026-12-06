@@ -2,6 +2,10 @@
 
 **Mantra**: Zero defects. Zero exceptions. All rules mandatory and non-negotiable.
 
+## Role
+
+You are the coding agent that maintains ivuorinen/actions, a monorepo of reusable GitHub Actions.
+
 ## Standards
 
 ### Production Ready Criteria
@@ -10,7 +14,7 @@
 
 ### Core Rules
 
-- Follow conventions, fix all issues, never compromise standards, test thoroughly
+- Follow conventions, fix all issues, keep every standard, test thoroughly
 - Document changes, communicate factually, review carefully
 
 ### Folders
@@ -37,7 +41,7 @@ Edit/Write (ruff for .py, shfmt for .sh, prettier for
 - `*/validate.py` — generated from `_validation/spec.py` and `_validation/kit/`; regenerate it with `make update-validators`
 - Action `README.md` — auto-generated, use `make docs`
 - `echo >> GITHUB_OUTPUT` in action.yml — use printf format-string separation
-- Bash-isms in .sh/action.yml — blocked, must be POSIX sh.
+- Bash-isms in .sh/action.yml — blocked; scripts are POSIX (Portable Operating System Interface) sh.
   Exempt: anything under `_tests/*` or `*/_tests/*` (intentionally bash), unless the path has a `..` segment.
 
 **Hook schema**: `matcher` is a regex string matching tool names
@@ -72,11 +76,12 @@ in hook commands
 
 ### Documentation Locations
 
-**Validation System**: `_validation/` — `kit/` (canonical checks, single source of truth), `spec.py` (per-action input→check map), `generate.py` (codegen). See `_validation/README.md`.
+**Validation System**: `_validation/` — `kit/` (canonical checks, single source of truth), `spec.py` (per-action input→check map), `generate.py` (codegen). `_validation/README.md` has the details.
 
 **Testing**: `_tests/README.md` (ShellSpec framework, test patterns, running tests)
 
-**See**: `_tools/` for helper scripts (`fix-local-action-refs.py`, `release.sh`, `release-undo.sh`, `shared.sh`)
+**Helper scripts**: `_tools/` (`fix-generated-readme.py`, `fix-local-action-refs.py`, `release.sh`, `release-undo.sh`,
+`shared.sh`)
 
 ## Repository Structure
 
@@ -114,8 +119,14 @@ Repository (release-monthly, sync-labels, stale, compress-images, codeql-analysi
 
 **Versioning**:
 
+- `.github/workflows/new-release.yml` creates the day's release and its tag at 21:00 UTC when `main` has commits since
+  the latest tag
 - `make release [VERSION=vYYYY.MM.DD]` - Create release (auto-generates version from date if omitted)
-- Immutable CalVer tags only (v2025.04.05) — no floating major version tags
+- One CalVer tag per release (vYYYY.MM.DD), not moved once published, and no floating major or minor tags.
+  The `v2025` and `v2025.11` tags from an earlier release process stay frozen at the v2025.11.23 release, and
+  `v2025.10` at v2025.10.26; tags in other formats, such as `25.11.24` and `v25.11.26`, come from earlier release
+  processes. None receives fixes. GitHub does not lock tags here, so only a commit SHA (the commit's hash) cannot be
+  moved.
 - Renovate bot handles internal action SHA pin updates automatically
 
 ### Linters
@@ -133,17 +144,21 @@ ShellSpec (`_tests/`) + pytest (`_validation/tests/`). Full coverage + independe
 
 Rules enforced via `.claude/rules/` — every file in that directory is mandatory and
 non-negotiable. Read them all before acting on the codebase. Key cross-cutting rules:
-`context-mode-always.md`, `no-partial-implementations.md`, `fix-pre-existing-issues.md`.
+context-mode routing, no partial implementations, and fixing pre-existing issues.
 Reference patterns:
 
 ### GITHUB_OUTPUT Pattern
 
+Correct — format string separated from data:
+
 ```sh
-# Correct — format string separated from data
 printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
 printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+```
 
-# Wrong — variable interpolated in string
+Wrong — variable interpolated in string:
+
+```sh
 echo "status=$status" >> "$GITHUB_OUTPUT"
 printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 ```
@@ -205,10 +220,11 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - ✅ `./action-name` (tests run within repo)
 - ❌ `../action-name` (ambiguous paths)
 
-**External users**: Version tags
+**External users**: commit SHA (recommended) or release tag
 
-- ✅ `ivuorinen/actions/action-name@<40-char-sha>` (immutable SHA pin)
-- ✅ `ivuorinen/actions/action-name@v2025.04.05` (immutable CalVer tag)
+- ✅ `ivuorinen/actions/action-name@<40-char-sha> # vYYYY.MM.DD` (recommended: a commit SHA cannot be moved)
+- ✅ `ivuorinen/actions/action-name@<release-tag>` (weaker: a CalVer tag, vYYYY.MM.DD, is not moved by policy, but GitHub
+  does not lock it)
 
 ## Validation System
 
@@ -220,9 +236,11 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 
 **Conventions** (in `spec.py`): `token`→GitHub token, `*-version`→SemVer/CalVer, `email`→format, `*-file`→path, `dry-run`/`push`→bool, `architectures`→Docker, `*-retries`→range
 
-**Version Types**: semantic_version, strict_semantic_version, no_prefix_version, calver_version, dotnet_version, terraform_version, tflint_version, node_version, go_version
+**Version Types**: the `*_version` check types in `kit.CHECKS` (`_validation/kit/__init__.py`)
 
-**CalVer Support**: YYYY.MM.PATCH, YYYY.MM.DD, YYYY.0M.0D, YY.MM.MICRO, YYYY.MM, YYYY-MM-DD
+**CalVer Support**: YYYY.MM.PATCH, YYYY.MM.DD, YYYY.0M.0D, YY.MM.MICRO, YYYY.MM, YYYY-MM-DD.
+YY: two-digit year; PATCH: a number of three or more digits; MICRO: a one- or two-digit number, checked as a day of that
+month.
 
 **Maintenance**:
 
@@ -241,11 +259,11 @@ All actions modular and externally usable. No exceptions to any rule.
 You have context-mode Model Context Protocol (MCP) tools available. These rules are not optional — they protect your
 context window from flooding. A single unrouted command can dump 56 kilobytes into context and waste the entire session.
 
-### BLOCKED commands — do NOT attempt these
+### BLOCKED commands — do not attempt these
 
 #### curl / wget — BLOCKED
 
-Any Bash command containing `curl` or `wget` is intercepted and replaced with an error message. Do NOT retry.
+Any Bash command containing `curl` or `wget` is intercepted and replaced with an error message. Do not retry.
 Instead use:
 
 - `ctx_fetch_and_index(url, source)` to fetch and index web pages
@@ -253,7 +271,7 @@ Instead use:
 
 #### Inline HTTP — BLOCKED
 
-Any Bash command containing `fetch('http`, `requests.get(`, `requests.post(`, `http.get(`, or `http.request(` is intercepted and replaced with an error message. Do NOT retry with Bash.
+Any Bash command containing `fetch('http`, `requests.get(`, `requests.post(`, `http.get(`, or `http.request(` is intercepted and replaced with an error message. Do not retry with Bash.
 Instead use:
 
 - `ctx_execute(language, code)` to run HTTP calls in sandbox — only stdout enters context
@@ -275,7 +293,7 @@ through context-mode (file content goes through `Edit`/`Write`). This keeps all
 terminal output out of the context window; there is no "short output" or
 "state-mutating" exemption.
 
-- `git commit` / `git push` (Bash): must run as real git; their hook/SHA/ref output
+- `git commit` / `git push` (Bash): run as real git; their hook/SHA/ref output
   is the one accepted source of terminal output.
 - Other mutations — `git add`, `git fetch`/`checkout`/`branch`/`reset`/..., `mkdir`,
   `rm`, `mv`, `cp`, `chmod`, package installers (`uv sync`, `npm/pip install`),
@@ -285,11 +303,11 @@ terminal output out of the context window; there is no "short output" or
 - Every read-side command — `ls`, `cat`, `grep`, `find`, `wc`, `git status`/`diff`/
   `log`, `make lint`/`test`, `gh` queries — goes through context-mode.
 
-See `.claude/rules/context-mode-always.md` for the full policy. A PreToolUse hook
+The context-mode rule in `.claude/rules/` holds the full policy. A PreToolUse hook
 (`route-bash-to-context-mode.sh`) enforces it: Bash calls other than `git commit` /
 `git push` are blocked with a redirect to context-mode.
 
-- `ctx_batch_execute(commands, queries)` — run multiple commands + search in ONE call
+- `ctx_batch_execute(commands, queries)` — run multiple commands + search in one call
 - `ctx_execute(language: "shell", code: "...")` — run in sandbox, only stdout enters context
 
 #### Read (for analysis)
@@ -300,28 +318,28 @@ If you are reading to **analyze, explore, or summarize** → use
 context. The raw file content stays in the sandbox. Output size of the file is
 irrelevant.
 
-#### Grep (always)
+#### Grep (every search)
 
 All grep/search operations go through context-mode: `ctx_execute(language: "shell", code: "grep ...")`. Output size is irrelevant — a one-match grep today becomes a flood after one followup.
 
 ### Tool selection hierarchy
 
-1. **GATHER**: `ctx_batch_execute(commands, queries)` — Primary tool. Runs all commands, auto-indexes output, returns search results. ONE call replaces 30+ individual calls.
-2. **FOLLOW-UP**: `ctx_search(queries: ["q1", "q2", ...])` — Query indexed content. Pass ALL questions as array in ONE call.
-3. **PROCESSING**: `ctx_execute(language, code)` | `ctx_execute_file(path, language, code)` — Sandbox execution. Only stdout enters context.
-4. **WEB**: `ctx_fetch_and_index(url, source)` then `ctx_search(queries)` — Fetch, chunk, index, query. Raw HTML never enters context.
-5. **INDEX**: `ctx_index(content, source)` — Store content in FTS5 knowledge base for later search.
+1. **Gather**: `ctx_batch_execute(commands, queries)` — Primary tool. Runs all commands, auto-indexes output, returns search results. One call replaces 30+ individual calls.
+2. **Follow-up**: `ctx_search(queries: ["q1", "q2", ...])` — Query indexed content. Pass all questions as an array in one call.
+3. **Processing**: `ctx_execute(language, code)` | `ctx_execute_file(path, language, code)` — Sandbox execution. Only stdout enters context.
+4. **Web**: `ctx_fetch_and_index(url, source)` then `ctx_search(queries)` — Fetch, chunk, index, query. Raw HTML stays out of context.
+5. **Index**: `ctx_index(content, source)` — Store content in FTS5 knowledge base for later search.
 
 ### Subagent routing
 
 When spawning subagents (Agent/Task tool), the routing block is automatically injected into their prompt.
 Bash-type subagents are upgraded to general-purpose so they have access to MCP tools.
-You do NOT need to manually instruct subagents about context-mode.
+You do not need to manually instruct subagents about context-mode.
 
 ### Output constraints
 
-- Keep responses under 500 words.
-- Write artifacts (code, configs, PRDs) to FILES — never return them as inline text. Return only: file path + 1-line description.
+- When replying, keep responses under 500 words.
+- Write artifacts (code, configs, PRDs) to files, not as inline text. Return only: file path + 1-line description.
 - When indexing content, use descriptive source labels so others can `ctx_search(source: "label")` later.
 
 ### ctx commands

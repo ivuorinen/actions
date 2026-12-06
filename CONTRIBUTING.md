@@ -45,8 +45,10 @@ Thank you for your interest in contributing to this GitHub Actions monorepo.
   `.editorconfig` in pre-commit, `make lint` and MegaLinter.
 - **Shell scripts**: POSIX `sh` with `set -eu`. No bash-only syntax.
 - **Python**: Formatted and linted with `ruff`.
-- **YAML/JSON/Markdown**: Formatted with `prettier`; linted with `yamllint` and `markdownlint`.
-- **Action references**: SHA-pinned in `action.yml` files. Date-based tags or commit SHAs for published refs.
+- **YAML/JSON/Markdown**: Formatted with `prettier`; linted with `yaml-lint` and `markdownlint-cli2` in `make lint`,
+  `yamllint` and `markdownlint-cli2` in pre-commit, and MegaLinter's yamllint and markdownlint.
+- **Action references**: SHA-pinned in `action.yml` files. Callers pin a published action to a commit SHA, with its CalVer
+  release tag in a comment; the tag alone also works, but GitHub does not lock it.
 
 Run `make dev` (format + lint) to check your changes.
 

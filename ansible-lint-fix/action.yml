@@ -2,6 +2,7 @@
 # permissions:
 #   - contents: write          # Required for committing and pushing fixes
 #   - security-events: write   # Required for uploading SARIF results
+#   - actions: read            # Required by upload-sarif in private repositories
 ---
 name: Ansible Lint and Fix
 description: 'Lints and fixes Ansible playbooks, commits changes, and uploads SARIF report.'

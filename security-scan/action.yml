@@ -3,6 +3,7 @@
 #   - contents: read          # Required for checking out the repository
 #   - security-events: write  # Required for uploading the SARIF reports to code scanning
 #   - pull-requests: write    # Required on a pull request for the inline gitleaks:allow comment; without it, a warning
+#   - actions: read           # Required by upload-sarif in private repositories
 ---
 name: Security Scan
 description: >-

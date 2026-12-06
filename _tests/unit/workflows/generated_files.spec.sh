@@ -85,10 +85,15 @@ End
 
 # Both jobs are meant to be required checks, and a required check that a paths filter skips
 # never reports, so the pull request it skipped could never merge.
-It "runs on every pull request and in the merge queue, with no paths filter"
-When call yq -r '.on | keys | join(" "), (.pull_request.paths // "no paths filter")' "$WORKFLOW"
-The line 1 of output should equal "pull_request merge_group"
-The line 2 of output should equal "no paths filter"
+It "runs on every pull request and in the merge queue"
+When call yq -r '.on | keys | join(" ")' "$WORKFLOW"
+The output should equal "pull_request merge_group"
+End
+
+It "has no paths filter on pull requests"
+When call trigger_path_filters "$WORKFLOW" pull_request
+The status should be success
+The output should equal "[]"
 End
 
 It "checks the validators and the action READMEs"

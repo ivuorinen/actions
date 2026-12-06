@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: PHP Tests
-        uses: ivuorinen/actions/php-tests@vYYYY.MM.DD
+        uses: ivuorinen/actions/php-tests@<40-char-sha> # vYYYY.MM.DD
         with:
           composer-args: '--no-progress --prefer-dist --optimize-autoloader'
           coverage: 'none'
@@ -79,7 +79,7 @@ permissions:
 
 ```yaml
 - name: PHP Tests
-  uses: ivuorinen/actions/php-tests@vYYYY.MM.DD
+  uses: ivuorinen/actions/php-tests@<40-char-sha> # vYYYY.MM.DD
   with:
     composer-args: '--no-progress --prefer-dist --optimize-autoloader'
     coverage: 'none'
@@ -99,7 +99,7 @@ permissions:
 
 ```yaml
 - name: PHP Tests with custom settings
-  uses: ivuorinen/actions/php-tests@vYYYY.MM.DD
+  uses: ivuorinen/actions/php-tests@<40-char-sha> # vYYYY.MM.DD
   with:
     composer-args: '--no-progress --prefer-dist --optimize-autoloader'
     coverage: 'none'

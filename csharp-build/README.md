@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: C# Build
-        uses: ivuorinen/actions/csharp-build@vYYYY.MM.DD
+        uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
         with:
           dotnet-version: '8.0.x'
           max-retries: '3'
@@ -67,7 +67,7 @@ permissions:
 
 ```yaml
 - name: C# Build
-  uses: ivuorinen/actions/csharp-build@vYYYY.MM.DD
+  uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
   with:
     dotnet-version: '8.0.x'
     max-retries: '3'
@@ -82,7 +82,7 @@ permissions:
 
 ```yaml
 - name: C# Build with custom settings
-  uses: ivuorinen/actions/csharp-build@vYYYY.MM.DD
+  uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
   with:
     dotnet-version: '8.0.x'
     max-retries: '3'

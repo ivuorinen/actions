@@ -15,7 +15,7 @@ write_readme() {
 | `autopep8-version` | Deprecated and ignored |
 
 ```yaml
-- uses: ivuorinen/actions/example@vYYYY.MM.DD
+- uses: ivuorinen/actions/example@<40-char-sha> # vYYYY.MM.DD
   with:
     autopep8-version: '1.2.3'
     flake8-version: '1.2.3'

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 # permissions:
-#   - contents: write         # Required for fix mode to push changes
+#   - contents: write         # Required for fix mode to push changes; check mode needs read
 ---
 name: Prettier Lint
 description: 'Run Prettier in check or fix mode'

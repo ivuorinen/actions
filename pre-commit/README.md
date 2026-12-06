@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: pre-commit
-        uses: ivuorinen/actions/pre-commit@vYYYY.MM.DD
+        uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
         with:
           base-branch: 'main'
           commit_email: 'github-actions@github.com'
@@ -66,7 +66,7 @@ permissions:
 
 ```yaml
 - name: pre-commit
-  uses: ivuorinen/actions/pre-commit@vYYYY.MM.DD
+  uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
   with:
     base-branch: 'main'
     commit_email: 'github-actions@github.com'
@@ -82,7 +82,7 @@ permissions:
 
 ```yaml
 - name: pre-commit with custom settings
-  uses: ivuorinen/actions/pre-commit@vYYYY.MM.DD
+  uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
   with:
     base-branch: 'main'
     commit_email: 'github-actions@github.com'

@@ -18,12 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: write
       issues: write
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Stale
-        uses: ivuorinen/actions/stale@vYYYY.MM.DD
+        uses: ivuorinen/actions/stale@<40-char-sha> # vYYYY.MM.DD
         with:
           days-before-close: '7'
           days-before-stale: '30'
@@ -51,6 +52,7 @@ This action requires the following permissions:
 
 | Permission      | Access Level |
 | --------------- | ------------ |
+| `actions`       | `write`      |
 | `issues`        | `write`      |
 | `pull-requests` | `write`      |
 
@@ -58,6 +60,7 @@ This action requires the following permissions:
 
 ```yaml
 permissions:
+  actions: write
   issues: write
   pull-requests: write
 ```
@@ -69,7 +72,7 @@ permissions:
 
 ```yaml
 - name: Stale
-  uses: ivuorinen/actions/stale@vYYYY.MM.DD
+  uses: ivuorinen/actions/stale@<40-char-sha> # vYYYY.MM.DD
   with:
     days-before-close: '7'
     days-before-stale: '30'
@@ -83,7 +86,7 @@ permissions:
 
 ```yaml
 - name: Stale with custom settings
-  uses: ivuorinen/actions/stale@vYYYY.MM.DD
+  uses: ivuorinen/actions/stale@<40-char-sha> # vYYYY.MM.DD
   with:
     days-before-close: '7'
     days-before-stale: '30'

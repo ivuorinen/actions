@@ -265,17 +265,17 @@ function generateCatalogContent(actions) {
   content += `\n\n### Action Usage\n\n`;
   content += 'All actions can be used independently in your workflows:\n\n';
   content += '```yaml\n';
-  content += '# Recommended: Use pinned refs for supply-chain security\n';
-  content += '- uses: ivuorinen/actions/action-name@vYYYY-MM-DD # Date-based tag (example)\n';
+  content += '# Recommended: a full commit SHA, which cannot be moved, with its release tag in a comment\n';
+  content += '- uses: ivuorinen/actions/action-name@<40-char-sha> # vYYYY.MM.DD\n';
   content += '  with:\n';
   content += '    # action-specific inputs\n';
   content += '\n';
-  content += '# Alternative: Use commit SHA for immutability\n';
-  content += '- uses: ivuorinen/actions/action-name@abc123def456 # Full commit SHA\n';
+  content += '# Alternative: a release tag, not moved by policy, but GitHub does not lock it\n';
+  content += '- uses: ivuorinen/actions/action-name@vYYYY.MM.DD\n';
   content += '  with:\n';
   content += '    # action-specific inputs\n';
   content += '```\n\n';
-  content += '> **Security Note**: Always pin to specific tags or commit SHAs instead of `@main` to ensure reproducible workflows and supply-chain integrity.\n';
+  content += '> **Security Note**: Pin to a commit SHA or a release tag instead of `@main` to keep workflows reproducible. Only the commit SHA cannot be moved.\n';
 
   content += generateReferenceLinks(actions);
 

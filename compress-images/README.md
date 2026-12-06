@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compress Images
-        uses: ivuorinen/actions/compress-images@vYYYY.MM.DD
+        uses: ivuorinen/actions/compress-images@<40-char-sha> # vYYYY.MM.DD
         with:
           email: 'github-actions@github.com'
           ignore-paths: 'node_modules/**,dist/**,build/**'
@@ -76,7 +76,7 @@ permissions:
 
 ```yaml
 - name: Compress Images
-  uses: ivuorinen/actions/compress-images@vYYYY.MM.DD
+  uses: ivuorinen/actions/compress-images@<40-char-sha> # vYYYY.MM.DD
   with:
     email: 'github-actions@github.com'
     ignore-paths: 'node_modules/**,dist/**,build/**'
@@ -94,7 +94,7 @@ permissions:
 
 ```yaml
 - name: Compress Images with custom settings
-  uses: ivuorinen/actions/compress-images@vYYYY.MM.DD
+  uses: ivuorinen/actions/compress-images@<40-char-sha> # vYYYY.MM.DD
   with:
     email: 'github-actions@github.com'
     ignore-paths: 'node_modules/**,dist/**,build/**'

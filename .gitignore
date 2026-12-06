@@ -8,7 +8,8 @@
 *.tgz
 *.vim
 *~
-./update_*
+# Written by make release-prep, read by make release-tag
+/.release-prepared-sha
 .DS_Store
 .cache
 .cache/

@@ -2,6 +2,7 @@
 # permissions:
 #   - security-events: write  # Required for uploading SARIF results
 #   - contents: read          # Required for checking out repository
+#   - actions: read           # Required by the SARIF upload in private repositories
 ---
 name: CodeQL Analysis
 description: 'Run CodeQL security analysis for a single language with configurable query suites'

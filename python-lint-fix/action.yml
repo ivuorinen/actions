@@ -2,6 +2,7 @@
 # permissions:
 #   - contents: write  # Required for committing and pushing lint fixes
 #   - security-events: write  # Required for uploading SARIF reports
+#   - actions: read  # Required by upload-sarif in private repositories
 ---
 name: Python Lint and Fix
 description: 'Lints and fixes Python files, commits changes, and uploads SARIF report.'

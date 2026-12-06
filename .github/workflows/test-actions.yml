@@ -3,31 +3,12 @@
 name: Test GitHub Actions
 
 on:
+  # No paths filter: the specs read files all over the repository, from the actions' helpers to
+  # the workflows and .claude/rules, and a filter that missed one would skip the tests and the
+  # secret scan of a push that changed it.
   push:
     branches:
       - main
-    paths:
-      - '*/action.yml'
-      # An action's own files the specs read: its validator and helpers, pinned digests and locks.
-      - '*/*.py'
-      - '*/*.mjs'
-      - '*/tools.sha256'
-      - '*/requirements.*'
-      - '*/package*.json'
-      - '_tests/**'
-      - '_validation/**'
-      - '_tools/**'
-      - '.claude/hooks/**'
-      - 'Makefile'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      # The README catalog generator, the root npm lock setup-test-environment installs, and the
-      # local actions the jobs set up with.
-      - 'generate_listing.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/actions/**'
-      - '.github/workflows/test-actions.yml'
   # No paths filter: the branch ruleset requires this workflow's Test Summary check, and a pull
   # request that a filter skips gets no check and can never merge. No merge_group either, unlike
   # the other gating workflows: GitHub offers merge queues to organization repositories only, and

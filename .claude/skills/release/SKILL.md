@@ -20,34 +20,31 @@ If any step fails, fix the issues before proceeding.
 
 ## 2. Check version references
 
-Verify all action references are properly pinned:
+Verify all action references are properly pinned: run `/pin-check`, then
 
 ```bash
-make check-version-refs
 make check-local-refs
 ```
 
 ## 3. Prepare the release
 
-Run release preparation (updates version references):
+Run release preparation (pre-flight checks; records HEAD in `.release-prepared-sha`):
 
 ```bash
 make release-prep
 ```
-
-Review the changes with `git diff`.
 
 ## 4. Confirm with user
 
 Ask the user to confirm:
 
 - The version number (defaults to `vYYYY.MM.DD` based on today's date)
-- That all changes look correct
+- That HEAD is the commit to release
 
 ## 5. Create the release
 
 ```bash
-make release VERSION=vYYYY.MM.DD
+make release-tag VERSION=vYYYY.MM.DD
 ```
 
 Replace `vYYYY.MM.DD` with the confirmed version.

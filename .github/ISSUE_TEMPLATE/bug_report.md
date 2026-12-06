@@ -1,40 +1,29 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report an action that does not work as documented
 title: ''
 labels: bug
 assignees: ivuorinen
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**Action and ref**
+The action and the ref you use, such as `ivuorinen/actions/eslint-lint@<40-char-sha> # vYYYY.MM.DD`.
 
-**To Reproduce**
-Steps to reproduce the behavior:
+**Runner**
+The runner image, such as `ubuntu-latest`, `macos-latest` or a self-hosted runner and its OS.
 
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**Workflow**
+The step that uses the action, with its `with:` inputs and the job's `permissions:`. Remove any secret.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+```yaml
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+```
 
-**Desktop (please complete the following information):**
+**What happened**
+What the action did, with the relevant lines of the job log.
 
-- OS: [e.g. iOS]
-- Browser [e.g. chrome, safari]
-- Version [e.g. 22]
-
-**Smartphone (please complete the following information):**
-
-- Device: [e.g. iPhone6]
-- OS: [e.g. iOS8.1]
-- Browser [e.g. stock browser, safari]
-- Version [e.g. 22]
+**What you expected**
+What the action's README says it should do.
 
 **Additional context**
-Add any other context about the problem here.
+Anything else, such as a link to a failing run in a public repository.

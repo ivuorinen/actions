@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Publish to NPM
-        uses: ivuorinen/actions/npm-publish@vYYYY.MM.DD
+        uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
         with:
           npm_token: '${{ secrets.NPM_TOKEN }}'
           package-version: '${{ github.event.release.tag_name }}'
@@ -72,7 +72,7 @@ permissions:
 
 ```yaml
 - name: Publish to NPM
-  uses: ivuorinen/actions/npm-publish@vYYYY.MM.DD
+  uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
   with:
     npm_token: '${{ secrets.NPM_TOKEN }}'
     package-version: '${{ github.event.release.tag_name }}'
@@ -88,7 +88,7 @@ permissions:
 
 ```yaml
 - name: Publish to NPM with custom settings
-  uses: ivuorinen/actions/npm-publish@vYYYY.MM.DD
+  uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
   with:
     npm_token: '${{ secrets.NPM_TOKEN }}'
     package-version: '${{ github.event.release.tag_name }}'

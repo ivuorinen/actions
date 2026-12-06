@@ -2,7 +2,8 @@
 
 ## Supported Versions
 
-All actions in this repository are actively maintained. Security updates are applied to all actions as needed.
+All actions in this repository are actively maintained. A security fix ships in the next release, and only the latest
+release receives fixes.
 
 | Version | Supported          |
 | ------- | ------------------ |
@@ -50,7 +51,8 @@ in the step that creates it (see [Protect Secrets](#2-protect-secrets)).
 
 ### 3. SHA Pinning
 
-All third-party actions are pinned to specific commit SHAs to prevent supply chain attacks:
+All third-party actions are pinned to a commit SHA (the commit's full 40-character hash), and a `docker://` image, such
+as pr-lint's MegaLinter, to its digest, to prevent supply chain attacks:
 
 ```yaml
 uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -72,25 +74,27 @@ All actions use comprehensive input validation to prevent:
 
 - Version strings: Semantic versioning, CalVer, flexible formats
 - File paths: Path traversal prevention, absolute path validation
-- Tokens: Format validation, injection pattern detection
+- Tokens: a GitHub token's format is checked; any other token is refused only for white space or control characters,
+  and reaches a shell only through an environment variable
 - Boolean values: Strict true/false validation
 - URLs: Protocol validation, basic structure checks
+
+**Limit**: these path inputs are not kept inside the workspace. docker-build's `cache-from`, `cache-import` and
+`cache-export` take a local cache path anywhere on the runner, codeql-analysis's `queries` takes a query, suite or
+directory path anywhere
+on it, and docker-publish builds from the repository's remote Git context, not the checkout, when `context` is empty.
 
 ### 5. Permissions Documentation
 
 **Status**: ✅ All actions documented
 
-Every action includes explicit permissions comments documenting required GitHub token permissions:
-
-```yaml
-# permissions:
-#   - contents: write  # Required for creating releases
-#   - packages: write  # Required for publishing packages
-```
+Every action's `action.yml` has a `# permissions:` comment at the top that lists each GitHub token permission the
+action needs and why, one line per permission, such as `#   - contents: write  # Required for creating releases`.
 
 ### 6. Third-Party Tools
 
-- Third-party actions, such as `hashicorp/setup-terraform`, are pinned to a full commit SHA.
+- Third-party actions, such as `hashicorp/setup-terraform`, are pinned to a full commit SHA, and pr-lint's MegaLinter
+  image to its digest.
 - security-scan runs Gitleaks, Trivy and jactionlint from their release archives.
 - docker-build's image scan runs Trivy from its release archive.
 - eslint-lint, npm-publish, npm-semantic-release, pr-lint and prettier-lint run Bun from its release archive, for a
@@ -102,7 +106,7 @@ Every action includes explicit permissions comments documenting required GitHub 
 - docker-build and docker-publish use the runner's Docker Buildx and fail when it has none, because setup-buildx would
   otherwise download a release with no digest or signature check. A Buildx version named in docker-build's
   `buildx-version` input is downloaded that way, as its description says. Both run BuildKit from an image pinned by
-  digest.
+  digest, unless docker-build's `buildkit-version` input names a tag without one, as its description says.
 
 ### 7. Workflow Commands in Logs
 
@@ -169,12 +173,13 @@ Only grant the minimum required permissions:
 permissions:
   contents: write # Only if creating commits/releases
   packages: write # Only if publishing packages
-  security-events: write # Only if uploading SARIF reports
+  security-events: write # Only if uploading SARIF (Static Analysis Results Interchange Format) reports
+  actions: read # Only if uploading SARIF from a private repository
 ```
 
 ### 2. Protect Secrets
 
-- Never log sensitive values
+- Keep sensitive values out of logs
 - Use GitHub Secrets for all credentials
 - Avoid exposing secrets in error messages
 - Mask any credential that does not come from GitHub Secrets in the step that creates it
@@ -188,31 +193,37 @@ permissions:
     # Use the masked value in later commands
 ```
 
-### 3. Validate Inputs
+### 3. Restrict Workflow Inputs
 
-When calling actions, validate inputs match expected patterns:
+Each action checks its own inputs before it runs anything (see [Input Validation](#4-input-validation)). Limit a
+`workflow_dispatch` input that your workflow passes to an action or a shell command to known values with
+`type: choice`:
 
 ```yaml
-- uses: ./version-validator
-  with:
-    version: ${{ github.event.inputs.version }}
-    validation-regex: '^[0-9]+\.[0-9]+\.[0-9]+$'
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options:
+          - staging
+          - production
 ```
 
 ### 4. Pin Action Versions
 
-Always use specific versions or commit SHAs:
+Pin each action to a full commit SHA and keep its version in a comment. Check that the commit belongs to the action's
+own repository, since a SHA can also name a commit in a fork of it:
 
 ```yaml
-# Good: SHA-pinned
-- uses: owner/action@abc123def456...
-
-# Good: Specific version
-- uses: owner/action@v1.2.3
-
-# Bad: Mutable reference
-- uses: owner/action@main
+- uses: owner/action@<40-char-sha> # v1.2.3 -- good: a commit SHA cannot move
+- uses: owner/action@v1.2.3 # weaker: unless its release is immutable, the repository's owner can move a tag
+- uses: owner/action@main # bad: a branch moves with every push
 ```
+
+This repository does not use immutable releases, so its CalVer release tags (`vYYYY.MM.DD`) stay put by policy alone.
+The older `v2025` and `v2025.11` tags are frozen at the v2025.11.23 release, and `v2025.10` at v2025.10.26; they
+receive no fixes. Neither do tags in other formats, such as `25.11.24` and `v25.11.26`, from earlier release processes.
 
 ### 5. Review Action Code
 
@@ -224,19 +235,30 @@ Before using any action:
 - Examine shell script patterns
 - Look for secret handling
 
+### 6. Configure the Scanners
+
+security-scan applies Gitleaks' default rules unless the repository has a `.gitleaks.toml`, or the file its
+`gitleaks-config` input names. On a pull request or merge group, that file comes from the base branch.
+
+### 7. Set Timeouts
+
+Set `timeout-minutes` on each job that runs these actions, so a tool that hangs stops before GitHub's default of 360
+minutes.
+
 ## Reporting a Vulnerability
 
 We take security vulnerabilities seriously. If you discover a security issue:
 
 ### Reporting Process
 
-1. **DO NOT** open a public issue
-2. **DO** report via GitHub Security Advisories (preferred):
+1. **Do not** open a public issue
+2. **Do** report via GitHub Security Advisories (preferred):
    - Go to the repository's Security tab
    - Click "Report a vulnerability"
    - Create a private security advisory
-3. **Alternatively**, email security concerns to the repository owner if GitHub Security Advisories are unavailable
-4. **DO** include:
+3. **Alternatively**, if GitHub Security Advisories are unavailable, email the repository owner at the address on their
+   GitHub profile
+4. **Do** include:
    - Description of the vulnerability
    - Steps to reproduce
    - Potential impact
@@ -256,7 +278,7 @@ Report any security concerns including:
 
 ### Response Timeline
 
-- **24 hours**: Initial response acknowledging receipt
+- **48 hours**: Initial response acknowledging receipt
 - **7 days**: Assessment and severity classification
 - **30 days**: Fix developed and tested (for confirmed vulnerabilities)
 - **Public disclosure**: Coordinated after fix is released
@@ -265,7 +287,7 @@ Report any security concerns including:
 
 When security issues are fixed:
 
-1. A patch is released
+1. The fix ships in the next release
 2. Affected actions are updated
 3. Security advisory is published
 4. Users are notified via GitHub Security Advisories
@@ -306,13 +328,89 @@ When security issues are fixed:
   pinned digests, and terraform-lint-fix installs its pinned Terraform the same way
 - Status: ✅ Complete
 
+## Repository Security
+
+How this repository checks its own changes.
+
+### Security Workflows
+
+1. **PR Security Analysis** (`security-suite.yml`)
+   - Runs OWASP (Open Worldwide Application Security Project) Dependency Check, Opengrep static analysis and a
+     TruffleHog secret scan on pull requests that change a `package.json`, `package-lock.json`, or a `.py`, `.js`,
+     `.mjs`, `.yml` or `.yaml` file; a pull request that changes only other files, such as shell scripts, gets none of
+     them
+   - Writes a summary to the job summary, and on a pull request from this repository posts it as one comment that each
+     run updates; a fork's pull request gets a warning instead, since its token cannot comment
+   - Fails on a critical finding, or when a scanner did not finish
+
+2. **Action Security** (`action-security.yml`)
+   - Runs security-scan on this repository: on pushes to `main` and pull requests that change an `action.yml`,
+     security-scan's files, a workflow, a scanner config, an npm manifest or lock, or a Python lock, and on merge groups
+   - jactionlint checks the workflow files
+   - Gitleaks scans the commits for secrets
+   - Trivy scans the files for vulnerabilities, misconfigurations and secrets
+   - Fails on a critical finding, on another failed check such as a jactionlint finding, or when the scan did not
+     finish, and writes the result to the job summary
+   - On a pull request from this repository, keeps the result in one comment that each run updates, marked cleared
+     once a scan passes; on a fork's pull request, a scan that does not pass gets a warning instead, since its token
+     cannot comment
+
+3. **CodeQL Analysis** (`codeql-new.yml`)
+   - Runs this repository's `codeql-analysis` action for Actions workflows, JavaScript and Python
+   - On pushes to `main`, pull requests, merge groups and weekly on Sundays
+   - Uploads SARIF reports to code scanning
+
+4. **MegaLinter and Dependency Review** (the `pr-lint` action, run by `pr-lint.yml`)
+   - MegaLinter applies no fixes, and uploads its SARIF report to code scanning
+   - Reviews the dependency changes of a pull request in this public repository and comments a summary
+   - Fails the pull request on a dependency with a critical vulnerability
+
+5. **OpenSSF Scorecard** (`scorecard.yml`)
+   - Runs on pushes to `main` and weekly on Saturdays
+   - Uploads its SARIF report to code scanning
+
+6. **Security Scan** (a job of `test-actions.yml`)
+   - Runs TruffleHog on every pull request to `main`, over the commits it brings; on every push to `main`, over the
+     pushed commits; and on manual runs, over the whole history
+   - Fails on a verified secret, and fails the workflow's Test Summary check with it
+   - Runs shellcheck on the repository's shell scripts
+
+### Security Reports
+
+Security scan results are available as:
+
+1. SARIF reports in the GitHub Security tab: security-scan's Trivy and Gitleaks reports, CodeQL, MegaLinter and
+   Scorecard
+2. Artifacts in workflow runs: security-scan's reports and Scorecard's results
+3. The job summaries of PR Security Analysis and Action Security
+4. Comments on pull requests from this repository by PR Security Analysis and Action Security, and comments from
+   Dependency Review
+
+### Dependency Updates
+
+Renovate opens pull requests for dependency and pin updates, and labels the ones that fix a known vulnerability
+`security`.
+
+### Regular Reviews
+
+1. Scans of every pull request and push to `main`
+2. Weekly scheduled scans: CodeQL on Sundays, Scorecard on Saturdays
+3. Dependency updates from Renovate
+
+### Required Secrets
+
+| Secret Name     | Description                                                                                                   | Requirement |
+| --------------- | ------------------------------------------------------------------------------------------------------------- | ----------- |
+| `GITHUB_TOKEN`  | GitHub token for workflow authentication, provided by GitHub Actions                                          | Auto        |
+| `FIXIMUS_TOKEN` | Gives MegaLinter's comments and statuses in `pr-lint.yml` a bot's identity; `github.token` is used without it | Optional    |
+
 ## Security Testing
 
-All actions include:
+The test suite has:
 
 - **Unit tests**: ShellSpec tests for action logic
-- **Integration tests**: End-to-end workflow validation
-- **Validation tests**: pytest tests for input validation
+- **Integration tests**: End-to-end workflows under `_tests/integration/workflows/` for some of the actions
+- **Validation tests**: pytest tests for the validation kit and the validator generator
 - **Security tests**: Command injection prevention tests
 
 Run security tests:
@@ -324,8 +422,10 @@ make test
 ## Additional Resources
 
 - [GitHub Actions Security Hardening](https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions)
-- [OWASP Command Injection](https://owasp.org/www-community/attacks/Command_Injection)
-- [CWE-78: OS Command Injection](https://cwe.mitre.org/data/definitions/78.html)
+- [OWASP Command Injection](https://owasp.org/www-community/attacks/Command_Injection), from the Open Worldwide
+  Application Security Project (OWASP)
+- [CWE-78: OS Command Injection](https://cwe.mitre.org/data/definitions/78.html), in the Common Weakness Enumeration
+  (CWE)
 - [Supply Chain Security](https://slsa.dev/)
 
 ## License
@@ -337,9 +437,5 @@ This security policy is part of the repository and follows the same license.
 **For security vulnerabilities:**
 
 - **Primary**: Create a private security advisory in the repository's Security tab
-- **Fallback**: Email the repository owner if Security Advisories are unavailable
-
----
-
-**Last Updated**: 2025-09-29
-**Policy Version**: 1.0.0
+- **Fallback**: If Security Advisories are unavailable, email the repository owner at the address on their GitHub
+  profile

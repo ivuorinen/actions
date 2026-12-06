@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Language Version Detect
-        uses: ivuorinen/actions/language-version-detect@vYYYY.MM.DD
+        uses: ivuorinen/actions/language-version-detect@<40-char-sha> # vYYYY.MM.DD
         with:
           default-version: '3.13'
           language: 'python'
@@ -63,7 +63,7 @@ permissions:
 
 ```yaml
 - name: Language Version Detect
-  uses: ivuorinen/actions/language-version-detect@vYYYY.MM.DD
+  uses: ivuorinen/actions/language-version-detect@<40-char-sha> # vYYYY.MM.DD
   with:
     default-version: '3.13'
     language: 'python'
@@ -77,7 +77,7 @@ permissions:
 
 ```yaml
 - name: Language Version Detect with custom settings
-  uses: ivuorinen/actions/language-version-detect@vYYYY.MM.DD
+  uses: ivuorinen/actions/language-version-detect@<40-char-sha> # vYYYY.MM.DD
   with:
     default-version: '3.13'
     language: 'python'

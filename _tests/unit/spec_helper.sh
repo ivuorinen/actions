@@ -368,6 +368,23 @@ lines() {
   printf '%s\n' "$@"
 }
 
+# The paths filters (paths, paths-ignore) on one trigger of a workflow, as a sorted list,
+# "[]" when it has none. A required check that a filter skips never reports, so the pull
+# request it skipped could never merge. PyYAML reads the `on:` key as True.
+trigger_path_filters() {
+  _harness_python - "$1" "$2" <<'PY'
+import sys
+
+import yaml
+
+path, name = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    doc = yaml.safe_load(handle)
+trigger = (doc.get("on", doc.get(True)) or {}).get(name) or {}
+print(sorted(key for key in trigger if key.startswith("paths")))
+PY
+}
+
 # Give a step run by run_step the package manager its detect-pm step would report.
 use_package_manager() {
   export HARNESS_STEP_OUTPUTS="{\"detect-pm\":{\"outputs\":{\"package-manager\":\"$1\"}}}"
