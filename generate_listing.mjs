@@ -275,7 +275,7 @@ function generateCatalogContent(actions) {
   content += '  with:\n';
   content += '    # action-specific inputs\n';
   content += '```\n\n';
-  content += '> **Security Note**: Pin to a commit SHA or a release tag instead of `@main` to keep workflows reproducible. Only the commit SHA cannot be moved.\n';
+  content += '> **Security Note**: Pin to a commit SHA instead of `@main`. Only a commit SHA cannot be moved, so only it keeps a workflow reproducible; a release tag stays put by policy alone.\n';
 
   content += generateReferenceLinks(actions);
 

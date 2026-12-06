@@ -196,7 +196,7 @@ All actions can be used independently in your workflows:
     # action-specific inputs
 ```
 
-> **Security Note**: Pin to a commit SHA or a release tag instead of `@main` to keep workflows reproducible. Only the commit SHA cannot be moved.
+> **Security Note**: Pin to a commit SHA instead of `@main`. Only a commit SHA cannot be moved, so only it keeps a workflow reproducible; a release tag stays put by policy alone.
 
 <!-- Reference Links -->
 
