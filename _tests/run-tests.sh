@@ -27,7 +27,7 @@ ACT_BIN="${ACT_BIN:-act}"
 # pushed again with other contents. .github/renovate.json's regex manager reads the pin, and a
 # packageRule there enables the digest updates that move it.
 # renovate: datasource=docker depName=catthehacker/ubuntu
-ACT_IMAGE_TAG='act-latest@sha256:91d0b023de715ceed915c2a5db13508ad89d5549c5543cc73e1028a4e50f26a8'
+ACT_IMAGE_TAG='act-latest@sha256:ce282bb6fcc8e8e41f46e4bbec8ebfeb522766d6d89d818340ec1373f68e310f'
 # Integration outcome counters, set by run_integration_tests. A workflow that was
 # skipped (no act, no workflow file) is counted separately and never as a run.
 INTEGRATION_ATTEMPTED=false
