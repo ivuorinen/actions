@@ -18,14 +18,30 @@ import re
 import sys
 
 
+def _trim(value: str) -> str:
+    """Remove the whitespace a step's shell trim removes: ASCII whitespace, and nothing more.
+
+    str.strip() alone also removes U+00A0 and other Unicode spaces, the C0 separators
+    U+001C to U+001F and U+0085, so a check would pass a value whose ends the step keeps.
+    """
+    return value.strip(" \t\n\v\f\r")
+
+
+def _has_control(value: str) -> bool:
+    """Whether a value holds a C0 or C1 control character other than a tab.
+
+    A line break counts, so a check that allows several lines tests each line on its own.
+    """
+    return re.search(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", value) is not None
+
+
 def _skip(value: str) -> bool:
     """Empty values bypass format checks (see the module contract).
 
     Blank means ASCII whitespace only, what a step's `tr -d '[:space:]'` removes in the C
-    locale. str.strip() alone also removes U+00A0 and other Unicode spaces, so a value of only
-    those would skip its check while the step went on to use it.
+    locale, so a value of only other whitespace does not skip its check.
     """
-    return value.strip(" \t\n\v\f\r") == ""
+    return _trim(value) == ""
 
 
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
@@ -123,6 +139,23 @@ def _docker_local_path_error(value: str, *, spaces: bool = False) -> str | None:
     return _file_path_error(value, spaces=spaces)
 
 
+def _docker_platforms() -> tuple[str, ...]:
+    """The build platforms that architectures and platform-build-args accept.
+
+    A function rather than a constant: the generator copies functions, not constants, into
+    each validate.py.
+    """
+    return (
+        "linux/amd64",
+        "linux/arm64",
+        "linux/arm/v7",
+        "linux/arm/v6",
+        "linux/386",
+        "linux/ppc64le",
+        "linux/s390x",
+    )
+
+
 def check_boolean(value: str) -> str | None:
     """Boolean flag — exactly ``true`` or ``false``.
 
@@ -139,15 +172,7 @@ def check_docker_architectures(value: str) -> str | None:
     """Comma-separated Docker build platforms (e.g. ``linux/amd64,linux/arm64``)."""
     if _skip(value):
         return None
-    allowed = (
-        "linux/amd64",
-        "linux/arm64",
-        "linux/arm/v7",
-        "linux/arm/v6",
-        "linux/386",
-        "linux/ppc64le",
-        "linux/s390x",
-    )
+    allowed = _docker_platforms()
     bad = _enum_list(value, allowed)
     if bad:
         return "unsupported platform(s): " + ", ".join(bad) + "; allowed: " + ", ".join(allowed)
@@ -214,14 +239,25 @@ def check_github_token(value: str) -> str | None:
 
 
 def check_key_value_list(value: str) -> str | None:
-    """Newline-separated ``KEY=VALUE`` pairs, for a consumer that reads them line by line."""
+    """Newline-separated ``KEY=VALUE`` pairs, for a consumer that reads them line by line.
+
+    build-push-action's CSV parser ends each record at whichever of CRLF, LF and CR it meets
+    first in the value, so splitting at all three checks lines no longer than the ones it
+    reads. str.splitlines() also splits at U+001C to U+001E, U+0085 and others, which would
+    check pieces of a line the consumer reads whole. As in docker-build's build-args, a line
+    holds no control character other than a tab; that error names the line by position, so
+    a build argument's value never reaches the log.
+    """
     if _skip(value):
         return None
     if meta := _shell_meta_error(value):
         return meta
-    for pair in (line.strip() for line in value.splitlines()):
+    for position, line in enumerate(re.split(r"\r\n|\r|\n", value), start=1):
+        pair = _trim(line)
         if not pair:
             continue
+        if _has_control(pair):
+            return f"line {position} holds a control character"
         if "=" not in pair:
             return f"invalid pair (expected KEY=VALUE): {pair}"
         key = pair.split("=", 1)[0]

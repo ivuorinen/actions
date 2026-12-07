@@ -18,14 +18,30 @@ import re
 import sys
 
 
+def _trim(value: str) -> str:
+    """Remove the whitespace a step's shell trim removes: ASCII whitespace, and nothing more.
+
+    str.strip() alone also removes U+00A0 and other Unicode spaces, the C0 separators
+    U+001C to U+001F and U+0085, so a check would pass a value whose ends the step keeps.
+    """
+    return value.strip(" \t\n\v\f\r")
+
+
+def _has_control(value: str) -> bool:
+    """Whether a value holds a C0 or C1 control character other than a tab.
+
+    A line break counts, so a check that allows several lines tests each line on its own.
+    """
+    return re.search(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", value) is not None
+
+
 def _skip(value: str) -> bool:
     """Empty values bypass format checks (see the module contract).
 
     Blank means ASCII whitespace only, what a step's `tr -d '[:space:]'` removes in the C
-    locale. str.strip() alone also removes U+00A0 and other Unicode spaces, so a value of only
-    those would skip its check while the step went on to use it.
+    locale, so a value of only other whitespace does not skip its check.
     """
-    return value.strip(" \t\n\v\f\r") == ""
+    return _trim(value) == ""
 
 
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
@@ -86,6 +102,28 @@ def _shell_meta_error(value: str) -> str | None:
     """Reject shell metacharacters ; & | ` $ ( ) (returns an error message or None)."""
     if re.search(r"[;&|`$()]", value):
         return "must not contain shell metacharacters ; & | ` $ ( )"
+    return None
+
+
+def _comma_key_value_error(value: str, value_pattern: str) -> str | None:
+    """Check a one-line list of comma-separated ``KEY=VALUE`` items.
+
+    Mirrors the consumer, which splits on commas only and trims each item: a VALUE may hold
+    spaces but no comma, and whitespace around items (``A=1, B=2``, a YAML block scalar's
+    trailing newline) is ignored. A line break anywhere else is rejected. Bad items are named
+    by position, so a build argument's value never reaches the log.
+    """
+    if _skip(value):
+        return None
+    if meta := _shell_meta_error(value):
+        return meta
+    if _has_control(_trim(value)):
+        return "must be a single line without control characters"
+    for position, item in enumerate(value.split(","), start=1):
+        # Only what the action's shell trim removes, so the name checked is the name used.
+        item = _trim(item)
+        if item and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=" + value_pattern, item):
+            return f"item {position} is not a valid KEY=VALUE pair"
     return None
 
 
@@ -199,13 +237,30 @@ def _docker_named_sources_error(value: str, *, contexts: bool) -> str | None:
         return None
     if meta := _shell_meta_error(value):
         return meta
-    if re.search(r"[\x00-\x08\x0a-\x1f\x7f]", value.strip()):
+    if _has_control(_trim(value)):
         return "must be a single line without control characters"
     # Only what the action's shell trim removes, so the entry checked is the entry used.
-    for entry in (part.strip(" \t\n\v\f\r") for part in value.split(",")):
+    for entry in (_trim(part) for part in value.split(",")):
         if entry and (error := _docker_entry_error(entry, contexts=contexts)):
             return error
     return None
+
+
+def _docker_platforms() -> tuple[str, ...]:
+    """The build platforms that architectures and platform-build-args accept.
+
+    A function rather than a constant: the generator copies functions, not constants, into
+    each validate.py.
+    """
+    return (
+        "linux/amd64",
+        "linux/arm64",
+        "linux/arm/v7",
+        "linux/arm/v6",
+        "linux/386",
+        "linux/ppc64le",
+        "linux/s390x",
+    )
 
 
 def _cache_backends() -> dict[str, tuple[str, ...]]:
@@ -267,28 +322,6 @@ def _int_in_range(value: str, low: int, high: int) -> str | None:
     return f"must be an integer between {low} and {high}"
 
 
-def _comma_key_value_error(value: str, value_pattern: str) -> str | None:
-    """Check a one-line list of comma-separated ``KEY=VALUE`` items.
-
-    Mirrors the consumer, which splits on commas only and trims each item: a VALUE may hold
-    spaces but no comma, and whitespace around items (``A=1, B=2``, a YAML block scalar's
-    trailing newline) is ignored. A line break anywhere else is rejected. Bad items are named
-    by position, so a build argument's value never reaches the log.
-    """
-    if _skip(value):
-        return None
-    if meta := _shell_meta_error(value):
-        return meta
-    if re.search(r"[\x00-\x08\x0a-\x1f\x7f]", value.strip()):
-        return "must be a single line without control characters"
-    for position, item in enumerate(value.split(","), start=1):
-        # Only what the action's shell trim removes, so the name checked is the name used.
-        item = item.strip(" \t\n\v\f\r")
-        if item and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=" + value_pattern, item):
-            return f"item {position} is not a valid KEY=VALUE pair"
-    return None
-
-
 def check_boolean(value: str) -> str | None:
     """Boolean flag — exactly ``true`` or ``false``.
 
@@ -310,7 +343,7 @@ def check_cache_config(value: str) -> str | None:
     if _skip(value):
         return None
     match = re.fullmatch(
-        r"type=([a-z0-9-]+)((?:,[a-z0-9._-]+=[A-Za-z0-9._~:;/@+=%#?&\[\] -]+)*)", value.strip()
+        r"type=([a-z0-9-]+)((?:,[a-z0-9._-]+=[A-Za-z0-9._~:;/@+=%#?&\[\] -]+)*)", _trim(value)
     )
     if not match:
         return "must be one spec, type=<backend>[,key=value...], on one line"
@@ -341,15 +374,7 @@ def check_docker_architectures(value: str) -> str | None:
     """Comma-separated Docker build platforms (e.g. ``linux/amd64,linux/arm64``)."""
     if _skip(value):
         return None
-    allowed = (
-        "linux/amd64",
-        "linux/arm64",
-        "linux/arm/v7",
-        "linux/arm/v6",
-        "linux/386",
-        "linux/ppc64le",
-        "linux/s390x",
-    )
+    allowed = _docker_platforms()
     bad = _enum_list(value, allowed)
     if bad:
         return "unsupported platform(s): " + ", ".join(bad) + "; allowed: " + ", ".join(allowed)
@@ -398,6 +423,44 @@ def check_docker_local_path(value: str) -> str | None:
     return _docker_local_path_error(value)
 
 
+def check_docker_platform_build_args(value: str) -> str | None:
+    """A JSON object from a build platform to that platform's own build arguments.
+
+    Each value is a string of comma-separated ``KEY=VALUE`` items in build-args' format, which
+    the action splits the same way (e.g. ``{"linux/arm64": "ARCH=arm64,LIB=aarch64"}``). A
+    platform named twice is refused, as the action would read only one of its values. A bad
+    key or item is named by its position, so neither it nor a build argument's value reaches
+    the log.
+    """
+    if _skip(value):
+        return None
+    import json
+
+    # The pairs as written, so an object is told from an array and a repeated key is seen.
+    def _pairs(pairs: list[tuple[str, object]]) -> tuple[str, list[tuple[str, object]]]:
+        return ("object", pairs)
+
+    try:
+        parsed = json.loads(value, object_pairs_hook=_pairs)
+    except ValueError:
+        return "must be a JSON object"
+    if not (isinstance(parsed, tuple) and parsed[0] == "object"):
+        return "must be a JSON object"
+    allowed = _docker_platforms()
+    seen: set[str] = set()
+    for position, (platform, items) in enumerate(parsed[1], start=1):
+        if platform not in allowed:
+            return f"key {position} is not a supported platform; allowed: " + ", ".join(allowed)
+        if platform in seen:
+            return f"key {position} names {platform} again"
+        seen.add(platform)
+        if not isinstance(items, str):
+            return f"the value for {platform} must be a string of KEY=VALUE items"
+        if error := _comma_key_value_error(items, ".*"):
+            return f"the value for {platform}: {error}"
+    return None
+
+
 def check_docker_secrets(value: str) -> str | None:
     """``id=path`` build secrets — each path is a file in the workspace."""
     return _docker_named_sources_error(value, contexts=False)
@@ -438,19 +501,6 @@ def check_github_token(value: str) -> str | None:
     if any(re.fullmatch(pattern, value) for pattern in patterns):
         return None
     return "must be a GitHub token (ghp_/gho_/ghu_/ghs_/ghr_/ghe_/github_pat_)"
-
-
-def check_json_format(value: str) -> str | None:
-    """A well-formed JSON document."""
-    if _skip(value):
-        return None
-    import json
-
-    try:
-        json.loads(value)
-    except ValueError:
-        return "must be valid JSON"
-    return None
 
 
 def check_network_mode(value: str) -> str | None:
@@ -498,7 +548,7 @@ CHECKS = {
     "image-name": check_docker_image_name,
     "max-retries": check_numeric_range_1_10,
     "network": check_network_mode,
-    "platform-build-args": check_json_format,
+    "platform-build-args": check_docker_platform_build_args,
     "push": check_boolean,
     "sbom-format": check_sbom_format,
     "scan-image": check_boolean,

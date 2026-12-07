@@ -90,17 +90,28 @@ inputs:
     description: 'Build secrets in format id=path,id2=path2, on one line. Each path is a file relative to the workspace (spaces allowed, no comma or newline).'
     required: false
   auto-detect-platforms:
-    description: 'Automatically detect and build for all available platforms (lowercase true or false)'
+    description: >-
+      Build for every Linux platform the builder supports, as docker buildx inspect lists them, instead of
+      architectures, which is used when it lists none (lowercase true or false)
     required: false
     default: 'false'
   platform-build-args:
-    description: 'Platform-specific build args in JSON format'
+    description: >-
+      JSON object giving platforms build arguments of their own, each value in build-args' format, e.g.
+      {"linux/arm64": "ARCH=arm64,LIB=aarch64"}. They follow build-args, so a key in both takes the platform's value.
+      A value can stay in the history of the image, which a push publishes, and in the build log, so pass credentials
+      with secrets instead. Each key is one of the platforms architectures accepts, and must be requested in
+      architectures or, with auto-detect-platforms, detected, or the step fails; push false builds only the first
+      platform. When push is true and there are several platforms, each is built and pushed on its own, with registry
+      cache tags of its own, and docker buildx imagetools create, from Buildx v0.32.0, joins them under the tag.
     required: false
   cache-export:
     description: >-
       Export cache destination, one spec on one line (e.g., type=gha,mode=max). Replaces the per-image, per-ref registry
       cache export, and unlike it is written on every event: a pull_request_target, issue_comment or workflow_run run
       shares the default branch's cache scope, so set it only where later builds may import what such a run writes.
+      When platform-build-args has each platform built on its own, every one of those builds writes this spec as given,
+      so a spec naming one location keeps only the last platform's cache.
     required: false
   cache-import:
     description: 'Import cache source, one spec on one line (e.g., type=gha)'
@@ -136,7 +147,9 @@ outputs:
       so it is the digest the tag points at, not a per-platform image. When push is false, the local image ID.
     value: ${{ steps.build.outputs.digest }}
   metadata:
-    description: "Build metadata in JSON format, without the build's provenance"
+    description: >-
+      Build metadata in JSON format, without the build's provenance. When platform-build-args has each platform built
+      on its own, the metadata docker buildx imagetools create writes for the image that joins them.
     value: ${{ steps.build.outputs.metadata }}
   platforms:
     description: 'Comma-separated platforms in the built image, e.g. linux/amd64,linux/arm/v7. Attestation manifests are not listed.'
@@ -288,13 +301,26 @@ runs:
       env:
         ARCHITECTURES: ${{ inputs.architectures }}
         AUTO_DETECT: ${{ inputs.auto-detect-platforms }}
+        # setup-buildx makes its builder the current one, which another job sharing this user's
+        # Docker configuration can change; naming it keeps every buildx call on this builder.
+        BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
       run: |
         set -eu
 
         # When auto-detect is enabled, try to detect available platforms
         if [ "$AUTO_DETECT" = "true" ]; then
           command -v docker >/dev/null 2>&1 || { echo "::error::docker is required to detect the platforms"; exit 1; }
-          available_platforms=$(docker buildx ls | grep -o 'linux/[^ ]*' | sort -u | tr '\n' ',' | sed -E 's/,$//' || true)
+          # The builder's platforms, from the Platforms line inspect prints for each node, in
+          # full: buildx ls shortens its list to a few groups. Items are separated by ", ", and a
+          # platform the builder was created for ends in *. Only a name of the form os/arch or
+          # os/arch/variant is kept, so the log and the build step get nothing else. LC_ALL=C:
+          # POSIX leaves a range such as a-z unspecified in other locales, and it keeps the
+          # order the same in every locale.
+          available_platforms=$(docker buildx inspect \
+            | sed -nE 's/^Platforms:[[:space:]]*//p' \
+            | tr ',' '\n' \
+            | LC_ALL=C sed -nE 's/^[[:space:]]*(linux\/[a-z0-9._-]+(\/[a-z0-9._-]+)?)\*?[[:space:]]*$/\1/p' \
+            | LC_ALL=C sort -u | tr '\n' ',' | sed -E 's/,$//' || true)
 
           if [ -n "$available_platforms" ]; then
             printf 'platforms=%s\n' "$available_platforms" >> "$GITHUB_OUTPUT"
@@ -400,21 +426,36 @@ runs:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
         CONTEXT: ${{ inputs.context }}
+        PLATFORM_BUILD_ARGS: ${{ inputs.platform-build-args }}
         # Buildx adds the build's provenance to the metadata file, which becomes the metadata
         # output, with each build argument's value; the step reads only the image digest there.
         BUILDX_METADATA_PROVENANCE: disabled
+        # The builder setup-buildx made, whichever builder is current; see Detect Available Platforms.
+        BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
       run: |
         set -eu
 
         # Track build start time
         build_start=$(date +%s)
 
-        # Determine platforms to build
+        # Whitespace around a value is not part of it: `A=1, B=2`, or the trailing
+        # newline of a YAML block scalar.
+        trim() {
+          _trimmed="${1#"${1%%[![:space:]]*}"}"
+          printf '%s' "${_trimmed%"${_trimmed##*[![:space:]]}"}"
+        }
+
+        # Determine platforms to build. validate.py allows spaces around a platform, empty items
+        # and a platform named twice, none of which adds a platform to build; the first of
+        # each stays, in its place.
         if [ "$AUTO_DETECT_PLATFORMS" = "true" ] && [ -n "$DETECTED_PLATFORMS" ]; then
           platforms="$DETECTED_PLATFORMS"
         else
           platforms="$ARCHITECTURES"
         fi
+        platforms=$(printf '%s' "$platforms" | LC_ALL=C tr -d '[:space:]' | tr ',' '\n' \
+          | awk 'NF && !seen[$0]++ { out = out (out == "" ? "" : ",") $0 } END { print out }')
+        requested_platforms="$platforms"
 
         # For local load (push=false), restrict to single platform
         if [ "$PUSH" != "true" ]; then
@@ -423,12 +464,51 @@ runs:
           echo "Local build mode: restricting to single platform: $platforms"
         fi
 
-        # Initialize platform matrix tracking
-        platform_matrix="{}"
+        # platform-build-args gives platforms build arguments of their own, which follow
+        # build-args' so that a key in both takes the platform's value.
+        platform_args_json=""
+        extra=""
+        if [ -n "$(trim "$PLATFORM_BUILD_ARGS")" ]; then
+          command -v jq >/dev/null 2>&1 || { echo "::error::jq is required to read platform-build-args"; exit 1; }
+          # The keys that name no requested platform, so a typo cannot drop a platform's arguments
+          # unseen. push false builds only the first platform, but the others are still requested.
+          # validate.py has checked every key; the replacement only keeps one that skipped it from
+          # writing a workflow command into the error below.
+          if ! stray=$(printf '%s' "$PLATFORM_BUILD_ARGS" | jq -r --arg requested "$requested_platforms" '
+            if type != "object" then error("not an object") else . end
+            | ($requested | split(",")) as $platforms
+            | [keys_unsorted[] | select(. as $key | any($platforms[]; . == $key) | not) | gsub("[^a-z0-9/]"; "?")]
+            | join(", ")' 2>/dev/null); then
+            echo "::error::platform-build-args must be a JSON object"
+            exit 1
+          fi
+          if [ -n "$stray" ]; then
+            echo "::error::platform-build-args names $stray, which is not among the platforms requested: $requested_platforms"
+            exit 1
+          fi
+          [ "$(printf '%s' "$PLATFORM_BUILD_ARGS" | jq 'length')" = "0" ] || platform_args_json="$PLATFORM_BUILD_ARGS"
+          # The items of a single platform built alone. Several are built one by one below.
+          extra=$(printf '%s' "$PLATFORM_BUILD_ARGS" | jq -r --arg platform "$platforms" '.[$platform] // empty')
+        fi
+
+        # One buildx call gives every platform the same build arguments. So when
+        # platform-build-args is used and there are several platforms, which only a push keeps,
+        # each platform is built and pushed by digest on its own, and imagetools joins them
+        # under the tag.
+        per_platform=false
+        if [ -n "$platform_args_json" ]; then
+          case "$platforms" in
+            *,*) per_platform=true ;;
+          esac
+        fi
 
         # Check for dry run
         if [ "$DRY_RUN" = "true" ]; then
-          echo "[DRY RUN] Would build for platforms: $platforms"
+          if [ "$per_platform" = "true" ]; then
+            echo "[DRY RUN] Would build each platform on its own and join them under the tag: $platforms"
+          else
+            echo "[DRY RUN] Would build for platforms: $platforms"
+          fi
           printf 'digest=%s\n' "dry-run-no-digest" >> "$GITHUB_OUTPUT"
           printf 'platform-matrix=%s\n' "{}" >> "$GITHUB_OUTPUT"
           printf 'build-time=%s\n' "0" >> "$GITHUB_OUTPUT"
@@ -443,25 +523,24 @@ runs:
         fi
         command -v docker >/dev/null 2>&1 || { echo "::error::docker is required to build the image"; exit 1; }
 
-        attempt=1
+        # validate.py checks max-retries, but a value that is not a count would end the retry
+        # loop's test with an error, which does not trip set -e, and the step would pass having
+        # built nothing. The same test fails here instead, on a blank, text or a number too
+        # large for the shell.
         max_attempts="$MAX_RETRIES"
+        if ! [ "$max_attempts" -ge 1 ] 2>/dev/null; then
+          echo "::error::No build attempted: max-retries is not a usable number"
+          exit 1
+        fi
 
         # A new directory of this step's own, with a name nothing could know in advance, so nothing
         # could make it or link it elsewhere before buildx writes there, as it could a fixed path.
-        # The file is read only
-        # after a build succeeds, and buildx rewrites it then, so an earlier attempt's file is
-        # never read.
+        # A file is read only after its command succeeds, and buildx rewrites it then, so an
+        # earlier attempt's file is never read.
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to hold the build metadata"; exit 1; }
         metadata_dir=$(mktemp -d "${RUNNER_TEMP:?}/docker-build-metadata.XXXXXX")
         trap 'rm -rf "$metadata_dir"' EXIT
         metadata_file="$metadata_dir/metadata.json"
-
-        # Whitespace around a value is not part of it: `A=1, B=2`, or the trailing
-        # newline of a YAML block scalar.
-        trim() {
-          _trimmed="${1#"${1%%[![:space:]]*}"}"
-          printf '%s' "${_trimmed%"${_trimmed##*[![:space:]]}"}"
-        }
 
         cache_source=$(trim "${CACHE_IMPORT:-$CACHE_FROM}")
         cache_export=$(trim "$CACHE_EXPORT")
@@ -480,8 +559,8 @@ runs:
         cache_path() {
           printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -c 'a-z0-9._/-' '-'
         }
-        default_cache_ref=""
-        registry_cache_ref=""
+        cache_image=""
+        cache_writes=""
         if [ "$PUSH" = "true" ] && [ -n "${GITHUB_REF:-}" ]; then
           # An image in the repository owner's ghcr.io namespace, such as the default one, is
           # cached under its name in that namespace, which keeps the reference short. So app and
@@ -497,43 +576,61 @@ runs:
             image_sum=$(printf '%s' "$image_path" | cksum | cut -d ' ' -f 1)
             cache_image="ghcr.io/$(cache_path "$GITHUB_REPOSITORY")/cache/$image_sum"
           fi
-          default_cache_ref="$cache_image:default-branch"
           case "${GITHUB_EVENT_NAME:-}" in
             push | schedule | workflow_dispatch)
               if [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
-                registry_cache_ref="$default_cache_ref"
+                cache_writes=default
               else
-                # The checksum of the whole ref keeps refs that reduce to the same characters,
-                # such as a/b and a-b, or that share their first 117, on separate tags of at most 128.
+                cache_writes=ref
                 ref_sum=$(printf '%s' "$GITHUB_REF" | cksum | cut -d ' ' -f 1)
-                ref_tag=$(printf '%s' "$GITHUB_REF" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-' | cut -c1-117)
-                registry_cache_ref="$cache_image:$ref_tag-$ref_sum"
               fi
               ;;
           esac
         fi
 
-        while [ "$attempt" -le "$max_attempts" ]; do
-          echo "Build attempt $attempt of $max_attempts"
+        # Runs "$@", and again ten seconds after each failure, up to max-retries times in all.
+        # $1 names the command in the log.
+        retry() {
+          _what="$1"
+          shift
+          _attempt=1
+          while :; do
+            echo "$_what attempt $_attempt of $max_attempts"
+            if "$@"; then
+              return 0
+            fi
+            if [ "$_attempt" -ge "$max_attempts" ]; then
+              echo "::error::$_what failed after $max_attempts attempts"
+              return 1
+            fi
+            _attempt=$((_attempt + 1))
+            echo "$_what failed, waiting 10 seconds before retry..."
+            sleep 10
+          done
+        }
 
-          # Build command with platform restriction for local load
-          if [ "$PUSH" = "true" ]; then
-            build_action="--push"
-          else
-            build_action="--load"
-          fi
+        # Builds platforms $1, with the items $2 after build-args'. $3 ends the names of the
+        # registry cache tags this build uses. $4 is load, push, or digest, which pushes the image
+        # by its digest alone for imagetools to join under the tag. buildx writes the metadata
+        # to $5. Called in a condition, so set -e does not apply here: this only assembles the
+        # command, and returns what retry does.
+        build() {
+          _platforms="$1"
+          _extra="$2"
+          _suffix="$3"
+          _mode="$4"
+          _metadata="$5"
 
           # Build argument list safely using positional parameters (POSIX, no arrays)
-          set -- docker buildx build \
-            --platform="${platforms}" \
-            --tag "$IMAGE_NAME:$TAG"
+          set -- docker buildx build --platform="$_platforms"
+          [ "$_mode" = "digest" ] || set -- "$@" --tag "$IMAGE_NAME:$TAG"
 
           # One input item is one argv entry: split on commas only, never on whitespace.
           # set -f keeps glob characters in a value (`*.go`) from expanding.
           _oi="$IFS"; IFS=','; set -f
           for _flag in --build-arg --build-context --secret; do
             case "$_flag" in
-              --build-arg) _items="$BUILD_ARGS" ;;
+              --build-arg) _items="$BUILD_ARGS,$_extra" ;;
               --build-context) _items="$BUILD_CONTEXTS" ;;
               --secret) _items="$SECRETS" ;;
             esac
@@ -547,105 +644,154 @@ runs:
           done
           set +f; IFS="$_oi"
 
+          # A build of one platform among several reads and writes tags of its own, which end in
+          # that platform, so the platforms do not replace each other's cache.
           [ -z "$cache_source" ] || set -- "$@" --cache-from "$cache_source"
-          [ -z "$default_cache_ref" ] || set -- "$@" --cache-from "type=registry,ref=$default_cache_ref"
-          if [ -n "$registry_cache_ref" ] && [ "$registry_cache_ref" != "$default_cache_ref" ]; then
-            set -- "$@" --cache-from "type=registry,ref=$registry_cache_ref"
+          _write_ref=""
+          if [ -n "$cache_image" ]; then
+            set -- "$@" --cache-from "type=registry,ref=$cache_image:default-branch$_suffix"
+            case "$cache_writes" in
+              default) _write_ref="$cache_image:default-branch$_suffix" ;;
+              ref)
+                # Every ref's tag ends in the checksum of the whole ref, which keeps refs that
+                # reduce to the same characters, such as a/b and a-b, or that share their first
+                # ones, on separate tags; a platform's suffix that ends in digits, such as
+                # -linux-386, cannot stand in for it. The ref is cut so that the tag stays at
+                # most 128 characters.
+                _ref_tag=$(printf '%s' "$GITHUB_REF" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-' | cut -c1-"$((117 - ${#_suffix}))")
+                _write_ref="$cache_image:$_ref_tag$_suffix-$ref_sum"
+                set -- "$@" --cache-from "type=registry,ref=$_write_ref"
+                ;;
+            esac
           fi
 
           if [ -n "$cache_export" ]; then
             set -- "$@" --cache-to "$cache_export"
-          elif [ -n "$registry_cache_ref" ]; then
-            set -- "$@" --cache-to "type=registry,ref=$registry_cache_ref,mode=$cache_mode"
+          elif [ -n "$_write_ref" ]; then
+            set -- "$@" --cache-to "type=registry,ref=$_write_ref,mode=$cache_mode"
           fi
 
-          set -- "$@" \
-            --file "$DOCKERFILE" \
-            "${build_action}"
+          set -- "$@" --file "$DOCKERFILE"
+          case "$_mode" in
+            load) set -- "$@" --load ;;
+            push) set -- "$@" --push ;;
+            # The name is one quoted CSV field, as Docker's documentation writes it, with any
+            # quote in it doubled, so nothing in it can add an attribute to the output.
+            digest) set -- "$@" --output "type=image,\"name=$image_field\",push-by-digest=true,name-canonical=true,push=true" ;;
+          esac
 
           # Attestations go with a registry push only: --load uses the docker exporter,
           # which fails on them unless the daemon runs the containerd image store. Buildx
           # sends --provenance=true with no mode, which BuildKit takes as max, recording
           # each build argument's value; mode=min leaves the values out.
-          [ "$PUSH" != "true" ] || set -- "$@" --provenance=mode=min --sbom=true
+          [ "$_mode" = "load" ] || set -- "$@" --provenance=mode=min --sbom=true
           [ "$VERBOSE" != "true" ] || set -- "$@" --progress=plain
 
-          set -- "$@" --metadata-file="$metadata_file" -- "$CONTEXT"
+          set -- "$@" --metadata-file="$_metadata" -- "$CONTEXT"
 
-          if "$@"; then
-
-            # Later steps address the image through image-ref. A pushed image uses the digest
-            # buildx recorded for this build, because the tag can move. A loaded image has no
-            # registry digest and cannot be looked up by one, so it stays on its local tag.
-            if [ "$PUSH" = "true" ]; then
-              command -v jq >/dev/null 2>&1 || { echo "::error::jq is required to read the digest of a pushed image"; exit 1; }
-              digest=$(jq -r '."containerimage.digest" // empty' "$metadata_file")
-              if [ -z "$digest" ]; then
-                echo "::error::buildx reported no digest for the pushed image"
-                exit 1
-              fi
-              image_ref="${IMAGE_NAME}@${digest}"
-            else
-              if ! digest=$(docker inspect "$IMAGE_NAME:$TAG" --format='{{.Id}}'); then
-                echo "::error::could not read the ID of the loaded image"
-                exit 1
-              fi
-              image_ref="${IMAGE_NAME}:${TAG}"
-            fi
-            printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
-            printf 'image-ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
-
-            # Parse metadata
-            if [ -f "$metadata_file" ]; then
-              # Use a random delimiter to avoid collision if JSON contains a line equal to the delimiter.
-              # od -N is POSIX; head -c and base64 are not: 16 random bytes as 32 hex digits.
-              _delim="$(od -A n -N 16 -t x1 /dev/urandom | tr -d ' \n')"
-              [ "${#_delim}" -eq 32 ] || { echo "::error::could not make a random output delimiter"; exit 1; }
-              {
-                printf 'metadata<<%s\n' "$_delim"
-                cat "$metadata_file"
-                # buildx ends the file without a newline; the delimiter needs a line of its own
-                printf '\n%s\n' "$_delim"
-              } >> "$GITHUB_OUTPUT"
-            fi
-
-            # Calculate build time
-            build_end=$(date +%s)
-            build_time=$((build_end - build_start))
-            printf 'build-time=%s\n' "$build_time" >> "$GITHUB_OUTPUT"
-
-            # Build platform matrix
-            # Deliberate split on commas; set -f keeps glob characters literal.
-            OLD_IFS="$IFS"
-            IFS=','
-            set -f
-            set -- $platforms
-            set +f
-            IFS="$OLD_IFS"
-            platform_matrix="{"
-            for p in "$@"; do
-              platform_matrix="${platform_matrix}\"${p}\":\"success\","
-            done
-            platform_matrix="${platform_matrix%,}}"
-            printf 'platform-matrix=%s\n' "$platform_matrix" >> "$GITHUB_OUTPUT"
-
-            exit 0
-          fi
-
-          attempt=$((attempt + 1))
-          if [ "$attempt" -le "$max_attempts" ]; then
-            echo "Build failed, waiting 10 seconds before retry..."
-            sleep 10
+          if [ "$_mode" = "digest" ]; then
+            retry "Build for $_platforms" "$@"
           else
-            echo "::error::Build failed after $max_attempts attempts"
+            retry "Build" "$@"
+          fi
+        }
+
+        # Later steps address the image through image-ref. A pushed image uses the digest
+        # buildx recorded for this build, because the tag can move. A loaded image has no
+        # registry digest and cannot be looked up by one, so it stays on its local tag.
+        if [ "$per_platform" = "true" ]; then
+          # imagetools create writes the metadata that holds the joined image's digest from Buildx
+          # v0.32.0 on, so an earlier one stops here, before any platform is pushed.
+          if ! docker buildx imagetools create --help 2>/dev/null | grep -Eq -e '--metadata-file'; then
+            echo "::error::platform-build-args with several platforms to push needs Buildx v0.32.0 or later; update the runner's Buildx, or set buildx-version, whose download is not verified"
             exit 1
           fi
-        done
+          command -v jq >/dev/null 2>&1 || { echo "::error::jq is required to read each platform's arguments and digest"; exit 1; }
+          image_field=$(printf '%s' "$IMAGE_NAME" | sed -E 's/"/""/g')
 
-        # Every attempt above exits, so this runs only when the loop test itself errored. An error
-        # there does not trip set -e, and without this the step would pass having built nothing.
-        echo "::error::No build attempted: max-retries is not a usable number"
-        exit 1
+          # Each turn takes its platform off the front of "$@" and adds that build's image
+          # reference at the end, so after the last one "$@" holds just the references to join.
+          # Deliberate split on commas; set -f keeps glob characters literal.
+          _oi="$IFS"; IFS=','; set -f
+          set -- $platforms
+          set +f; IFS="$_oi"
+          n=0
+          for p in "$@"; do
+            shift
+            n=$((n + 1))
+            extra=$(printf '%s' "$platform_args_json" | jq -r --arg platform "$p" '.[$platform] // empty')
+            suffix="-$(printf '%s' "$p" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-')"
+            build "$p" "$extra" "$suffix" digest "$metadata_dir/platform-$n.json" || exit 1
+            platform_digest=$(jq -r '."containerimage.digest" // empty' "$metadata_dir/platform-$n.json")
+            if [ -z "$platform_digest" ]; then
+              echo "::error::buildx reported no digest for the $p image"
+              exit 1
+            fi
+            set -- "$@" "$IMAGE_NAME@$platform_digest"
+          done
+
+          retry "Index push" docker buildx imagetools create --metadata-file="$metadata_file" --tag "$IMAGE_NAME:$TAG" "$@" || exit 1
+          digest=$(jq -r '."containerimage.descriptor".digest // empty' "$metadata_file")
+          if [ -z "$digest" ]; then
+            echo "::error::imagetools reported no digest for the image that joins the platforms"
+            exit 1
+          fi
+          image_ref="${IMAGE_NAME}@${digest}"
+        else
+          if [ "$PUSH" = "true" ]; then
+            build "$platforms" "$extra" "" push "$metadata_file" || exit 1
+            command -v jq >/dev/null 2>&1 || { echo "::error::jq is required to read the digest of a pushed image"; exit 1; }
+            digest=$(jq -r '."containerimage.digest" // empty' "$metadata_file")
+            if [ -z "$digest" ]; then
+              echo "::error::buildx reported no digest for the pushed image"
+              exit 1
+            fi
+            image_ref="${IMAGE_NAME}@${digest}"
+          else
+            build "$platforms" "$extra" "" load "$metadata_file" || exit 1
+            if ! digest=$(docker inspect "$IMAGE_NAME:$TAG" --format='{{.Id}}'); then
+              echo "::error::could not read the ID of the loaded image"
+              exit 1
+            fi
+            image_ref="${IMAGE_NAME}:${TAG}"
+          fi
+        fi
+        printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+        printf 'image-ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
+
+        # Parse metadata
+        if [ -f "$metadata_file" ]; then
+          # Use a random delimiter to avoid collision if JSON contains a line equal to the delimiter.
+          # od -N is POSIX; head -c and base64 are not: 16 random bytes as 32 hex digits.
+          _delim="$(od -A n -N 16 -t x1 /dev/urandom | tr -d ' \n')"
+          [ "${#_delim}" -eq 32 ] || { echo "::error::could not make a random output delimiter"; exit 1; }
+          {
+            printf 'metadata<<%s\n' "$_delim"
+            cat "$metadata_file"
+            # buildx ends the file without a newline; the delimiter needs a line of its own
+            printf '\n%s\n' "$_delim"
+          } >> "$GITHUB_OUTPUT"
+        fi
+
+        # Calculate build time
+        build_end=$(date +%s)
+        build_time=$((build_end - build_start))
+        printf 'build-time=%s\n' "$build_time" >> "$GITHUB_OUTPUT"
+
+        # Build platform matrix
+        # Deliberate split on commas; set -f keeps glob characters literal.
+        OLD_IFS="$IFS"
+        IFS=','
+        set -f
+        set -- $platforms
+        set +f
+        IFS="$OLD_IFS"
+        platform_matrix="{"
+        for p in "$@"; do
+          platform_matrix="${platform_matrix}\"${p}\":\"success\","
+        done
+        platform_matrix="${platform_matrix%,}}"
+        printf 'platform-matrix=%s\n' "$platform_matrix" >> "$GITHUB_OUTPUT"
 
     - name: Install Trivy
       id: install-trivy
@@ -758,6 +904,8 @@ runs:
       env:
         PUSH: ${{ inputs.push }}
         IMAGE_REF: ${{ steps.build.outputs.image-ref }}
+        # The builder setup-buildx made, whichever builder is current; see Detect Available Platforms.
+        BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
       run: |
         set -eu
 

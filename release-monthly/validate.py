@@ -18,14 +18,22 @@ import re
 import sys
 
 
+def _trim(value: str) -> str:
+    """Remove the whitespace a step's shell trim removes: ASCII whitespace, and nothing more.
+
+    str.strip() alone also removes U+00A0 and other Unicode spaces, the C0 separators
+    U+001C to U+001F and U+0085, so a check would pass a value whose ends the step keeps.
+    """
+    return value.strip(" \t\n\v\f\r")
+
+
 def _skip(value: str) -> bool:
     """Empty values bypass format checks (see the module contract).
 
     Blank means ASCII whitespace only, what a step's `tr -d '[:space:]'` removes in the C
-    locale. str.strip() alone also removes U+00A0 and other Unicode spaces, so a value of only
-    those would skip its check while the step went on to use it.
+    locale, so a value of only other whitespace does not skip its check.
     """
-    return value.strip(" \t\n\v\f\r") == ""
+    return _trim(value) == ""
 
 
 def check_boolean(value: str) -> str | None:

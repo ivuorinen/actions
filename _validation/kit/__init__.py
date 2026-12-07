@@ -128,6 +128,9 @@ EXAMPLES = {
     "docker_image_name": "myapp",
     "docker_image_version": "v1.2.3",
     "docker_local_path": "docker/app",
+    "docker_platform_build_args": (
+        '{"linux/amd64": "ARCH=amd64", "linux/arm64": "ARCH=arm64,LIB=aarch64"}'
+    ),
     "docker_secrets": "npmrc=.npmrc",
     "docker_tag": "v1.0.0",
     "docker_tag_list": "latest,v1.0.0",
@@ -143,7 +146,6 @@ EXAMPLES = {
     "golangci_lint_version": "2.1.0",
     "golangci_report_format": "sarif",
     "jactionlint_profile": "correctness",
-    "json_format": '{"linux/amd64": "--build-arg ARCH=amd64"}',
     "key_value_list": "NODE_ENV=production",
     "language_enum": "python",
     "linter_list": "gosec,govet",

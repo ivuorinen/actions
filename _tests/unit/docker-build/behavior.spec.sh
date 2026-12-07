@@ -565,6 +565,362 @@ Assert expect_argv docker --cache-from "type=registry,ref=ghcr.io/acme/app/cache
 End
 End
 
+Describe "platform lists"
+It "reads spaces and empty items out of architectures"
+export INPUT_PUSH="true"
+export INPUT_ARCHITECTURES=" linux/amd64 , ,linux/arm64 ,"
+write_docker_build_metadata
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker build --platform=linux/amd64,linux/arm64 --tag app:v1.0.0
+End
+
+It "builds the first platform alone without a push, empty items aside"
+export INPUT_ARCHITECTURES=",linux/arm64,linux/amd64"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Local build mode: restricting to single platform: linux/arm64"
+Assert expect_argv docker build --platform=linux/arm64 --tag app:v1.0.0
+End
+
+# validate.py accepts a platform named twice, which would put two images of one platform in
+# the image index.
+It "builds a platform named twice once, where it first appears"
+export INPUT_PUSH="true"
+export INPUT_ARCHITECTURES="linux/arm64,linux/amd64, linux/arm64,linux/amd64"
+write_docker_build_metadata
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker build --platform=linux/arm64,linux/amd64 --tag app:v1.0.0
+End
+End
+
+Describe "platform-build-args"
+IMAGETOOLS_HELP="      --metadata-file string   Write create result metadata to a file"
+
+# A fresh session, so these mocks come before the file's catch-all `buildx build *`. Each
+# platform's build writes its own digest and imagetools the joined image's, so an example can
+# tell which reference went where. $1 is what imagetools create --help prints, $2 what the
+# linux/arm64 build writes, and $3 how imagetools create exits.
+per_platform_mocks() {
+  harness_reset
+  image_name app
+  export HARNESS_MOCK_WRITES_OPTION="--metadata-file"
+  export HARNESS_MOCK_WRITES_CONTENT='{"containerimage.digest":"sha256:fixture"}'
+  local arm64_metadata='{"containerimage.digest":"sha256:arm64"}'
+  [ "$#" -lt 2 ] || arm64_metadata="$2"
+  mock_command docker "buildx imagetools create --help" "${1-$IMAGETOOLS_HELP}"
+  mock_command docker "buildx imagetools create --metadata-file=*" "" "${3:-0}" \
+    '{"containerimage.descriptor":{"digest":"sha256:joined"},"image.name":"app:v1.0.0"}'
+  mock_command docker "buildx build --platform=linux/amd64 *" "" 0 '{"containerimage.digest":"sha256:amd64"}'
+  mock_command docker "buildx build --platform=linux/arm64 *" "" 0 "$arm64_metadata"
+  mock_command docker "buildx build *" ""
+  mock_command docker "inspect *" "sha256:fixture"
+}
+
+two_platform_push() {
+  export INPUT_PUSH="true"
+  export INPUT_ARCHITECTURES="linux/amd64,linux/arm64"
+  export INPUT_PLATFORM_BUILD_ARGS='{"linux/amd64": "ARCH=amd64", "linux/arm64": "ARCH=arm64,LIB=aarch64"}'
+  per_platform_mocks
+}
+Before 'two_platform_push'
+
+# Succeeds when the one buildx build call for platform $1 received the entries after it next
+# to each other, as expect_argv checks any call.
+platform_argv() {
+  python3 - "${HARNESS_SESSION:?HARNESS_SESSION not set}/calls.jsonl" "$@" <<'PY'
+import json, sys
+path, platform, *want = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    argvs = [
+        call[1:]
+        for call in map(json.loads, f)
+        if call[0] == "docker" and call[1:3] == ["buildx", "build"] and f"--platform={platform}" in call
+    ]
+if len(argvs) == 1 and any(argvs[0][i : i + len(want)] == want for i in range(len(argvs[0]))):
+    sys.exit(0)
+sys.stderr.write(f"platform_argv: {want} not found in the one build for {platform}: {argvs}\n")
+sys.exit(1)
+PY
+}
+
+It "pushes each platform by digest, with its own arguments after build-args', then joins them under the tag"
+export INPUT_BUILD_ARGS="COMMON=1,ARCH=generic"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build for linux/amd64 attempt 1 of 1"
+The output should include "Build for linux/arm64 attempt 1 of 1"
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/amd64 --build-arg COMMON=1 --build-arg ARCH=generic --build-arg ARCH=amd64 --cache-from
+Assert platform_argv linux/arm64 --build-arg COMMON=1 --build-arg ARCH=generic --build-arg ARCH=arm64 --build-arg LIB=aarch64 --cache-from
+Assert platform_argv linux/amd64 --output 'type=image,"name=app",push-by-digest=true,name-canonical=true,push=true' \
+  --provenance=mode=min --sbom=true
+Assert platform_argv linux/arm64 --output 'type=image,"name=app",push-by-digest=true,name-canonical=true,push=true' \
+  --provenance=mode=min --sbom=true
+Assert expect_argv docker --tag app:v1.0.0 app@sha256:amd64 app@sha256:arm64
+Assert argv_lacks --push
+Assert argv_lacks --tag app:v1.0.0 --build-arg
+Assert expect_output digest "sha256:joined"
+Assert expect_output image-ref "app@sha256:joined"
+The contents of file "${GITHUB_OUTPUT}" should include '"containerimage.descriptor"'
+End
+
+It "reads and writes registry cache tags of each platform's own on the default branch"
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/amd64 --cache-from "${CACHE_IMAGE}:default-branch-linux-amd64" \
+  --cache-to "${CACHE_IMAGE}:default-branch-linux-amd64,mode=max"
+Assert platform_argv linux/arm64 --cache-from "${CACHE_IMAGE}:default-branch-linux-arm64" \
+  --cache-to "${CACHE_IMAGE}:default-branch-linux-arm64,mode=max"
+Assert argv_lacks --cache-from "${CACHE_IMAGE}:default-branch"
+End
+
+It "lets a branch read each platform's default-branch tag and write its own"
+export GITHUB_REF="refs/heads/feature/x"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/arm64 --cache-from "${CACHE_IMAGE}:default-branch-linux-arm64" \
+  --cache-from "${CACHE_IMAGE}:refs-heads-feature-x-linux-arm64-2816295230" \
+  --cache-to "${CACHE_IMAGE}:refs-heads-feature-x-linux-arm64-2816295230,mode=max"
+End
+
+# The checksum ends every ref's tag, so a suffix ending in digits cannot stand in for it: the
+# ref refs/heads/x-386 with no suffix, and refs/heads/x with -linux-386, get different tags.
+It "ends each platform's ref tag in the ref's checksum, after the platform"
+export GITHUB_REF="refs/heads/x"
+export INPUT_ARCHITECTURES="linux/amd64,linux/386"
+export INPUT_PLATFORM_BUILD_ARGS='{"linux/386": "ARCH=386"}'
+sum=$(printf '%s' "refs/heads/x" | cksum | cut -d' ' -f1)
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/386 --cache-to "${CACHE_IMAGE}:refs-heads-x-linux-386-${sum},mode=max"
+End
+
+# The ref is cut shorter by the platform's suffix, so the tag is still exactly 128 characters.
+It "keeps a long ref's tag of each platform within 128 characters"
+long_name=$(printf 'c%.0s' $(seq 1 200))
+export GITHUB_REF="refs/heads/${long_name}"
+export INPUT_ARCHITECTURES="linux/amd64,linux/arm/v7"
+export INPUT_PLATFORM_BUILD_ARGS='{"linux/arm/v7": "ARCH=arm"}'
+tag="refs-heads-$(printf 'c%.0s' $(seq 1 93))-linux-arm-v7-3679364568"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert test "${#tag}" -eq 128
+Assert platform_argv linux/arm/v7 --cache-to "${CACHE_IMAGE}:${tag},mode=max"
+End
+
+# As with one build, these events can build code from elsewhere: each platform reads its
+# default-branch tag, and --file follows it, so no ref's tag is read and none is written.
+Context "on an event that writes no cache"
+Parameters
+"pull_request_target" "refs/heads/main"
+"pull_request_target" "refs/heads/release"
+"workflow_run" "refs/heads/main"
+End
+
+It "lets $1 on $2 read each platform's default-branch tag but write none"
+export GITHUB_EVENT_NAME="$1"
+export GITHUB_REF="$2"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/amd64 --cache-from "${CACHE_IMAGE}:default-branch-linux-amd64" --file
+Assert platform_argv linux/arm64 --cache-from "${CACHE_IMAGE}:default-branch-linux-arm64" --file
+Assert argv_lacks --cache-to
+End
+End
+
+It "gives every platform's build cache-import and cache-export as given, in place of the registry cache export"
+export INPUT_CACHE_IMPORT="type=gha"
+export INPUT_CACHE_EXPORT="type=gha,mode=max"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/amd64 --cache-from "type=gha"
+Assert platform_argv linux/arm64 --cache-from "type=gha"
+Assert platform_argv linux/amd64 --cache-to "type=gha,mode=max"
+Assert platform_argv linux/arm64 --cache-to "type=gha,mode=max"
+Assert argv_lacks --cache-to "${CACHE_IMAGE}:default-branch-linux-amd64,mode=max"
+End
+
+It "keeps a quote in the image name inside the name field of the output"
+export HARNESS_STEP_OUTPUTS='{"image-name":{"outputs":{"name":"app\",push=false"}}}'
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Index push attempt 1 of 1"
+Assert platform_argv linux/amd64 --output 'type=image,"name=app"",push=false",push-by-digest=true,name-canonical=true,push=true'
+Assert expect_argv docker --tag 'app",push=false:v1.0.0' 'app",push=false@sha256:amd64'
+End
+
+It "builds one pushed platform in one call, with its own arguments and the shared cache tags"
+export INPUT_ARCHITECTURES="linux/arm64"
+export INPUT_PLATFORM_BUILD_ARGS='{"linux/arm64": "ARCH=arm64,LIB=aarch64"}'
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker build --platform=linux/arm64 --tag app:v1.0.0 --build-arg ARCH=arm64 --build-arg LIB=aarch64
+Assert expect_argv docker --cache-from "${CACHE_IMAGE}:default-branch"
+Assert expect_argv docker --push
+Assert argv_lacks --tag app:v1.0.0 app@sha256:arm64
+Assert expect_output image-ref "app@sha256:arm64"
+End
+
+# push false builds only the first platform; the second is still requested, so its key stands.
+It "builds the first platform with its own arguments without a push"
+export INPUT_PUSH="false"
+export INPUT_ARCHITECTURES="linux/arm64,linux/amd64"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker build --platform=linux/arm64 --tag app:v1.0.0 --build-arg ARCH=arm64 --build-arg LIB=aarch64
+Assert argv_lacks --build-arg ARCH=amd64
+Assert expect_argv docker --load
+End
+
+Context "with no platform named"
+Parameters
+"an empty object" "{}"
+"a blank value" "  "
+End
+
+It "keeps one call for every platform with $1"
+export INPUT_PLATFORM_BUILD_ARGS="$2"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker build --platform=linux/amd64,linux/arm64 --tag app:v1.0.0
+Assert argv_lacks --tag app:v1.0.0 app@sha256:amd64
+End
+End
+
+It "says in a dry run that each platform is built on its own, and builds nothing"
+export INPUT_DRY_RUN="true"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "[DRY RUN] Would build each platform on its own and join them under the tag: linux/amd64,linux/arm64"
+Assert argv_lacks buildx build
+End
+
+Context "with a key for a platform not requested"
+Parameters
+"a push" "true" "false"
+"a dry run" "true" "true"
+"a local build" "false" "false"
+End
+
+It "fails before $1"
+export INPUT_PUSH="$2"
+export INPUT_DRY_RUN="$3"
+export INPUT_PLATFORM_BUILD_ARGS='{"linux/amd64": "A=1", "linux/arm/v7": "A=2"}'
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::platform-build-args names linux/arm/v7, which is not among the platforms requested: linux/amd64,linux/arm64"
+Assert argv_lacks buildx build
+End
+End
+
+It "checks keys against the detected platforms when auto-detect-platforms is on"
+export INPUT_AUTO_DETECT_PLATFORMS="true"
+export HARNESS_STEP_OUTPUTS='{"image-name":{"outputs":{"name":"app"}},"detect-platforms":{"outputs":{"platforms":"linux/amd64"}}}'
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::platform-build-args names linux/arm64, which is not among the platforms requested: linux/amd64"
+Assert argv_lacks buildx build
+End
+
+Context "with a value that is not a JSON object"
+Parameters
+"an array" '["linux/amd64"]'
+"a string" '"linux/amd64"'
+"malformed JSON" '{bad'
+End
+
+It "fails on $1, should one get past validation"
+export INPUT_PLATFORM_BUILD_ARGS="$2"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::platform-build-args must be a JSON object"
+Assert argv_lacks buildx build
+End
+End
+
+# validate.py refuses both keys. The step names a stray key with each character outside
+# [a-z0-9/] replaced, so neither form of workflow command reaches the log through it.
+Context "with a key that got past validation"
+NEW_LINE_COMMAND="
+::warning::"
+Parameters
+"a line break" '{"linux/amd64\n::warning::injected": "A=1"}' "linux/amd64???warning??injected"
+"##[" '{"linux/amd64##[warning]injected": "A=1"}' "linux/amd64???warning?injected"
+End
+
+It "keeps one with $1 from writing a workflow command"
+export INPUT_PLATFORM_BUILD_ARGS="$2"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::platform-build-args names $3, which is not among the platforms requested"
+The output should not include "##["
+The output should not include "$NEW_LINE_COMMAND"
+End
+End
+
+It "stops before pushing anything when Buildx's imagetools create cannot write metadata"
+per_platform_mocks "Usage:  docker buildx imagetools create [OPTIONS] [SOURCE...]"
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::platform-build-args with several platforms to push needs Buildx v0.32.0 or later;"
+The output should include "update the runner's Buildx, or set buildx-version, whose download is not verified"
+Assert argv_lacks buildx build
+End
+
+It "stops before joining when a platform's build reports no digest"
+per_platform_mocks "$IMAGETOOLS_HELP" '{}'
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::buildx reported no digest for the linux/arm64 image"
+Assert argv_lacks --tag app:v1.0.0
+The contents of file "${GITHUB_OUTPUT}" should not include "image-ref="
+End
+
+It "fails when imagetools cannot join the platforms"
+per_platform_mocks "$IMAGETOOLS_HELP" '{"containerimage.digest":"sha256:arm64"}' 1
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "Index push attempt 1 of 1"
+The output should not include "Index push attempt 2"
+The output should include "::error::Index push failed after 1 attempts"
+The contents of file "${GITHUB_OUTPUT}" should not include "image-ref="
+End
+End
+
 Describe "other arguments"
 It "keeps a dash-leading context from being read as a flag"
 export INPUT_CONTEXT="--no-cache"
@@ -618,6 +974,21 @@ End
 It "leaves the build's provenance out of the metadata file"
 When call step_value "$ACTION_DIR" build env.BUILDX_METADATA_PROVENANCE
 The output should equal "disabled"
+End
+
+# setup-buildx makes its builder the current one, which another job sharing the runner's
+# Docker configuration can change; every step that calls buildx names the builder instead.
+Context "with the builder named"
+Parameters
+"detect-platforms"
+"build"
+"verify"
+End
+
+It "runs the $1 step's buildx calls on the builder setup-buildx made"
+When call step_value "$ACTION_DIR" "$1" env.BUILDX_BUILDER
+The output should equal '${{ steps.buildx.outputs.name }}'
+End
 End
 
 Context "with build metadata written"

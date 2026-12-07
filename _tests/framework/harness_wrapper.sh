@@ -62,18 +62,23 @@ mock_command() {
   local exit_code="${4:-0}"
   _harness_ensure_session
   local session="${HARNESS_SESSION}"
-  python3 - "$session" "$cmd" "$glob" "$stdout" "$exit_code" <<'PY'
+  # A fifth argument, even an empty one, is what this mock writes in place of
+  # HARNESS_MOCK_WRITES_CONTENT.
+  python3 - "$session" "$cmd" "$glob" "$stdout" "$exit_code" "${@:5}" <<'PY'
 import json, sys
 session, cmd, glob, stdout, exit_code = sys.argv[1:6]
 path = f"{session}/mocks.json"
 with open(path, encoding="utf-8") as f:
     mocks = json.load(f)
-mocks.append({
+mock = {
     "command": cmd,
     "argv_glob": glob,
     "stdout": stdout,
     "exit": int(exit_code),
-})
+}
+if len(sys.argv) > 6:
+    mock["writes"] = sys.argv[6]
+mocks.append(mock)
 with open(path, "w", encoding="utf-8") as f:
     json.dump(mocks, f)
 PY

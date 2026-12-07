@@ -11,14 +11,30 @@ from __future__ import annotations
 import re
 
 
+def _trim(value: str) -> str:
+    """Remove the whitespace a step's shell trim removes: ASCII whitespace, and nothing more.
+
+    str.strip() alone also removes U+00A0 and other Unicode spaces, the C0 separators
+    U+001C to U+001F and U+0085, so a check would pass a value whose ends the step keeps.
+    """
+    return value.strip(" \t\n\v\f\r")
+
+
+def _has_control(value: str) -> bool:
+    """Whether a value holds a C0 or C1 control character other than a tab.
+
+    A line break counts, so a check that allows several lines tests each line on its own.
+    """
+    return re.search(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", value) is not None
+
+
 def _skip(value: str) -> bool:
     """Empty values bypass format checks (see the module contract).
 
     Blank means ASCII whitespace only, what a step's `tr -d '[:space:]'` removes in the C
-    locale. str.strip() alone also removes U+00A0 and other Unicode spaces, so a value of only
-    those would skip its check while the step went on to use it.
+    locale, so a value of only other whitespace does not skip its check.
     """
-    return value.strip(" \t\n\v\f\r") == ""
+    return _trim(value) == ""
 
 
 # The blank rule under a public name, for code that imports the kit rather than a generated
@@ -89,6 +105,28 @@ def _shell_meta_error(value: str) -> str | None:
     """Reject shell metacharacters ; & | ` $ ( ) (returns an error message or None)."""
     if re.search(r"[;&|`$()]", value):
         return "must not contain shell metacharacters ; & | ` $ ( )"
+    return None
+
+
+def _comma_key_value_error(value: str, value_pattern: str) -> str | None:
+    """Check a one-line list of comma-separated ``KEY=VALUE`` items.
+
+    Mirrors the consumer, which splits on commas only and trims each item: a VALUE may hold
+    spaces but no comma, and whitespace around items (``A=1, B=2``, a YAML block scalar's
+    trailing newline) is ignored. A line break anywhere else is rejected. Bad items are named
+    by position, so a build argument's value never reaches the log.
+    """
+    if _skip(value):
+        return None
+    if meta := _shell_meta_error(value):
+        return meta
+    if _has_control(_trim(value)):
+        return "must be a single line without control characters"
+    for position, item in enumerate(value.split(","), start=1):
+        # Only what the action's shell trim removes, so the name checked is the name used.
+        item = _trim(item)
+        if item and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=" + value_pattern, item):
+            return f"item {position} is not a valid KEY=VALUE pair"
     return None
 
 

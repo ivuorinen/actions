@@ -100,18 +100,25 @@ It "fails instead of succeeding without a build when the retry count is blank"
 export INPUT_MAX_RETRIES=""
 When call run_step "${ACTION_DIR}" "build"
 The status should be failure
-The output should include "::error::"
+The output should include "::error::No build attempted: max-retries is not a usable number"
 The output should not include "Build attempt"
-The stderr should be present
 End
 
 It "fails the same way for a value only the expression bypass lets through"
 export INPUT_MAX_RETRIES='${{ inputs.unresolved }}'
 When call run_step "${ACTION_DIR}" "build"
 The status should be failure
-The output should include "::error::"
+The output should include "::error::No build attempted: max-retries is not a usable number"
 The output should not include "Build attempt"
-The stderr should be present
+End
+
+# More digits than a shell integer holds make the test itself fail, which counts as unusable.
+It "fails the same way for a count too large for a shell integer"
+export INPUT_MAX_RETRIES="99999999999999999999999"
+When call run_step "${ACTION_DIR}" "build"
+The status should be failure
+The output should include "::error::No build attempted: max-retries is not a usable number"
+The output should not include "Build attempt"
 End
 End
 End

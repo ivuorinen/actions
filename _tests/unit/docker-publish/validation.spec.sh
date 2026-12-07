@@ -165,5 +165,12 @@ It "leaves the build's provenance out of the metadata"
 When call step_value "$ACTION_DIR" build env.BUILDX_METADATA_PROVENANCE
 The output should equal "disabled"
 End
+
+# setup-buildx makes its builder the current one, which another job sharing the runner's
+# Docker configuration can change before the build starts.
+It "builds on the builder setup-buildx made, whichever builder is current"
+When call step_value "$ACTION_DIR" build with.builder
+The output should equal '${{ steps.buildx.outputs.name }}'
+End
 End
 End

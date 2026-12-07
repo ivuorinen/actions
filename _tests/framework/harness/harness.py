@@ -294,13 +294,15 @@ for m in mocks:
         continue
     if fnmatch.fnmatchcase(argv_joined, m["argv_glob"]):
         # A successful call writes the file a tool would at an OPTION=PATH argument, such as
-        # buildx's --metadata-file, which the step may have named with mktemp.
+        # buildx's --metadata-file, which the step may have named with mktemp. A mock's own
+        # content stands in for the shared one.
         option = os.environ.get("HARNESS_MOCK_WRITES_OPTION", "")
         if option and int(m.get("exit", 0)) == 0:
+            content = m.get("writes", os.environ.get("HARNESS_MOCK_WRITES_CONTENT", ""))
             for arg in sys.argv[3:]:
                 if arg.startswith(option + "="):
                     with open(arg[len(option) + 1:], "w", encoding="utf-8") as out:
-                        out.write(os.environ.get("HARNESS_MOCK_WRITES_CONTENT", ""))
+                        out.write(content)
         sys.stdout.write(m.get("stdout", ""))
         if m.get("stdout") and not m["stdout"].endswith("\\n"):
             sys.stdout.write("\\n")
