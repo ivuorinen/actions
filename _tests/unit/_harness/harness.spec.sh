@@ -229,6 +229,22 @@ The status should be success
 Assert expect_output content written
 End
 
+It "writes a mock's own content in place of the shared one"
+export HARNESS_MOCK_WRITES_OPTION="--out" HARNESS_MOCK_WRITES_CONTENT="written"
+mock_command gh "report *" "" 0 "own"
+When call run_step "${FIXTURES}/writes-file" "write"
+The status should be success
+Assert expect_output content own
+End
+
+It "writes a mock's own empty content"
+export HARNESS_MOCK_WRITES_OPTION="--out" HARNESS_MOCK_WRITES_CONTENT="written"
+mock_command gh "report *" "" 0 ""
+When call run_step "${FIXTURES}/writes-file" "write"
+The status should be success
+Assert expect_output content ""
+End
+
 It "writes nothing without HARNESS_MOCK_WRITES_OPTION"
 mock_command gh "report *" ""
 When call run_step "${FIXTURES}/writes-file" "write"

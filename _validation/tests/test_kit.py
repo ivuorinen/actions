@@ -359,6 +359,9 @@ CASES: dict[str, dict[str, list[str]]] = {
             "type=gha,mode=max\n",
         ],
         "invalid": [
+            # str.strip() removes these from the ends, but the shell trim keeps them
+            "type=gha\x1c",
+            "type=gha\x85",
             "type=evil",
             "gha",
             "mode=max",
@@ -588,6 +591,8 @@ CASES: dict[str, dict[str, list[str]]] = {
             # a space may only separate path characters, it cannot hide an absolute path
             "shared= /etc",
             "\xa0shared=./a",
+            "shared=./a\x1c",
+            "shared=./a\x85",
             "layout=oci-layout:// /etc:1.3",
             "noequals",
             "shared=",
@@ -618,6 +623,9 @@ CASES: dict[str, dict[str, list[str]]] = {
             "npmrc=./-npmrc",
         ],
         "invalid": [
+            # str.strip() removes these from the ends, but the shell trim keeps them
+            "npmrc=.npmrc\x1c",
+            "npmrc=.npmrc\x85",
             "aws=/home/runner/.aws/credentials",
             "docker=/home/runner/.docker/config.json",
             "aws=~/.aws/credentials",
@@ -1036,8 +1044,28 @@ CASES: dict[str, dict[str, list[str]]] = {
         "invalid": ["a,,b", "ext;ra"],
     },
     "key_value_list": {
-        "valid": ["FOO=bar", "FOO=bar\nBAZ=qux", "KEY="],
-        "invalid": ["FOO=bar;rm", "noequals", "1BAD=x"],
+        "valid": [
+            "FOO=bar",
+            "FOO=bar\nBAZ=qux",
+            "FOO=bar\r\nBAZ=qux",
+            "KEY=",
+            "CFLAGS=-O2\t-Wall",
+            # pre-release and build-metadata versions are distinct SemVer constructs
+            "VERSION=1.0.0-rc.1\nMETA=1.0.0+build",
+        ],
+        "invalid": [
+            "FOO=bar;rm",
+            "noequals",
+            "1BAD=x",
+            "FOO=bar\r1BAD=x",
+            # build-push-action trims each item with JavaScript's trim(), which keeps U+001C
+            "\x1cFOO=bar",
+            # a control character inside a line, which docker-build's build-args refuses too
+            "FOO=bar\x1c1BAD=x",
+            "FOO=b\x85ar",
+            "FOO=bar\x0bBAZ=qux",
+            "FOO=bar\nBAZ=q\x1bux",
+        ],
     },
     "comma_key_value_list": {
         "valid": [
@@ -1084,11 +1112,53 @@ CASES: dict[str, dict[str, list[str]]] = {
             # the shell trim keeps a no-break space, so it would stay in the name
             "\xa0FOO=bar",
             "A=1,\xa0FOO=bar",
+            # str.strip() removes these from the ends, but the shell trim keeps them
+            "FOO=bar\x1c",
+            "FOO=bar\x1f",
+            "FOO=bar\x85",
+            # a C1 control inside a value
+            "FOO=b\x9bar",
         ],
     },
     "timeout_with_unit": {"valid": ["5m", "30s", "500ms", "1h"], "invalid": ["5", "5min", "m5"]},
     "prefix": {"valid": ["v", "rel-", "a.b_c"], "invalid": ["a b", "a@b", "a:b", "-v", "--draft"]},
-    "json_format": {"valid": ["{}", '{"a": 1}', "[1, 2, 3]"], "invalid": ["{bad", "not json"]},
+    "docker_platform_build_args": {
+        "valid": [
+            '{"linux/amd64": "ARCH=amd64"}',
+            "{}",
+            '{"linux/amd64": "ARCH=amd64", "linux/arm64": "ARCH=arm64,LIB=aarch64"}',
+            '{\n  "linux/amd64": "ARCH=amd64",\n  "linux/arm/v7": "ARCH=arm"\n}',
+            '{"linux/arm/v6": ""}',
+            '{"linux/amd64": "CFLAGS=-O2 -Wall, B=2"}',
+            # pre-release and build-metadata versions are distinct SemVer constructs
+            '{"linux/amd64": "VERSION=1.0.0-rc.1"}',
+            '{"linux/amd64": "VERSION=1.0.0+build"}',
+            '{"linux/amd64": "VERSION=v2025.04.05-rc.1,META=2025.4.5+sha.abc1234"}',
+        ],
+        "invalid": [
+            "{bad",
+            "not json",
+            "[]",
+            '["linux/amd64"]',
+            '"linux/amd64"',
+            # a typo, and a platform architectures does not accept
+            '{"linux/arm46": "ARCH=arm"}',
+            '{"windows/amd64": "A=1"}',
+            '{"linux/amd64": "A=1", "linux/amd64": "A=2"}',
+            '{"linux/amd64": {"ARCH": "amd64"}}',
+            '{"linux/amd64": ["ARCH=amd64"]}',
+            '{"linux/amd64": 1}',
+            # the raw flags the input's earlier documentation showed
+            '{"linux/amd64": "--build-arg ARCH=amd64"}',
+            '{"linux/amd64": "1BAD=x"}',
+            '{"linux/amd64": "A=$(id)"}',
+            # JSON escapes decode before the check, as jq decodes them for the action
+            '{"linux/amd64": "A=1\\nINJECTED=1"}',
+            '{"linux/amd64\\n::warning::x": "A=1"}',
+            '{"linux/amd64": "A=1\\u001c"}',
+            '{"linux/amd64": "A=1\\u0085"}',
+        ],
+    },
     "composer_args": {
         "valid": [
             "--no-progress --prefer-dist --optimize-autoloader",
@@ -1164,7 +1234,13 @@ CASES: dict[str, dict[str, list[str]]] = {
 # content to it.
 FREE_FORM = {"codeql_config"}
 # Their values legitimately span several lines.
-MULTILINE = {"codeql_config", "json_format", "key_value_list", "npm_spec_list", "repository_list"}
+MULTILINE = {
+    "codeql_config",
+    "docker_platform_build_args",
+    "key_value_list",
+    "npm_spec_list",
+    "repository_list",
+}
 # The action trims each item, so a block scalar's final newline is harmless. One inside is not.
 OUTER_NEWLINE_OK = {"comma_key_value_list", "docker_build_contexts", "docker_secrets"}
 # Validates only its leading `type=<backend>`, so what follows it is not inspected yet.
@@ -1232,6 +1308,12 @@ def test_only_ascii_whitespace_is_blank():
     assert not kit.common._skip("\N{NO-BREAK SPACE}")
     assert not kit.common._skip("\x1c")
     assert kit.CHECKS["docker_image_name"]("\N{NO-BREAK SPACE}") is not None
+
+
+def test_a_build_argument_with_a_control_character_is_named_by_line_alone():
+    # validate.py prints the reason to the log, and a build argument's value can be private.
+    reason = kit.CHECKS["key_value_list"]("A=1\nTOKEN=private\x1bvalue")
+    assert reason == "line 2 holds a control character"
 
 
 def test_the_public_blank_rule_is_the_one_the_checks_use():

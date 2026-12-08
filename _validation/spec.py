@@ -147,7 +147,7 @@ SPECS: dict[str, ActionSpec] = {
             "image-name": "docker_image_name",
             "max-retries": "numeric_range_1_10",
             "network": "network_mode",
-            "platform-build-args": "json_format",
+            "platform-build-args": "docker_platform_build_args",
             "push": "boolean",
             "sbom-format": "sbom_format",
             "scan-image": "boolean",

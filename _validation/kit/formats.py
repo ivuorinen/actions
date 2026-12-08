@@ -8,7 +8,16 @@ from __future__ import annotations
 
 import re
 
-from .common import _enum, _enum_list, _shell_meta_error, _skip, _split_items
+from .common import (
+    _comma_key_value_error,
+    _enum,
+    _enum_list,
+    _has_control,
+    _shell_meta_error,
+    _skip,
+    _split_items,
+    _trim,
+)
 
 
 def _int_in_range(value: str, low: int, high: int) -> str | None:
@@ -22,28 +31,6 @@ def _int_in_range(value: str, low: int, high: int) -> str | None:
     if re.fullmatch(r"[0-9]{1,18}", value) and low <= int(value) <= high:
         return None
     return f"must be an integer between {low} and {high}"
-
-
-def _comma_key_value_error(value: str, value_pattern: str) -> str | None:
-    """Check a one-line list of comma-separated ``KEY=VALUE`` items.
-
-    Mirrors the consumer, which splits on commas only and trims each item: a VALUE may hold
-    spaces but no comma, and whitespace around items (``A=1, B=2``, a YAML block scalar's
-    trailing newline) is ignored. A line break anywhere else is rejected. Bad items are named
-    by position, so a build argument's value never reaches the log.
-    """
-    if _skip(value):
-        return None
-    if meta := _shell_meta_error(value):
-        return meta
-    if re.search(r"[\x00-\x08\x0a-\x1f\x7f]", value.strip()):
-        return "must be a single line without control characters"
-    for position, item in enumerate(value.split(","), start=1):
-        # Only what the action's shell trim removes, so the name checked is the name used.
-        item = item.strip(" \t\n\v\f\r")
-        if item and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=" + value_pattern, item):
-            return f"item {position} is not a valid KEY=VALUE pair"
-    return None
 
 
 def check_boolean(value: str) -> str | None:
@@ -261,14 +248,25 @@ def check_php_extensions(value: str) -> str | None:
 
 
 def check_key_value_list(value: str) -> str | None:
-    """Newline-separated ``KEY=VALUE`` pairs, for a consumer that reads them line by line."""
+    """Newline-separated ``KEY=VALUE`` pairs, for a consumer that reads them line by line.
+
+    build-push-action's CSV parser ends each record at whichever of CRLF, LF and CR it meets
+    first in the value, so splitting at all three checks lines no longer than the ones it
+    reads. str.splitlines() also splits at U+001C to U+001E, U+0085 and others, which would
+    check pieces of a line the consumer reads whole. As in docker-build's build-args, a line
+    holds no control character other than a tab; that error names the line by position, so
+    a build argument's value never reaches the log.
+    """
     if _skip(value):
         return None
     if meta := _shell_meta_error(value):
         return meta
-    for pair in (line.strip() for line in value.splitlines()):
+    for position, line in enumerate(re.split(r"\r\n|\r|\n", value), start=1):
+        pair = _trim(line)
         if not pair:
             continue
+        if _has_control(pair):
+            return f"line {position} holds a control character"
         if "=" not in pair:
             return f"invalid pair (expected KEY=VALUE): {pair}"
         key = pair.split("=", 1)[0]
@@ -306,19 +304,6 @@ def check_prefix(value: str) -> str | None:
     if re.fullmatch(r"[a-zA-Z0-9._-]+", value):
         return None
     return "may only contain letters, digits, and . _ -"
-
-
-def check_json_format(value: str) -> str | None:
-    """A well-formed JSON document."""
-    if _skip(value):
-        return None
-    import json
-
-    try:
-        json.loads(value)
-    except ValueError:
-        return "must be valid JSON"
-    return None
 
 
 def check_positive_integer(value: str) -> str | None:

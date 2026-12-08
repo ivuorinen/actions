@@ -5,13 +5,16 @@ from __future__ import annotations
 import re
 
 from .common import (
+    _comma_key_value_error,
     _enum,
     _enum_list,
     _file_path_error,
+    _has_control,
     _is_semver,
     _shell_meta_error,
     _skip,
     _strip_v,
+    _trim,
 )
 
 
@@ -99,20 +102,22 @@ def _docker_named_sources_error(value: str, *, contexts: bool) -> str | None:
         return None
     if meta := _shell_meta_error(value):
         return meta
-    if re.search(r"[\x00-\x08\x0a-\x1f\x7f]", value.strip()):
+    if _has_control(_trim(value)):
         return "must be a single line without control characters"
     # Only what the action's shell trim removes, so the entry checked is the entry used.
-    for entry in (part.strip(" \t\n\v\f\r") for part in value.split(",")):
+    for entry in (_trim(part) for part in value.split(",")):
         if entry and (error := _docker_entry_error(entry, contexts=contexts)):
             return error
     return None
 
 
-def check_docker_architectures(value: str) -> str | None:
-    """Comma-separated Docker build platforms (e.g. ``linux/amd64,linux/arm64``)."""
-    if _skip(value):
-        return None
-    allowed = (
+def _docker_platforms() -> tuple[str, ...]:
+    """The build platforms that architectures and platform-build-args accept.
+
+    A function rather than a constant: the generator copies functions, not constants, into
+    each validate.py.
+    """
+    return (
         "linux/amd64",
         "linux/arm64",
         "linux/arm/v7",
@@ -121,9 +126,54 @@ def check_docker_architectures(value: str) -> str | None:
         "linux/ppc64le",
         "linux/s390x",
     )
+
+
+def check_docker_architectures(value: str) -> str | None:
+    """Comma-separated Docker build platforms (e.g. ``linux/amd64,linux/arm64``)."""
+    if _skip(value):
+        return None
+    allowed = _docker_platforms()
     bad = _enum_list(value, allowed)
     if bad:
         return "unsupported platform(s): " + ", ".join(bad) + "; allowed: " + ", ".join(allowed)
+    return None
+
+
+def check_docker_platform_build_args(value: str) -> str | None:
+    """A JSON object from a build platform to that platform's own build arguments.
+
+    Each value is a string of comma-separated ``KEY=VALUE`` items in build-args' format, which
+    the action splits the same way (e.g. ``{"linux/arm64": "ARCH=arm64,LIB=aarch64"}``). A
+    platform named twice is refused, as the action would read only one of its values. A bad
+    key or item is named by its position, so neither it nor a build argument's value reaches
+    the log.
+    """
+    if _skip(value):
+        return None
+    import json
+
+    # The pairs as written, so an object is told from an array and a repeated key is seen.
+    def _pairs(pairs: list[tuple[str, object]]) -> tuple[str, list[tuple[str, object]]]:
+        return ("object", pairs)
+
+    try:
+        parsed = json.loads(value, object_pairs_hook=_pairs)
+    except ValueError:
+        return "must be a JSON object"
+    if not (isinstance(parsed, tuple) and parsed[0] == "object"):
+        return "must be a JSON object"
+    allowed = _docker_platforms()
+    seen: set[str] = set()
+    for position, (platform, items) in enumerate(parsed[1], start=1):
+        if platform not in allowed:
+            return f"key {position} is not a supported platform; allowed: " + ", ".join(allowed)
+        if platform in seen:
+            return f"key {position} names {platform} again"
+        seen.add(platform)
+        if not isinstance(items, str):
+            return f"the value for {platform} must be a string of KEY=VALUE items"
+        if error := _comma_key_value_error(items, ".*"):
+            return f"the value for {platform}: {error}"
     return None
 
 
@@ -258,7 +308,7 @@ def check_cache_config(value: str) -> str | None:
     if _skip(value):
         return None
     match = re.fullmatch(
-        r"type=([a-z0-9-]+)((?:,[a-z0-9._-]+=[A-Za-z0-9._~:;/@+=%#?&\[\] -]+)*)", value.strip()
+        r"type=([a-z0-9-]+)((?:,[a-z0-9._-]+=[A-Za-z0-9._~:;/@+=%#?&\[\] -]+)*)", _trim(value)
     )
     if not match:
         return "must be one spec, type=<backend>[,key=value...], on one line"

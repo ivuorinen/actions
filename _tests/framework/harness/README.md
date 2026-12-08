@@ -18,9 +18,10 @@ Sourced automatically by `_tests/unit/spec_helper.sh`.
   multi-line retry `command:` in `<root>/*/action.yml` not beginning with `set -eu`.
 - `list_retry_steps_without_bash <root>` — print `<action>: <step-name>` for each
   retry step in `<root>/*/action.yml` whose `with: shell` is not `bash`.
-- `mock_command <cmd> <argv-glob> <stdout> [exit=0]` — register a shell stub
-  for an external command. Glob is `fnmatch` against the joined argv. First
-  registered glob that matches wins.
+- `mock_command <cmd> <argv-glob> <stdout> [exit=0] [writes]` — register a shell
+  stub for an external command. Glob is `fnmatch` against the joined argv. First
+  registered glob that matches wins. `writes`, when given, is the content this
+  mock writes in place of `HARNESS_MOCK_WRITES_CONTENT` (see below).
 - `expect_output <key> <value>` — assert `key=value` is present as a whole
   line in `$GITHUB_OUTPUT`.
 - `expect_argv <cmd> <arg>...` — assert a mocked `<cmd>` received these exact
