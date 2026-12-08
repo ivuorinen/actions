@@ -122,6 +122,39 @@ The status should be failure
 Assert no_tools_left
 End
 
+# semantic-release loads a plugin that a local file named in extends lists from that file's
+# directory and the checkout, with require's resolution, which also reads NODE_PATH. The step's
+# script runs as the action writes it, with this spec's PATH rather than the harness's, which
+# holds no node, so the real node runs a stand-in script that prints the NODE_PATH it was given.
+node_path_seen() {
+  printf 'console.log(process.env.NODE_PATH);\n' >"${RUNNER_TEMP}/${TOOLS_DIR_NAME}/semantic_release.mjs"
+  TOOLS="${RUNNER_TEMP}/${TOOLS_DIR_NAME}" \
+    sh -c "$(yq -r '.runs.steps[] | select(.id == "semantic-release") | .run' "${ACTION_DIR}/action.yml")"
+}
+
+It "puts the prefix's packages on NODE_PATH, for the plugins a configuration's extends lists"
+unset NODE_PATH
+export RUNNER_OS=Linux
+When call node_path_seen
+The status should be success
+The output should equal "${RUNNER_TEMP}/${TOOLS_DIR_NAME}/node_modules"
+Assert no_tools_left
+End
+
+It "keeps a NODE_PATH the job sets, ahead of the prefix's packages"
+export NODE_PATH=/opt/modules RUNNER_OS=Linux
+When call node_path_seen
+The status should be success
+The output should equal "/opt/modules:${RUNNER_TEMP}/${TOOLS_DIR_NAME}/node_modules"
+End
+
+It "separates the NODE_PATH entries with ; on Windows, where Node.js splits it on ;"
+export NODE_PATH='C:\modules' RUNNER_OS=Windows
+When call node_path_seen
+The status should be success
+The output should equal "C:\\modules;${RUNNER_TEMP}/${TOOLS_DIR_NAME}/node_modules"
+End
+
 It "gives the script both tokens and the prefix the install step named"
 When call yq -r '.runs.steps[] | select(.id == "semantic-release") | .env | (.GITHUB_TOKEN, .NPM_TOKEN, .TOOLS)' "${ACTION_DIR}/action.yml"
 The line 1 of output should equal "\${{ inputs.github_token || github.token }}"

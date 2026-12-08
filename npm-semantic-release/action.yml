@@ -343,4 +343,15 @@ runs:
         command -v node >/dev/null 2>&1 || { echo "::error::node is required to run semantic-release"; exit 1; }
         command -v git >/dev/null 2>&1 || { echo "::error::git is required to run semantic-release"; exit 1; }
         trap 'rm -rf "${TOOLS:?}"' EXIT
+        # semantic-release loads a plugin that a local file named in the configuration's extends
+        # lists from that file's directory and then the checkout, with require's resolution, which
+        # reads NODE_PATH after every node_modules on the way. The prefix's packages go on it after
+        # any the job sets, as the replaced action added its own. Node.js splits NODE_PATH on ; on
+        # Windows and on : elsewhere.
+        case "${RUNNER_OS:-}" in
+          Windows) sep=';' ;;
+          *) sep=':' ;;
+        esac
+        NODE_PATH="${NODE_PATH:+${NODE_PATH}${sep}}${TOOLS:?}/node_modules"
+        export NODE_PATH
         node "${TOOLS:?}/semantic_release.mjs"
