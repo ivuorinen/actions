@@ -362,7 +362,11 @@ How this repository checks its own changes.
      security-scan's files, a workflow, a scanner config, an npm manifest or lock, or a Python lock, and on merge groups
    - jactionlint checks the workflow files
    - Gitleaks scans the commits for secrets
-   - Trivy scans the files for vulnerabilities, misconfigurations and secrets
+   - Trivy scans the files for vulnerabilities, misconfigurations and secrets. It leaves out the findings
+     `.trivyignore.yaml` lists, the file `trivy.yaml` names. Each exception covers named files and, for a
+     vulnerability, one package version, gives its reason, and has an expiry date, from which the scan reports the
+     finding again. On a pull request both files come from the base commit, so an exception merges before the change
+     it covers; a pull request that changes `action-security.yml` or security-scan still runs the scan as it has them
    - Fails on a critical finding, on another failed check such as a jactionlint finding, or when the scan did not
      finish, and writes the result to the job summary
    - On a pull request from this repository, keeps the result in one comment that each run updates, marked cleared

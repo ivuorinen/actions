@@ -1,8 +1,13 @@
 ---
 # Trivy reads this from the directory security-scan runs it in: the checkout, or on a pull request
-# or in a merge group the base commit's tree, so a pull request cannot change its own scan. Trivy
-# finds Python dependencies only in files named as pip names them; the hash-locked lists the
-# actions install from are requirements.lock.txt, so this pattern makes them part of the scan.
+# or in a merge group the base commit's tree, so a pull request's own copy of this file does not
+# change its scan; a pull request that changes action-security.yml or security-scan still runs the
+# scan as it has them. Trivy finds Python dependencies only in files named as pip names them; the
+# hash-locked lists the actions install from are requirements.lock.txt, so this pattern makes them
+# part of the scan.
 scan:
   file-patterns:
     - 'pip:requirements\.lock\.txt'
+# The findings the scan leaves out, each for named files and, for a vulnerability, one package
+# version, with its reason and an expiry date. Trivy reads the file as YAML because of its extension.
+ignorefile: .trivyignore.yaml
