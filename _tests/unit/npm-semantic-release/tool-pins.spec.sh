@@ -1,7 +1,7 @@
 #!/usr/bin/env shellspec
-# npm-semantic-release activates pinned package managers and tells the upstream action which
-# semantic-release to install: with no semantic_version it installs the newest one. The
-# corepack mock matches only the exact spec, so a floating one exits 127 and fails the example.
+# npm-semantic-release activates pinned package managers and installs semantic-release, its
+# plugins and @actions/core from its own lock. The corepack mock matches only the exact spec,
+# so a floating one exits 127 and fails the example.
 
 Describe "npm-semantic-release tool pins"
 ACTION_DIR="${PROJECT_ROOT}/npm-semantic-release"
@@ -34,12 +34,39 @@ End
 
 # bun-install/install.spec.sh tests the Install Bun step.
 
-It "passes semantic-release's pinned version to the upstream action"
-The contents of file "${ACTION_DIR}/action.yml" should include 'semantic_version: ${{ env.SEMANTIC_RELEASE_VERSION }}'
+Describe "lock"
+It "pins semantic-release, each plugin and @actions/core exactly"
+When call jq -r '.dependencies | to_entries[] | "\(.key)@\(.value)"' "${ACTION_DIR}/package.json"
+The line 1 of output should match pattern "@actions/core@[0-9]*.[0-9]*.[0-9]*"
+The line 2 of output should match pattern "@semantic-release/changelog@[0-9]*.[0-9]*.[0-9]*"
+The line 3 of output should match pattern "@semantic-release/git@[0-9]*.[0-9]*.[0-9]*"
+The line 4 of output should match pattern "conventional-changelog-conventionalcommits@[0-9]*.[0-9]*.[0-9]*"
+The line 5 of output should match pattern "semantic-release@[0-9]*.[0-9]*.[0-9]*"
+The lines of output should equal 5
+The output should not include "^"
+The output should not include "~"
 End
 
-It "falls back to the pinned plugin only when the caller names none"
-The contents of file "${ACTION_DIR}/action.yml" should include \
-  "extra_plugins: \${{ inputs.extra_plugins || format('conventional-changelog-conventionalcommits@{0}', env.CONVENTIONAL_COMMITS_VERSION) }}"
+# The npm CLI, which @semantic-release/npm needs, bundles its dependencies in its tarball;
+# eslint-lint/lockfile.spec.sh shows how the check takes a bundled package.
+It "is complete, with integrity hashes and no install scripts"
+When call package_lock_problems "${ACTION_DIR}"
+The status should be success
+The output should equal ""
+End
+
+# conventional-changelog-conventionalcommits 10 needs conventional-changelog-writer 9, and the
+# notes generator semantic-release locks reads with writer 8, which the preset's 9 is for.
+# Neither package names the other, so npm ls cannot see a mismatch: a bump of either fails here
+# until a person moves both.
+locked_majors() {
+  jq -r '.packages | [.["node_modules/conventional-changelog-writer"], .["node_modules/conventional-changelog-conventionalcommits"]]
+    | map(.version | split(".")[0]) | join(" ")' "${ACTION_DIR}/package-lock.json"
+}
+
+It "keeps the conventionalcommits preset on the major the locked changelog writer reads"
+When call locked_majors
+The output should equal "8 9"
+End
 End
 End

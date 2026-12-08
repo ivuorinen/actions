@@ -30,16 +30,22 @@ inputs:
     required: false
     default: 'https://registry.npmjs.org/'
   node-version:
-    description: 'Node.js version to use when .nvmrc is not present.'
+    description: >-
+      Node.js version to use when .nvmrc is not present. semantic-release runs on the Node.js the action sets up, from
+      .nvmrc or this input, and the step fails before any release on a version outside semantic-release's engines range.
     required: false
     default: '24'
   extra_plugins:
     description: >-
       Extra semantic-release plugins: npm package specs (name or name@version) separated by whitespace or newlines.
-      Version ranges can use ^ or ~, but not > or <. Empty: conventional-changelog-conventionalcommits at the version
-      pinned in this action. semantic-release-action installs semantic-release and these plugins with npm in its own
-      directory, running their install scripts, in the step that holds both tokens. The plugins, and any package its
-      lock file does not hold, come from the registry unlocked.
+      Version ranges can use ^ or ~, but not > or <. semantic-release, its default plugins, @semantic-release/changelog,
+      @semantic-release/git, conventional-changelog-conventionalcommits and @actions/core, which sets the outputs,
+      install from this action's package-lock.json, at their locked versions and integrity hashes, with no install
+      scripts. These plugins install after them into the same directory, in a step that holds neither the GitHub nor the
+      npm token: from the registry unlocked, also with no install scripts, and a version one needs, or a spec naming a
+      locked package, can replace a locked package's. semantic-release loads plugins from that directory before the
+      repository's own, in the step that holds both tokens. With id-token: write, any step of the job can request an OIDC
+      token, these two included.
     required: false
     default: ''
 
@@ -276,21 +282,65 @@ runs:
             ;;
         esac
 
-    # timeout-minutes is set at the calling workflow level
-    # semantic-release-action installs semantic-release and the plugins itself, with npm in its own
-    # directory and running their install scripts, as extra_plugins says; that install is its own.
+    # semantic-release with its default plugins, @semantic-release/changelog and @semantic-release/git,
+    # which cycjimmy/semantic-release-action shipped when it ran the release,
+    # conventional-changelog-conventionalcommits, and @actions/core, which the release script sets
+    # the outputs with, come from this action's package-lock.json: npm ci installs each package at
+    # its locked version and integrity hash, with no lifecycle scripts, into a new prefix under
+    # RUNNER_TEMP, outside the checkout, beside the release script, which imports them from there.
+    # compress-images runs its script from the action instead, but @actions/core, which has only
+    # an import entry, resolves from a module's own directory and from no path. package.json keeps
+    # conventional-changelog-conventionalcommits at 9: 10 needs conventional-changelog-writer 9, and
+    # semantic-release 25's notes generator uses 8. The plugins extra_plugins names install after
+    # it into the same prefix, where semantic-release looks for a plugin before the checkout:
+    # unlocked, also with no lifecycle scripts. The validator splits that list at the white space
+    # it trims, which tr turns into spaces here, and passes no spec npm could read as an option.
+    # The step holds neither the GitHub nor the npm token; with id-token: write, any step of the
+    # job can request an OIDC token, this one included.
+    - name: Install semantic-release
+      id: install-semantic-release
+      shell: sh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        EXTRA_PLUGINS: ${{ inputs.extra_plugins }}
+      run: |
+        set -eu
+        command -v npm >/dev/null 2>&1 || { echo "::error::npm is required to install semantic-release"; exit 1; }
+        command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to create the install prefix"; exit 1; }
+        tools=$(mktemp -d "${RUNNER_TEMP:?}/npm-semantic-release-tools.XXXXXX")
+        # The release step removes the prefix once it has run; a failed install removes it here.
+        trap '[ "$?" -eq 0 ] || rm -rf "$tools"' EXIT
+        cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$ACTION_PATH/semantic_release.mjs" "$tools/"
+        npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+        plugins=$(printf '%s' "$EXTRA_PLUGINS" | tr '\t\n\v\f\r' '     ')
+        # A spec can hold *, which the shell would otherwise expand. The loop adds each word as
+        # set -- $plugins would, without the unquoted expansion shellcheck reports (SC2086).
+        set -f
+        set --
+        for plugin in $plugins; do
+          set -- "$@" "$plugin"
+        done
+        set +f
+        if [ "$#" -gt 0 ]; then
+          npm install --prefix "$tools" --no-save --ignore-scripts --no-audit --no-fund -- "$@"
+        fi
+        printf 'tools=%s\n' "$tools" >> "$GITHUB_OUTPUT"
+
+    # semantic_release.mjs runs semantic-release through its JavaScript API, from the prefix the
+    # step above filled, since the API returns the release it made, and sets the outputs with
+    # @actions/core. semantic-release runs on the Node.js the action set up, which the script
+    # first checks against semantic-release's engines range, as semantic-release's command line
+    # does. timeout-minutes is set at the calling workflow level.
     - name: Run Semantic Release
       id: semantic-release
-      uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
-      with:
-        # With no semantic_version the upstream action installs the newest release.
-        semantic_version: ${{ env.SEMANTIC_RELEASE_VERSION }}
-        extra_plugins: ${{ inputs.extra_plugins || format('conventional-changelog-conventionalcommits@{0}', env.CONVENTIONAL_COMMITS_VERSION) }}
+      shell: sh
       env:
+        TOOLS: ${{ steps.install-semantic-release.outputs.tools }}
         GITHUB_TOKEN: ${{ inputs.github_token || github.token }}
         NPM_TOKEN: ${{ inputs.npm_token }}
-        # renovate: datasource=npm depName=semantic-release
-        SEMANTIC_RELEASE_VERSION: '25.0.9'
-        # v10 needs conventional-changelog-writer 9; semantic-release 25's notes generator uses 8.
-        # renovate: datasource=npm depName=conventional-changelog-conventionalcommits
-        CONVENTIONAL_COMMITS_VERSION: '9.3.1'
+      run: |
+        set -eu
+        command -v node >/dev/null 2>&1 || { echo "::error::node is required to run semantic-release"; exit 1; }
+        command -v git >/dev/null 2>&1 || { echo "::error::git is required to run semantic-release"; exit 1; }
+        trap 'rm -rf "${TOOLS:?}"' EXIT
+        node "${TOOLS:?}/semantic_release.mjs"

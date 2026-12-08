@@ -26,12 +26,15 @@ case "$FILE_PATH" in
   shellcheck "$FILE_PATH" 2>&1 || true
   ;;
 # --no-install: the prettier package-lock.json pins (make install-tools), never a version npx
-# would fetch for itself.
-*.yml | *.yaml | *.json)
-  npx --no-install prettier --write "$FILE_PATH" 2>/dev/null || true
-  ;;
-*.md)
-  npx --no-install prettier --write "$FILE_PATH" 2>/dev/null || true
+# would fetch for itself. prettier finds its config from the file, but reads .prettierignore
+# in the directory it runs in, so it runs from the file's own checkout: a worktree outside the
+# project directory has its own, and from anywhere else prettier formats a file it ignores.
+*.yml | *.yaml | *.json | *.md)
+  root=.
+  if command -v git >/dev/null 2>&1; then
+    root=$(git -C "$(dirname -- "$FILE_PATH")" rev-parse --show-toplevel 2>/dev/null) || root=.
+  fi
+  (cd "$root" && npx --no-install prettier --write "$FILE_PATH") 2>/dev/null || true
   ;;
 esac
 

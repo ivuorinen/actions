@@ -92,7 +92,8 @@ End
 
 # npm installs the tree a package's own shrinkwrap names rather than this lock's entries,
 # links a folder rather than installing a tarball, and takes a bundled package from
-# another's tarball, so none of them is held to the checks above.
+# another's tarball, so none of them is held to the checks above. levn, marked bundled at
+# the top level, is in no package's tarball.
 It "reports an entry with a shrinkwrap of its own, a link, or a bundled package"
 mkdir -p flagged
 cp "${ACTION_DIR}/package.json" flagged/package.json
@@ -112,6 +113,90 @@ The status should be success
 The stdout should include "has a shrinkwrap of its own: node_modules/lodash"
 The stdout should include "is a link, not a package: node_modules/utf8"
 The stdout should include "is bundled in another package: node_modules/levn"
+End
+
+# bundle MODE: a copy of the lock in bundled/, in which levn ships prelude-ls and type-check,
+# which needs prelude-ls too, in its tarball, as npm writes a bundled package: no hash or
+# tarball of its own. levn's bundleDependencies list both ("listed") or type-check alone
+# ("needed"); or levn's entry has no hash ("unhashed"), names a tarball elsewhere
+# ("elsewhere"), or lists neither ("unlisted"); or the bundled prelude-ls names a tarball
+# ("own-tarball") or keeps a hash ("own-hash") of its own.
+bundle() {
+  mkdir -p bundled
+  cp "${ACTION_DIR}/package.json" bundled/package.json
+  python3 - "${ACTION_DIR}/package-lock.json" bundled/package-lock.json "$1" <<'PY'
+import json
+import sys
+
+lock = json.load(open(sys.argv[1], encoding="utf-8"))
+packages = lock["packages"]
+mode = sys.argv[3]
+levn = packages["node_modules/levn"]
+for name in ("prelude-ls", "type-check"):
+    entry = {k: v for k, v in packages[f"node_modules/{name}"].items() if k not in ("integrity", "resolved")}
+    packages[f"node_modules/levn/node_modules/{name}"] = dict(entry, inBundle=True)
+levn["bundleDependencies"] = {"needed": ["type-check"], "unlisted": []}.get(mode, ["prelude-ls", "type-check"])
+if mode == "unhashed":
+    del levn["integrity"]
+if mode == "elsewhere":
+    levn["resolved"] = "https://example.com/levn.tgz"
+if mode == "own-tarball":
+    packages["node_modules/levn/node_modules/prelude-ls"]["resolved"] = "https://example.com/prelude-ls.tgz"
+if mode == "own-hash":
+    packages["node_modules/levn/node_modules/prelude-ls"]["integrity"] = packages["node_modules/prelude-ls"]["integrity"]
+json.dump(lock, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+  package_lock_problems bundled
+}
+
+# npm ci checks a bundled package's files against the hash of the tarball that holds them, so
+# one is held to no check of its own when the bundling package's entry has a hash and a
+# registry tarball this check reads, and bundles it: its bundleDependencies list it, or a
+# package they list needs it. The npm CLI, which @semantic-release/npm needs, bundles its
+# dependencies so, theirs included.
+Describe "a package bundled in a hashed registry tarball"
+Parameters
+"listed"
+"needed"
+End
+
+It "is complete when levn's bundleDependencies hold it or what needs it ($1)"
+When call bundle "$1"
+The status should be success
+The stdout should equal ""
+End
+End
+
+# Otherwise npm installs files no hash this check reads covers, or a package the tarball's
+# own manifest does not bundle.
+Describe "a package bundled in a tarball the check cannot vouch for"
+Parameters
+"unhashed" "no sha512 integrity hash: node_modules/levn"
+"elsewhere" "not resolved to https://registry.npmjs.org/levn/-/levn-"
+"unlisted" "is bundled in another package: node_modules/levn/node_modules/type-check"
+End
+
+It "is reported when levn's entry is $1"
+When call bundle "$1"
+The status should be success
+The stdout should include "$2"
+The stdout should include "is bundled in another package: node_modules/levn/node_modules/prelude-ls"
+End
+End
+
+# npm writes no tarball or hash for a bundled entry, so one with either is not an entry npm
+# wrote.
+Describe "a bundled package with a tarball or hash of its own"
+Parameters
+"own-tarball"
+"own-hash"
+End
+
+It "is reported though levn's entry vouches for it ($1)"
+When call bundle "$1"
+The status should be success
+The stdout should equal "bundled with a tarball or hash of its own: node_modules/levn/node_modules/prelude-ls"
+End
 End
 
 # The tarball is built from the entry's path and version, so an entry naming another package

@@ -88,10 +88,13 @@ def check_node_version(value: str) -> str | None:
 def check_npm_spec_list(value: str) -> str | None:
     """Whitespace- or newline-separated npm specs: name, @scope/name, optional @version.
 
-    This is how cycjimmy/semantic-release-action splits ``extra_plugins``. Its v6 hands the list
-    to a shell, so the pattern is ASCII-only and leaves out ``<`` and ``>``. It stays separate
-    from ``plugin_list``, whose pattern prettier-lint relies on. A spec npm would read as a
-    tarball on disk is refused, as there.
+    npm-semantic-release turns each white-space character ``_trim`` removes into a space, splits
+    ``extra_plugins`` there and passes each spec to npm as an argument of its own; for a value
+    this check passes, that gives the specs it reads, as no spec holds such a character. A spec
+    starts with a letter, a digit or a scope's ``@``, so npm cannot read one as an option. The
+    pattern is ASCII-only and leaves out ``<`` and ``>``, as the input's description says. It
+    stays separate from ``plugin_list``, whose pattern prettier-lint relies on. A spec npm would
+    read as a tarball on disk is refused, as there.
     """
     if _skip(value):
         return None

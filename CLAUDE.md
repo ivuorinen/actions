@@ -176,13 +176,17 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
   the `uv pip compile` command in the lock's header from the repo root
 - Node tools an action installs itself come from its own `package-lock.json`, with `npm ci --ignore-scripts` into a
   `mktemp -d` prefix under `RUNNER_TEMP`. A tool it runs is the file its own `package.json` names as its bin, marked
-  executable and run by path, not through `node_modules/.bin`, whose links follow the lock's unhashed `bin` field. Edit
-  the action's `package.json`, then run `npm install --package-lock-only --ignore-scripts` in its directory. Renovate
-  bumps the `package.json` pins and their lock entries, and a Dependabot security update bumps a locked package with a
-  known vulnerability; the rest of the lock moves only with those, or with an `overrides` entry in `package.json`, such
-  as eslint-lint's. A third-party action's own installs are its own. A version the caller names in an input such as
-  `eslint-version` is not in the lock: it installs unlocked, with `--ignore-scripts`, into a prefix of its own, and the
-  input's description says so
+  executable and run by path, not through `node_modules/.bin`, whose links follow the lock's unhashed `bin` field, or a
+  package a script of the action loads from the prefix, as compress-images loads sharp and npm-semantic-release
+  semantic-release's API and `@actions/core`, from a copy of its script in the prefix, since `@actions/core` has only
+  an `import` entry. Edit the action's `package.json`, then run `npm install --package-lock-only --ignore-scripts`
+  in its directory. Renovate bumps the `package.json` pins and their lock entries, and a Dependabot security update
+  bumps a locked package with a known vulnerability; the rest of the lock moves only with those, or with an
+  `overrides` entry in `package.json`, such as eslint-lint's. A third-party action's own installs are its own. A
+  version the caller names in an input such as `eslint-version` is not in the lock: it installs unlocked, with
+  `--ignore-scripts`, into a prefix of its own, and the input's description says so. The plugins npm-semantic-release's
+  `extra_plugins` names install the same way into semantic-release's prefix after the lock, where semantic-release
+  finds them; prettier-lint's `plugins` install into the repository, with its own package manager
 - A repository's Node dependencies, which an action installs only for a tool to read, install with no lifecycle
   scripts, hooks or builds through `install_node_dependencies.sh`, the same file in pr-lint, eslint-lint and
   prettier-lint

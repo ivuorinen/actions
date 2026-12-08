@@ -169,6 +169,35 @@ End
 
 End
 
+Describe "prettier"
+# prettier reads .prettierignore in the directory it runs in. A stub npx prints where it ran.
+before_prettier() {
+  TMPBIN="${SHELLSPEC_TMPBASE}/prettier-bin"
+  mkdir -p "$TMPBIN"
+  printf '#!/bin/sh\nprintf "npx ran in %%s: %%s\\n" "$PWD" "$*"\n' >"$TMPBIN/npx"
+  chmod +x "$TMPBIN/npx"
+}
+BeforeEach 'before_prettier'
+
+run_hook_with_npx() {
+  printf '%s' "$(make_input "$1")" | PATH="$TMPBIN:$PATH" sh "$HOOK" 2>&1
+}
+
+It "runs from the checkout of the file it formats, a worktree outside the project included"
+checkout="${SHELLSPEC_TMPBASE}/prettier-checkout"
+mkdir -p "$checkout/.github"
+git init -q "$checkout"
+: >"$checkout/.github/renovate.json"
+When call run_hook_with_npx "$checkout/.github/renovate.json"
+The output should equal "npx ran in $(git -C "$checkout" rev-parse --show-toplevel): --no-install prettier --write $checkout/.github/renovate.json"
+End
+
+It "runs from the current directory for a file in no checkout"
+When call run_hook_with_npx "/nonexistent-dir/notes.md"
+The output should equal "npx ran in $PWD: --no-install prettier --write /nonexistent-dir/notes.md"
+End
+End
+
 Describe "jactionlint is called for action.yml files"
 
 Context "when jactionlint is available"

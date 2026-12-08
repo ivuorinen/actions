@@ -53,7 +53,7 @@
       "automerge": false
     },
     {
-      "description": "biome-lint, compress-images, eslint-lint and prettier-lint install these npm locks with npm ci and run them on callers' code or images, so a bump needs a person to look at it.",
+      "description": "These actions run their npm locks on callers' code or images, npm-semantic-release with callers' release tokens, so a bump needs a person to look at it.",
       "matchManagers": [
         "npm"
       ],
@@ -61,6 +61,7 @@
         "biome-lint/package.json",
         "compress-images/package.json",
         "eslint-lint/package.json",
+        "npm-semantic-release/package.json",
         "prettier-lint/package.json"
       ],
       "automerge": false

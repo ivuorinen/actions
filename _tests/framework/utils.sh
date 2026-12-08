@@ -183,11 +183,13 @@ PY
 # package, a name other than its path's, a version other than X.Y.Z with an optional
 # pre-release and build, no 64-byte sha512 integrity hash, a resolved URL other than its
 # package and version's tarball on registry.npmjs.org (npm ci installs the tarball an
-# entry names, whatever its path), an install script, a shrinkwrap of its own, a link or a
-# bundled package, nothing in the lock requiring it, and a dependency (such as one of
-# Biome's platform binaries) that is no package's name or that the lock does not hold
-# where Node would look. By npm ls: a locked version outside the range the package that
-# needs it declares. Fails when the check cannot run, as without npm or the kit.
+# entry names, whatever its path), an install script, a shrinkwrap of its own, a link, a
+# bundled package whose bundling package's entry has no such hash and tarball or does not
+# list it, or that has a hash or tarball of its own, nothing in the lock requiring it, and a
+# dependency (such as one of Biome's platform binaries) that is no package's name or that
+# the lock does not hold where Node would look. By npm ls: a locked version outside the
+# range the package that needs it declares. Fails when the check cannot run, as without
+# npm or the kit.
 package_lock_problems() {
   command -v npm >/dev/null 2>&1 || {
     echo "npm is required to check the lock" >&2
@@ -265,40 +267,6 @@ if packages.get("", {}).get("dependencies", {}) != wanted:
 for name, spec in wanted.items():
     if packages.get(f"node_modules/{name}", {}).get("version") != spec:
         print(f"the lock does not install {name}@{spec}")
-for path, entry in packages.items():
-    if not path:
-        continue
-    names = package_names(path)
-    if names is None:
-        print(f"not a path npm writes for a package: {path}")
-        continue
-    if len(sha512_digest(str(entry.get("integrity") or ""))) != 64:
-        print(f"no sha512 integrity hash: {path}")
-    # npm runs no install script under --ignore-scripts, installs the tree a package's own
-    # shrinkwrap names rather than this lock's entries, links a folder rather than installing
-    # a tarball, and takes a bundled package from another's tarball rather than its entry.
-    for flag, problem in (
-        ("hasInstallScript", "has an install script"),
-        ("hasShrinkwrap", "has a shrinkwrap of its own"),
-        ("link", "is a link, not a package"),
-        ("inBundle", "is bundled in another package"),
-    ):
-        if entry.get(flag):
-            print(f"{problem}: {path}")
-    # npm writes "name" only for an alias, a package installed under another's name, and npm
-    # ls checks a version against its range but never the name. The tarball below is the
-    # path's package, so an entry naming another, or a version that could hold a path, is
-    # reported.
-    name = names[-1]
-    if entry.get("name", name) != name:
-        print(f"named {entry['name']} at another package's path: {path}")
-    version = str(entry.get("version") or "")
-    if not plain_version(version):
-        print(f"not a version: {path}@{version}")
-        continue
-    tarball = f"https://registry.npmjs.org/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
-    if entry.get("resolved") != tarball:
-        print(f"not resolved to {tarball}: {path}")
 
 
 def resolve(path, name):
@@ -313,6 +281,109 @@ def resolve(path, name):
             return None
         cut = base.rfind("/node_modules/")
         base = base[:cut] if cut >= 0 else ""
+
+
+def tarball_url(name, version):
+    """The registry.npmjs.org tarball of a package's version, which npm ci installs for an
+    entry that names it, whatever the entry's path."""
+    return f"https://registry.npmjs.org/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
+
+
+def bundling_package(path):
+    """The lock path of the package whose tarball holds the bundled entry at path: the nearest
+    package above it that is not bundled itself, or None when there is none."""
+    base = path
+    while (cut := base.rfind("/node_modules/")) >= 0:
+        base = base[:cut]
+        if not packages.get(base, {}).get("inBundle"):
+            return base if base in packages else None
+    return None
+
+
+def bundled_by(owner):
+    """The lock paths of the bundled packages the package at owner ships in its tarball: each
+    one its bundleDependencies lists, and each bundled one those need, as Node finds them."""
+    listed = packages[owner].get("bundleDependencies")
+    queue = [owner] if isinstance(listed, list) else []
+    found = set()
+    while queue:
+        path = queue.pop()
+        needs = listed if path == owner else (
+            name
+            for kind in ("dependencies", "optionalDependencies")
+            for name in packages[path].get(kind, {})
+        )
+        for name in needs:
+            dep = resolve(path, name) if package_name(name) else None
+            if dep is not None and dep not in found and packages[dep].get("inBundle"):
+                found.add(dep)
+                queue.append(dep)
+    return found
+
+
+def hashed_bundle(path):
+    """Whether the bundled entry at path comes from a tarball this check reads the hash of:
+    the bundling package's entry has a 64-byte sha512 hash and its own registry.npmjs.org
+    tarball, and bundles the package, which its bundleDependencies list or a package they
+    list needs."""
+    owner = bundling_package(path)
+    owner_names = package_names(owner) if owner is not None else None
+    if owner_names is None:
+        return False
+    entry = packages[owner]
+    version = str(entry.get("version") or "")
+    return (
+        len(sha512_digest(str(entry.get("integrity") or ""))) == 64
+        and plain_version(version)
+        and entry.get("resolved") == tarball_url(owner_names[-1], version)
+        and path in bundled_by(owner)
+    )
+
+
+for path, entry in packages.items():
+    if not path:
+        continue
+    names = package_names(path)
+    if names is None:
+        print(f"not a path npm writes for a package: {path}")
+        continue
+    # npm takes a bundled package from the tarball of the package that bundles it, which npm ci
+    # checks against that package's hash, not from the bundled package's own entry, which has
+    # no hash or tarball. One is reported unless the bundling package's entry has a hash and a
+    # tarball this check reads and lists it: the npm CLI, which @semantic-release/npm needs,
+    # bundles its dependencies so. npm writes no hash or tarball for a bundled entry, so one
+    # with either is not an entry npm wrote, and is reported.
+    bundled = bool(entry.get("inBundle"))
+    if bundled and not hashed_bundle(path):
+        print(f"is bundled in another package: {path}")
+    if bundled and ("resolved" in entry or "integrity" in entry):
+        print(f"bundled with a tarball or hash of its own: {path}")
+    if not bundled and len(sha512_digest(str(entry.get("integrity") or ""))) != 64:
+        print(f"no sha512 integrity hash: {path}")
+    # npm runs no install script under --ignore-scripts, installs the tree a package's own
+    # shrinkwrap names rather than this lock's entries, and links a folder rather than
+    # installing a tarball.
+    for flag, problem in (
+        ("hasInstallScript", "has an install script"),
+        ("hasShrinkwrap", "has a shrinkwrap of its own"),
+        ("link", "is a link, not a package"),
+    ):
+        if entry.get(flag):
+            print(f"{problem}: {path}")
+    # npm writes "name" only for an alias, a package installed under another's name, and npm
+    # ls checks a version against its range but never the name. The tarball below is the
+    # path's package, so an entry naming another, or a version that could hold a path, is
+    # reported.
+    name = names[-1]
+    if entry.get("name", name) != name:
+        print(f"named {entry['name']} at another package's path: {path}")
+    version = str(entry.get("version") or "")
+    if not plain_version(version):
+        print(f"not a version: {path}@{version}")
+        continue
+    tarball = tarball_url(name, version)
+    if not bundled and entry.get("resolved") != tarball:
+        print(f"not resolved to {tarball}: {path}")
 
 
 # A dependency's name is a path below its parent's, so one that is no package's could have
