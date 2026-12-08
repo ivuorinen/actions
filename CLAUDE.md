@@ -121,7 +121,7 @@ Repository (release-monthly, sync-labels, stale, compress-images, codeql-analysi
 
 - `.github/workflows/new-release.yml` creates the day's release and its tag at 21:00 UTC when `main` has commits since
   the latest tag
-- `make release [VERSION=vYYYY.MM.DD]` - Create release (auto-generates version from date if omitted)
+- `make release [VERSION=vYYYY.MM.DD] [YES=1]` - Create the release tag (version from the UTC date if omitted)
 - One CalVer tag per release (vYYYY.MM.DD), not moved once published, and no floating major or minor tags.
   The `v2025` and `v2025.11` tags from an earlier release process stay frozen at the v2025.11.23 release, and
   `v2025.10` at v2025.10.26; tags in other formats, such as `25.11.24` and `v25.11.26`, come from earlier release

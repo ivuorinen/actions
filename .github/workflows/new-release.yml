@@ -31,7 +31,8 @@ jobs:
         run: |
           set -eu
 
-          VERSION="v$(date '+%Y.%m.%d')"
+          # The UTC date, the clock make release takes its default version from too.
+          VERSION="v$(date -u '+%Y.%m.%d')"
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
 
           # Check if release already exists

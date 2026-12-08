@@ -1,6 +1,6 @@
-#!/bin/sh
-# Shared functions and utilities for _tools/ scripts
-# This file is sourced by other scripts, not executed directly
+# shellcheck shell=sh
+# Shared functions for the _tools/ release scripts. They source this file after their own
+# set -eu, so it has no shebang, no exec bit and no options of its own.
 
 # Colors, for the functions here and the scripts that source this file
 RED='\033[0;31m'
@@ -36,53 +36,6 @@ validate_version() {
 
   # Validate day (01-31)
   if [ "$day" -lt 1 ] || [ "$day" -gt 31 ]; then
-    return 1
-  fi
-
-  return 0
-}
-
-# Validate major version format: vYYYY
-validate_major_version() {
-  version="$1"
-
-  # Check format: vYYYY using grep
-  if ! echo "$version" | grep -qE '^v[0-9]{4}$'; then
-    return 1
-  fi
-
-  # Extract year
-  year="${version#v}"
-
-  # Validate year (2020-2099)
-  if [ "$year" -lt 2020 ] || [ "$year" -gt 2099 ]; then
-    return 1
-  fi
-
-  return 0
-}
-
-# Validate minor version format: vYYYY.MM (zero-padded)
-validate_minor_version() {
-  version="$1"
-
-  # Check format: vYYYY.MM (require zero-padding) using grep
-  if ! echo "$version" | grep -qE '^v[0-9]{4}\.[0-9]{2}$'; then
-    return 1
-  fi
-
-  # Extract components
-  version_no_v="${version#v}"
-  year=$(echo "$version_no_v" | cut -d'.' -f1)
-  month=$(echo "$version_no_v" | cut -d'.' -f2)
-
-  # Validate year (2020-2099)
-  if [ "$year" -lt 2020 ] || [ "$year" -gt 2099 ]; then
-    return 1
-  fi
-
-  # Validate month (01-12)
-  if [ "$month" -lt 1 ] || [ "$month" -gt 12 ]; then
     return 1
   fi
 
@@ -130,41 +83,27 @@ check_tag_exists() {
   return 1
 }
 
-# Prompt user for yes/no confirmation
+# Ask origin for a tag: return 0 when origin has it, 1 when it does not, and 2 when origin cannot
+# be asked. A tag on origin is published, and without an answer it may be.
+# Usage: tag_on_origin "v2025.11.01" || state=$?
+tag_on_origin() {
+  found=$(git ls-remote --tags origin "refs/tags/$1") || return 2
+  [ -n "$found" ]
+}
+
+# Prompt user for yes/no confirmation; anything but y or yes is No.
 # Usage: if prompt_confirmation "Continue?"; then ...; fi
 prompt_confirmation() {
   prompt_text="${1:-Continue?}"
-  timeout_seconds="${2:-30}"
 
-  # Check if stdin is a TTY (interactive terminal)
+  # Without a terminal nobody can answer, so that is No as well.
   if [ ! -t 0 ]; then
     msg_error "Non-interactive session detected - cannot prompt for confirmation"
     return 1
   fi
 
-  # Check if timeout command is available for optional timeout support
-  if command -v timeout >/dev/null 2>&1; then
-    printf '%s [y/N] (timeout in %ss) ' "$prompt_text" "$timeout_seconds"
-
-    # Create a temporary file to store the response
-    _temp_response=$(mktemp) || return 1
-
-    # Use timeout with --foreground to allow reading from TTY
-    # Write response to temp file instead of trying to capture in command substitution
-    if timeout --foreground "$timeout_seconds" sh -c "read -r r && printf '%s' \"\$r\" > '$_temp_response'" 2>/dev/null; then
-      response=$(cat "$_temp_response")
-      rm -f "$_temp_response"
-    else
-      rm -f "$_temp_response"
-      printf '\n'
-      msg_warn "Confirmation timeout - defaulting to No"
-      return 1
-    fi
-  else
-    # No timeout available - plain read
-    printf '%s [y/N] ' "$prompt_text"
-    read -r response || return 1
-  fi
+  printf '%s [y/N] ' "$prompt_text"
+  read -r response || return 1
 
   case "$response" in
   [yY] | [yY][eE][sS])
@@ -182,11 +121,6 @@ prompt_confirmation() {
 # msg_error "message" - Print error message in red with ✗ symbol to stderr
 msg_error() {
   printf '%s✗ %s%s\n' "$RED" "$1" "$NC" >&2
-}
-
-# msg_success "message" - Print success message in green with ✓ symbol
-msg_success() {
-  printf '%s✓ %s%s\n' "$GREEN" "$1" "$NC"
 }
 
 # msg_done "message" - Print completion message in green with ✅ symbol
@@ -209,22 +143,12 @@ msg_item() {
   printf '  %s✓%s %s\n' "$GREEN" "$NC" "$1"
 }
 
-# msg_notice "message" - Print indented notice with ℹ in blue
-msg_notice() {
-  printf '  %sℹ%s %s\n' "$BLUE" "$NC" "$1"
-}
-
 # msg_plain "color" "message" - Print plain colored message (no symbol)
 # Usage: msg_plain "$YELLOW" "=== BANNER ==="
 msg_plain() {
   color="$1"
   message="$2"
   printf '%s%s%s\n' "$color" "$message" "$NC"
-}
-
-# Get the directory where the calling script is located
-get_script_dir() {
-  cd "$(dirname -- "$1")" && pwd
 }
 
 # Check if git is available
@@ -239,14 +163,4 @@ require_git() {
     printf 'Please install git to use this script.\n' >&2
     exit 1
   fi
-}
-
-# Create temp file with error checking
-safe_mktemp() {
-  _temp_file=""
-  if ! _temp_file=$(mktemp); then
-    msg_error "Failed to create temp file"
-    exit 1
-  fi
-  printf '%s' "$_temp_file"
 }

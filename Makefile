@@ -230,39 +230,42 @@ fix-local-refs-dry: ## Preview local action reference fixes (dry run)
 	fi
 
 # Version management targets
-release: ## Create a new release with a CalVer tag (usage: make release [VERSION=v2025.10.18])
-	@VERSION_TO_USE=$$(if [ -n "$(VERSION)" ]; then echo "$(VERSION)"; else date +v%Y.%m.%d; fi); \
-	echo "$(BLUE)🚀 Creating release $$VERSION_TO_USE...$(RESET)"; \
-	sh _tools/release.sh "$$VERSION_TO_USE"
+# The version a release gets when VERSION names none: today's date in UTC, the clock
+# new-release.yml tags by, so a release made here never takes the tag of a UTC day that has
+# not begun. The recipes read it, and VERSION, which make exports from its command line, from
+# their environment, so the shell never reads a version as code.
+release release-dry release-prep: export RELEASE_VERSION = $(or $(VERSION),$(shell date -u +v%Y.%m.%d))
+# YES=1 on the command line answers the confirmation, for a caller that has confirmed the release
+# already. make also reads YES from the environment, where a value left exported would answer
+# every later confirmation unasked, so that one does not count, nor does any value but 1.
+RELEASE_YES = $(if $(and $(filter command line,$(origin YES)),$(filter 1,$(YES))),--yes)
 
-release-dry: ## Preview release without making changes (usage: make release-dry VERSION=v2025.11.01)
-	@if [ -z "$(VERSION)" ]; then \
-		VERSION_TO_USE=$$(date +v%Y.%m.%d); \
-	else \
-		VERSION_TO_USE="$(VERSION)"; \
-	fi; \
-	echo "$(BLUE)🔍 Previewing release $$VERSION_TO_USE (dry run)...$(RESET)"; \
-	sh _tools/release.sh --dry-run "$$VERSION_TO_USE"
+release: ## Create a new release with a CalVer tag (usage: make release [VERSION=v2025.10.18] [YES=1])
+	@echo "$(BLUE)🚀 Creating release $$RELEASE_VERSION...$(RESET)"; \
+	sh _tools/release.sh $(RELEASE_YES) "$$RELEASE_VERSION"
+
+release-dry: ## Preview release without making changes (usage: make release-dry [VERSION=v2025.11.01])
+	@echo "$(BLUE)🔍 Previewing release $$RELEASE_VERSION (dry run)...$(RESET)"; \
+	sh _tools/release.sh --dry-run "$$RELEASE_VERSION"
 
 release-prep: ## Record HEAD for a later release-tag (no tag) (usage: make release-prep [VERSION=v2025.11.01])
-	@VERSION_TO_USE=$$(if [ -n "$(VERSION)" ]; then echo "$(VERSION)"; else date +v%Y.%m.%d; fi); \
-	echo "$(BLUE)🔧 Preparing release $$VERSION_TO_USE...$(RESET)"; \
-	sh _tools/release.sh --prep-only "$$VERSION_TO_USE"; \
+	@echo "$(BLUE)🔧 Preparing release $$RELEASE_VERSION...$(RESET)"; \
+	sh _tools/release.sh --prep-only "$$RELEASE_VERSION"; \
 	echo "$(GREEN)✅ Preparation complete$(RESET)"; \
-	echo "$(YELLOW)Next: make release-tag VERSION=$$VERSION_TO_USE$(RESET)"
+	echo "$(YELLOW)Next: make release-tag VERSION=$$RELEASE_VERSION$(RESET)"
 
-release-tag: ## Create the release tag only (assumes prep done) (usage: make release-tag VERSION=v2025.11.01)
-	@if [ -z "$(VERSION)" ]; then \
+release-tag: ## Create the release tag only (assumes prep done) (usage: make release-tag VERSION=v2025.11.01 [YES=1])
+	@if [ -z "$${VERSION:-}" ]; then \
 		echo "$(RED)❌ Error: VERSION parameter required for release-tag$(RESET)"; \
-		echo "Usage: make release-tag VERSION=v2025.11.01"; \
+		echo "Usage: make release-tag VERSION=v2025.11.01 [YES=1]"; \
 		exit 1; \
 	fi; \
-	echo "$(BLUE)🏷️  Creating the tag for release $(VERSION)...$(RESET)"; \
-	sh _tools/release.sh --tag-only "$(VERSION)"
+	echo "$(BLUE)🏷️  Creating the tag for release $$VERSION...$(RESET)"; \
+	sh _tools/release.sh --tag-only $(RELEASE_YES) "$$VERSION"
 
-release-undo: ## Rollback the most recent release (delete tags and reset HEAD)
-	@echo "$(BLUE)🔙 Rolling back release...$(RESET)"; \
-	sh _tools/release-undo.sh
+release-undo: ## Delete the most recent release tag while it is not on origin (usage: make release-undo [YES=1])
+	@echo "$(BLUE)🔙 Deleting the unpublished release tag...$(RESET)"; \
+	sh _tools/release-undo.sh $(RELEASE_YES)
 
 # Formatting targets
 format-markdown: ## Format markdown files
@@ -449,7 +452,7 @@ install-tools: ## Install/update required tools
 	@if ! command -v shfmt >/dev/null 2>&1; then \
 		echo "$(RED)⚠️ shfmt not found; the posix-shell tests need it. Please install:$(RESET)"; \
 		echo "  macOS: brew install shfmt"; \
-		echo "  Linux: go install mvdan.cc/sh/v3/cmd/shfmt@v3.14.1"; \
+		echo "  Linux: the release CI pins, checked against its SHA-256, as _tests/README.md describes"; \
 	else \
 		echo "  shfmt already installed"; \
 	fi

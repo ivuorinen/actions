@@ -1,148 +1,58 @@
 #!/bin/sh
-# Undo the most recent release by deleting tags and optionally resetting HEAD
+# Delete the most recent release tag while origin does not have it. A tag on origin is
+# published: callers may pin it, and a published release tag is never moved or deleted, so
+# this refuses one, and fixing a published release takes a new release.
 set -eu
 
-# Source shared utilities
+SKIP_CONFIRM=false
+for arg in "$@"; do
+  case "$arg" in
+  --yes) SKIP_CONFIRM=true ;;
+  *)
+    printf 'Usage: %s [--yes]\n' "$0" >&2
+    exit 1
+    ;;
+  esac
+done
+
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=_tools/shared.sh
 . "$SCRIPT_DIR/shared.sh"
 
-# Check git availability
 require_git
 
-msg_info "Finding most recent release tags..."
+# The release tags are vYYYY.MM.DD, fixed-width, so git's version sort orders them by date. The
+# list is read before head takes its first line, so a git failure stops the script.
+release_tags=$(git tag -l --sort=-version:refname 'v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]')
+latest_tag=$(printf '%s\n' "$release_tags" | head -n 1)
 
-# Portable version sort function
-# Sorts CalVer tags vYYYY.MM.DD numerically
-version_sort_tags() {
-  # Try GNU sort first (Linux and some macOS with GNU coreutils)
-  if sort --version 2>/dev/null | grep -q GNU; then
-    sort -V
-    return
-  fi
-
-  # Try gsort (macOS with GNU coreutils via Homebrew)
-  if command -v gsort >/dev/null 2>&1; then
-    gsort -V
-    return
-  fi
-
-  # Fallback: awk-based numeric version sort with validation
-  awk -F. '{
-    # Validate CalVer format: vYYYY.MM.DD or YYYY.MM.DD
-    if ($0 !~ /^v?[0-9]+\.[0-9]+\.[0-9]+$/) {
-      printf "Warning: Skipping malformed tag: %s\n", $0 > "/dev/stderr"
-      next
-    }
-
-    # Check we have exactly 3 fields after splitting on dots
-    if (NF != 3) {
-      printf "Warning: Skipping invalid tag (wrong field count): %s\n", $0 > "/dev/stderr"
-      next
-    }
-
-    # Save original input before modification
-    original = $0
-    # Remove leading v and split into year, month, day
-    gsub(/^v/, "", $0)
-
-    # Verify each field is numeric after field recalculation
-    if ($1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/) {
-      printf "Warning: Skipping tag with non-numeric components: %s\n", original > "/dev/stderr"
-      next
-    }
-
-    printf "%04d.%02d.%02d %s\n", $1, $2, $3, original
-  }' | sort -n | cut -d' ' -f2
-}
-
-# Find all release tags matching vYYYY.MM.DD pattern
-all_tags=$(git tag -l 'v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]' | version_sort_tags)
-
-if [ -z "$all_tags" ]; then
-  msg_warn "No release tags found"
+if [ -z "$latest_tag" ]; then
+  msg_warn "No release tag found"
   exit 0
 fi
 
-# Get most recent tag
-latest_tag=$(echo "$all_tags" | tail -n 1)
+tag_sha=$(git rev-list -n 1 "$latest_tag" | cut -c1-7)
+msg_info "Most recent release tag: $latest_tag (points to $tag_sha)"
 
-# Extract version components
-version_no_v="${latest_tag#v}"
-year=$(echo "$version_no_v" | cut -d'.' -f1)
-month=$(echo "$version_no_v" | cut -d'.' -f2)
-day=$(echo "$version_no_v" | cut -d'.' -f3)
+origin_state=0
+tag_on_origin "$latest_tag" || origin_state=$?
+case "$origin_state" in
+0)
+  msg_error "$latest_tag is on origin: a published release tag is never moved or deleted"
+  printf 'Fix the release with a new one instead.\n' >&2
+  exit 1
+  ;;
+2)
+  msg_error "Could not ask origin whether $latest_tag is published; nothing was deleted"
+  exit 1
+  ;;
+esac
 
-patch="v$year.$month.$day"
-
-printf '\n'
-msg_info "Most recent release:"
-printf '  Tag: %s\n' "$patch"
-printf '\n'
-
-# Show which tags exist
-msg_info "Tags that will be deleted:"
-if check_tag_exists "$patch"; then
-  tag_sha=$(git rev-list -n 1 "$patch")
-  tag_sha_short=$(echo "$tag_sha" | cut -c1-7)
-  printf '  %s (points to %s)\n' "$patch" "$tag_sha_short"
-fi
-printf '\n'
-
-# Check if HEAD commit is a release commit
-head_message=$(git log -1 --pretty=%s)
-if echo "$head_message" | grep -q "^chore: update action references for release"; then
-  msg_warn "Last commit appears to be a release preparation commit:"
-  printf '  %s\n' "$head_message"
-  printf '\n'
-  reset_head=true
-else
-  reset_head=false
+msg_warn "$latest_tag is not on origin. This deletes it from this clone."
+if [ "$SKIP_CONFIRM" = "false" ] && ! prompt_confirmation "Delete tag $latest_tag?"; then
+  msg_error "Nothing was deleted"
+  exit 1
 fi
 
-# Confirm deletion
-msg_warn "This will:"
-printf '  1. Delete tag: %s\n' "$patch"
-if [ "$reset_head" = "true" ]; then
-  printf '  2. Reset HEAD to previous commit (undo release prep)\n'
-fi
-printf '\n'
-
-if ! prompt_confirmation "Proceed with rollback?"; then
-  msg_warn "Rollback cancelled"
-  exit 0
-fi
-printf '\n'
-
-# Delete tags
-msg_info "Deleting tags..."
-if check_tag_exists "$patch"; then
-  git tag -d "$patch"
-  msg_item "Deleted tag: $patch"
-else
-  msg_notice "Tag not found: $patch (skipping)"
-fi
-
-# Reset HEAD if needed
-if [ "$reset_head" = "true" ]; then
-  printf '\n'
-  msg_info "Resetting HEAD to previous commit..."
-  if ! git rev-parse HEAD~1 >/dev/null 2>&1; then
-    printf 'Error: No parent commit — this is the initial commit. Rollback aborted.\n' >&2
-    printf 'Tags may have been deleted. Please re-create them manually.\n' >&2
-    exit 1
-  fi
-  git reset --hard HEAD~1
-  msg_item "Reset complete"
-  new_head=$(git rev-parse HEAD)
-  new_head_short=$(echo "$new_head" | cut -c1-7)
-  printf 'New HEAD: %s%s%s\n' "$GREEN" "$new_head_short" "$NC"
-fi
-
-printf '\n'
-msg_done "Rollback complete"
-printf '\n'
-msg_warn "Note:"
-printf '  Tags were deleted locally only\n'
-printf '  If you had pushed the tags, delete them from remote:\n'
-printf '    git push origin --delete %s\n' "$patch"
+git tag -d "$latest_tag" >/dev/null
+msg_done "Deleted tag $latest_tag"
