@@ -169,6 +169,67 @@ End
 
 End
 
+Describe "prettier"
+# npx finds prettier from where the hook runs, and prettier reads .prettierignore in the
+# directory it runs in. A stub npx logs where it ran and, asked for prettier's path, gives a
+# stub prettier that prints where it ran; with NPX_FINDS_NOTHING set it finds none.
+before_prettier() {
+  TMPBIN="${SHELLSPEC_TMPBASE}/prettier-bin"
+  mkdir -p "$TMPBIN"
+  : >"$TMPBIN/npx.log"
+  cat >"$TMPBIN/npx" <<EOF
+#!/bin/sh
+printf 'npx ran in %s: %s\n' "\$PWD" "\$*" >>"$TMPBIN/npx.log"
+[ -z "\${NPX_FINDS_NOTHING:-}" ] && [ "\$*" = "--no-install -c command -v prettier" ] && printf '%s\n' "$TMPBIN/prettier"
+EOF
+  printf '#!/bin/sh\nprintf "prettier ran in %%s: %%s\\n" "$PWD" "$*"\n' >"$TMPBIN/prettier"
+  chmod +x "$TMPBIN/npx" "$TMPBIN/prettier"
+}
+BeforeEach 'before_prettier'
+
+run_hook_with_npx() {
+  printf '%s' "$(make_input "$1")" | PATH="$TMPBIN:$PATH" sh "$HOOK" 2>&1
+}
+
+npx_log_after_hook() {
+  run_hook_with_npx "$1" >/dev/null
+  cat "$TMPBIN/npx.log"
+}
+
+checkout="${SHELLSPEC_TMPBASE}/prettier-checkout"
+make_checkout() {
+  mkdir -p "$checkout/.github"
+  git init -q "$checkout"
+  : >"$checkout/.github/renovate.json"
+}
+
+It "runs prettier from the checkout of the file it formats, a worktree outside the project included"
+make_checkout
+When call run_hook_with_npx "$checkout/.github/renovate.json"
+The output should equal "prettier ran in $(git -C "$checkout" rev-parse --show-toplevel): --write $checkout/.github/renovate.json"
+End
+
+It "runs prettier from the current directory for a file in no checkout"
+When call run_hook_with_npx "/nonexistent-dir/notes.md"
+The output should equal "prettier ran in $PWD: --write /nonexistent-dir/notes.md"
+End
+
+# A checkout without its own install, such as a new worktree, still formats with the project
+# directory's prettier.
+It "asks npx for prettier from the directory the hook runs in, not the file's checkout"
+make_checkout
+When call npx_log_after_hook "$checkout/.github/renovate.json"
+The output should equal "npx ran in $PWD: --no-install -c command -v prettier"
+End
+
+It "formats nothing, without error, when npx finds no prettier"
+export NPX_FINDS_NOTHING=1
+When call run_hook_with_npx "/nonexistent-dir/notes.md"
+The status should be success
+The output should equal ""
+End
+End
+
 Describe "jactionlint is called for action.yml files"
 
 Context "when jactionlint is available"

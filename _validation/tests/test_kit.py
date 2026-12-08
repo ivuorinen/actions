@@ -975,13 +975,14 @@ CASES: dict[str, dict[str, list[str]]] = {
             "semver@v2025.04.05-rc.1",
             "semver@2025.4.5+sha.abc1234",
             "@semantic-release/changelog@6.0.0 @semantic-release/git",
-            # a YAML block scalar, as in upstream's docs, keeps its newlines and the trailing one
+            # a YAML block scalar keeps its newlines and the trailing one
             "@semantic-release/changelog@6.0.0\n@semantic-release/git\n",
             "@semantic-release/git\n",
             "\n  semver@7\n\n  ms@2\t debug\r\n",
         ],
         "invalid": [
-            # neither separator splits upstream's list, so these never installed two plugins
+            # npm-semantic-release splits the list only at white space, so neither separator
+            # gives two plugins
             "a|b",
             "a@1|b@2",
             "a,b",
@@ -1017,8 +1018,9 @@ CASES: dict[str, dict[str, list[str]]] = {
             "github:user/repo",
             "https://example.invalid/a.tgz",
             "a@npm:b",
-            # shell syntax on the release that passes this list through a shell, `>` and `<` in
-            # a comparator range included
+            # shell syntax, which no registry spec holds, though each spec reaches npm as an
+            # argument of its own; the input's description leaves out `>` and `<`, so a
+            # comparator range is refused too
             "a@>=1.0.0",
             "a@<2.0.0",
             "a;b",
@@ -1031,7 +1033,9 @@ CASES: dict[str, dict[str, list[str]]] = {
             "'a'",
             '"a"',
             "a\\b",
-            # whitespace that upstream's shell or its splitter does not treat as a separator
+            # white space the check does not split at, which it refuses inside a value: it
+            # splits only at spaces, tabs and line breaks, though npm-semantic-release would
+            # also split at a vertical tab or a form feed
             "a\xa0b",
             "a\x0bb",
             "a\x0cb",
