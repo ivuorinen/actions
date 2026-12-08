@@ -1,0 +1,126 @@
+---
+# Findings Trivy leaves out of security-scan's report. trivy.yaml names this file, and on a pull
+# request Trivy reads both from the base commit, so a pull request's own copy of either does not
+# change its scan; a pull request that changes action-security.yml or security-scan still runs the
+# scan as it has them. Each entry names the files it covers and, for a vulnerability, the package
+# version, gives its reason, and has an expiry date, from which the scan reports the finding again.
+vulnerabilities:
+  # tar 7.5.22 is bundled in the npm CLI package, which @semantic-release/npm depends on; no npm
+  # release bundles a tar that fixes these. @semantic-release/npm runs npm through execa's
+  # preferLocal: the released repository's own npm if it has one, otherwise the npm on PATH.
+  # Nothing in npm-semantic-release's lock imports npm or tar, and the directory it installs into
+  # is on neither path, so npm-semantic-release never runs this copy.
+  - id: CVE-2026-140118
+    paths: &npm-semantic-release-lock
+      - npm-semantic-release/package-lock.json
+    purls: &bundled-tar
+      - pkg:npm/tar@7.5.22
+    statement: &bundled-tar-statement >-
+      tar bundled in the npm CLI, which @semantic-release/npm depends on but does not run: it runs the released
+      repository's npm or the npm on PATH; no npm release bundles a fixed tar
+    expired_at: &bundled-tar-review 2027-03-08
+  - id: CVE-2026-140119
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140229
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140230
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140231
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140234
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140235
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140236
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140238
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140239
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140240
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140241
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140242
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140244
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140245
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140246
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140247
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140248
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140249
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140250
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140251
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review
+  - id: CVE-2026-140252
+    paths: *npm-semantic-release-lock
+    purls: *bundled-tar
+    statement: *bundled-tar-statement
+    expired_at: *bundled-tar-review

@@ -6,11 +6,12 @@ on:
   push:
     branches:
       - main
-    # The actions and the workflows the scan lints, the configs it reads (trivy.yaml among them), and the
-    # files whose dependencies its Trivy checks: the npm manifests and locks, uv.lock, and the actions'
-    # requirements.lock.txt, which trivy.yaml makes it read. A pull request that only bumps one is scanned
-    # too. One glob covers every config name jactionlint takes (jactionlint.yaml, jactionlint.yml,
-    # actionlint.yaml, actionlint.yml): a filter must match a file that exists, which action-validator checks.
+    # The actions and the workflows the scan lints, the configs it reads (trivy.yaml and the ignore file it
+    # names among them), and the files whose dependencies its Trivy checks: the npm manifests and locks,
+    # uv.lock, and the actions' requirements.lock.txt, which trivy.yaml makes it read. A pull request that
+    # only bumps one is scanned too. One glob covers every config name jactionlint takes (jactionlint.yaml,
+    # jactionlint.yml, actionlint.yaml, actionlint.yml): a filter must match a file that exists, which
+    # action-validator checks.
     paths:
       - '**/action.yml'
       - 'security-scan/**'
@@ -18,6 +19,7 @@ on:
       - '.github/*actionlint.y*ml'
       - '.gitleaks.toml'
       - 'trivy.yaml'
+      - '.trivyignore.yaml'
       - '**/package.json'
       - '**/package-lock.json'
       - 'uv.lock'
@@ -30,6 +32,7 @@ on:
       - '.github/*actionlint.y*ml'
       - '.gitleaks.toml'
       - 'trivy.yaml'
+      - '.trivyignore.yaml'
       - '**/package.json'
       - '**/package-lock.json'
       - 'uv.lock'

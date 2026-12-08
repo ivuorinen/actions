@@ -3,7 +3,8 @@
 # its result, the analyze job writes the result to the job summary on every event and, on a pull
 # request, keeps it in one comment through the sticky-comment action: posted when the scan does not
 # pass, and marked cleared when it does. The action handles a fork's pull request, which
-# sticky_comment.spec.sh tests. The report step runs here as the workflow writes it.
+# sticky_comment.spec.sh tests. The report step runs here as the workflow writes it. The Trivy
+# exceptions the scan reads are held to the terms their file states.
 
 Describe "action-security.yml"
 WORKFLOW="${PROJECT_ROOT}/.github/workflows/action-security.yml"
@@ -42,6 +43,122 @@ The line 2 of output should equal "./.github/actions/sticky-comment"
 The line 3 of output should equal "<!-- action-security-comment -->"
 The line 4 of output should equal '${{ steps.report.outputs.body-file }}'
 The line 5 of output should equal "\${{ steps.report.outputs.comment == 'create' }}"
+End
+End
+
+# trivy.yaml names the ignore file, which the scan reads from the base commit on a pull request.
+# Each exception names the files it covers and, for a vulnerability, the package version, gives
+# its reason, and has an expiry date, from which the scan reports the finding again.
+Describe "the Trivy exceptions"
+# unbounded FILE: "SECTION ID" for each exception in FILE without paths, with a path Trivy reads
+# as a pattern or a directory, or without a statement or an expiry date, and each vulnerability
+# exception without exactly one package URL, or with one naming no version. Fails when FILE
+# does not parse.
+unbounded() {
+  local json
+  json=$(yq -o=json 'explode(.)' "$1") || return 1
+  printf '%s\n' "$json" | jq -r '
+    to_entries[] | .key as $section | .value[] | select(
+      ((.paths // []) | length) == 0
+      or any((.paths // [])[]; test("[*?\\[\\]{}]|/$"))
+      or ((.statement // "") | length) == 0
+      or ((.expired_at // "") | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") | not)
+      or ($section == "vulnerabilities"
+        and (((.purls // []) | length) != 1 or any(.purls[]; test("@[^@/]+$") | not))))
+    | "\($section) \(.id)"'
+}
+
+It "are in the file trivy.yaml names"
+When call yq -r '.ignorefile' "${PROJECT_ROOT}/trivy.yaml"
+The output should equal ".trivyignore.yaml"
+End
+
+It "each name their files, a vulnerability's package version, a reason and an expiry date"
+When call unbounded "${PROJECT_ROOT}/.trivyignore.yaml"
+The status should be success
+The output should equal ""
+End
+
+It "finds an exception without single files, one package version, a reason or an expiry date"
+ignores=$(mktemp "${SHELLSPEC_TMPBASE}/trivyignore.XXXXXX")
+cat >"$ignores" <<'YAML'
+vulnerabilities:
+  - id: CVE-0000-0001
+    paths: [a/package-lock.json]
+    purls: [pkg:npm/a@1.0.0]
+    statement: kept
+    expired_at: 2027-01-01
+  - id: CVE-0000-0002
+    purls: [pkg:npm/a@1.0.0]
+    statement: no paths
+    expired_at: 2027-01-01
+  - id: CVE-0000-0003
+    paths: [a/package-lock.json]
+    purls: [pkg:npm/a]
+    statement: no version
+    expired_at: 2027-01-01
+  - id: CVE-0000-0004
+    paths: [a/package-lock.json]
+    statement: no package
+    expired_at: 2027-01-01
+  - id: CVE-0000-0005
+    paths: [a/package-lock.json]
+    purls: [pkg:npm/a@1.0.0]
+    expired_at: 2027-01-01
+  - id: CVE-0000-0006
+    paths: [a/package-lock.json]
+    purls: [pkg:npm/a@1.0.0]
+    statement: never expires
+  - id: CVE-0000-0007
+    paths: ['**']
+    purls: [pkg:npm/a@1.0.0]
+    statement: every file
+    expired_at: 2027-01-01
+  - id: CVE-0000-0008
+    paths: [a/]
+    purls: [pkg:npm/a@1.0.0]
+    statement: a directory
+    expired_at: 2027-01-01
+  - id: CVE-0000-0009
+    paths: [a/package-lock.json]
+    purls: [pkg:npm/a@1.0.0, pkg:npm/a@2.0.0]
+    statement: two versions
+    expired_at: 2027-01-01
+secrets:
+  - id: rule-kept
+    paths: [a/fixture.txt]
+    statement: kept
+    expired_at: 2027-01-01
+  - id: rule-everywhere
+    statement: every file
+    expired_at: 2027-01-01
+  - id: rule-pattern
+    paths: ['a/*.txt']
+    statement: a pattern
+    expired_at: 2027-01-01
+YAML
+When call unbounded "$ignores"
+The status should be success
+The line 1 of output should equal "vulnerabilities CVE-0000-0002"
+The line 2 of output should equal "vulnerabilities CVE-0000-0003"
+The line 3 of output should equal "vulnerabilities CVE-0000-0004"
+The line 4 of output should equal "vulnerabilities CVE-0000-0005"
+The line 5 of output should equal "vulnerabilities CVE-0000-0006"
+The line 6 of output should equal "vulnerabilities CVE-0000-0007"
+The line 7 of output should equal "vulnerabilities CVE-0000-0008"
+The line 8 of output should equal "vulnerabilities CVE-0000-0009"
+The line 9 of output should equal "secrets rule-everywhere"
+The line 10 of output should equal "secrets rule-pattern"
+The lines of output should equal 10
+End
+
+It "fails on a file that does not parse"
+ignores=$(mktemp "${SHELLSPEC_TMPBASE}/trivyignore.XXXXXX")
+printf 'vulnerabilities: [\n' >"$ignores"
+When call unbounded "$ignores"
+The status should be failure
+The output should equal ""
+The error should be present
 End
 End
 
