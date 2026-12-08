@@ -381,21 +381,22 @@ default_buildkit_is_pinned_and_patched() {
 # customManagers:githubActionsVersions has no digest group, so this repo's own
 # manager has to read the digest-pinned BuildKit and binfmt images. A renamed key would
 # silently stop updates, and binfmt's qemu-v tags need the comment's regex versioning.
+# Like Renovate, a manager reads the file only when one of its managerFilePatterns names it.
 renovate_manager_reads_image_pins() {
-  python3 - "${PROJECT_ROOT}/.github/renovate.json" "${PROJECT_ROOT}/${ACTION_FILE}" <<'PY'
-import json
+  python3 - "${PROJECT_ROOT}" "${ACTION_FILE}" <<'PY'
+from pathlib import Path
 import re
 import sys
 
-with open(sys.argv[1], encoding="utf-8") as f:
-    managers = json.load(f)["customManagers"]
-with open(sys.argv[2], encoding="utf-8") as f:
-    action = f.read()
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "_tests" / "shared"))
+from renovate_managers import match_strings
+
+action = (root / sys.argv[2]).read_text(encoding="utf-8")
 found = [
     match.groupdict()
-    for manager in managers
-    for pattern in manager["matchStrings"]
-    for match in re.finditer(pattern.replace("(?<", "(?P<"), action)
+    for pattern in match_strings(root / ".github" / "renovate.json", sys.argv[2])
+    for match in pattern.finditer(action)
 ]
 deps = {dep["depName"]: dep for dep in found}
 assert sorted(deps) == ["moby/buildkit", "tonistiigi/binfmt"], found

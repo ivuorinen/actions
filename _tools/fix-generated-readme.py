@@ -30,10 +30,13 @@ from spec import SPECS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# actions/checkout v4 resolved to its immutable commit. The themes emit the
-# mutable `@v4` tag; this repo pins every external action to a full SHA and the
-# examples it publishes should not teach otherwise. Bump alongside the tag.
-CHECKOUT_SHA = "11d5960a326750d5838078e36cf38b85af677262"
+# A checkout step in an action.yml: the reference after the @ and the version comment, if any.
+CHECKOUT_STEP = re.compile(r"uses:[ \t]*actions/checkout@(\S+)(?:[ \t]+#[ \t]*(\S+))?")
+# A checkout step in a generated README whose reference is anything but a full commit SHA.
+MUTABLE_CHECKOUT = re.compile(r"uses:[ \t]*actions/checkout@(?![0-9a-f]{40}(?!\S))\S+")
+# Any checkout reference but a full commit SHA, in whatever form, such as a quoted one, that
+# MUTABLE_CHECKOUT does not rewrite: the README is refused rather than written with it.
+UNPINNED_CHECKOUT = re.compile(r"actions/checkout@(?![0-9a-f]{40}\b)\S*")
 
 # The generic placeholders the themes fall back to for any input without a
 # metadata default.
@@ -133,16 +136,43 @@ def fix_badges(text: str) -> str:
     return re.sub(r"\(<(https://img\.shields\.io/badge/[^>]*)>", r"(\1", text)
 
 
+def checkout_pin() -> str:
+    """Return the checkout pin the actions share, as `<sha> # <version>`.
+
+    The examples take the actions' own pin, which Renovate moves, so no second copy goes
+    stale. A regex manager in .github/renovate.json moves the README lines in the same
+    pull request, which the actions/checkout group keeps together, so the regenerated
+    READMEs match the committed ones.
+    """
+    pins = {
+        found
+        for path in sorted(REPO_ROOT.glob("*/action.yml"))
+        for found in CHECKOUT_STEP.findall(path.read_text(encoding="utf-8"))
+    }
+    if len(pins) == 1:
+        ref, version = next(iter(pins))
+        if re.fullmatch(r"[0-9a-f]{40}", ref) and version:
+            return f"{ref} # {version}"
+    found = ", ".join(sorted(f"{ref} # {version}" if version else ref for ref, version in pins))
+    print(
+        "::error::fix-generated-readme: the actions must pin actions/checkout to one full "
+        f"commit SHA with a version comment; found {found or 'none'}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 def fix_checkout(text: str) -> str:
     """Pin the checkout step to an immutable commit.
 
     A copied example should not open with a mutable tag in a repository whose
-    own rule is to SHA-pin every external action.
+    own rule is to SHA-pin every external action. Any reference but a full commit
+    SHA is replaced, so a theme that moves to another tag is pinned too.
     """
-    return text.replace(
-        "uses: actions/checkout@v4",
-        f"uses: actions/checkout@{CHECKOUT_SHA} # v4",
-    )
+    if not MUTABLE_CHECKOUT.search(text):
+        return text
+    pinned = f"uses: actions/checkout@{checkout_pin()}"
+    return MUTABLE_CHECKOUT.sub(lambda _: pinned, text)
 
 
 def fix_trigger(text: str, action: str) -> str:
@@ -304,6 +334,15 @@ def main(argv: list[str]) -> int:
     text = fix_values(text, action)
     text = drop_deprecated(text, action)
     text = add_permissions(text, action)
+
+    unpinned = UNPINNED_CHECKOUT.search(text)
+    if unpinned:
+        print(
+            f"::error::fix-generated-readme: {readme} still has an unpinned checkout: "
+            f"{unpinned.group(0)}",
+            file=sys.stderr,
+        )
+        return 1
 
     readme.write_text(text, encoding="utf-8")
     return 0

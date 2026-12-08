@@ -454,25 +454,24 @@ The output should equal ""
 End
 End
 
-Describe "image digests"
-# managed_pins: each depName and digest the repository's own regex manager reads, as
-# "FILE DEPNAME TAG@DIGEST", from the files its managerFilePatterns name.
+# managed_pins [INDEX]: each depName and digest the repository's regex manager at INDEX in
+# customManagers (default 0) reads, as "FILE DEPNAME TAG@DIGEST", from the files its
+# managerFilePatterns name.
 managed_pins() {
-  _harness_python - "${ROOT}" <<'PY'
-import json
+  _harness_python - "${ROOT}" "${1:-0}" <<'PY'
 from pathlib import Path
-import re
+import subprocess
 import sys
 
-import subprocess
-
 root = Path(sys.argv[1])
-manager = json.loads((root / ".github/renovate.json").read_text(encoding="utf-8"))["customManagers"][0]
-patterns = [re.compile(p.replace("(?<", "(?P<")) for p in manager["matchStrings"]]
-files = [re.compile(p.strip("/")) for p in manager["managerFilePatterns"]]
+sys.path.insert(0, str(root / "_tests" / "shared"))
+from renovate_managers import match_strings
+
+config = root / ".github" / "renovate.json"
 tracked = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True, check=True).stdout
 for name in sorted(tracked.splitlines()):
-    if not any(f.search(name) for f in files):
+    patterns = match_strings(config, name, int(sys.argv[2]))
+    if not patterns:
         continue
     text = (root / name).read_text(encoding="utf-8", errors="replace")
     for pattern in patterns:
@@ -481,6 +480,7 @@ for name in sorted(tracked.splitlines()):
 PY
 }
 
+Describe "image digests"
 It "reads the act image run-tests.sh pins"
 When call managed_pins
 The output should match pattern "*_tests/run-tests.sh catthehacker/ubuntu act-latest@sha256:*"
@@ -555,5 +555,51 @@ The output should match pattern "docker steps: [1-9]*"
 The lines of output should equal 1
 End
 
+End
+
+# make docs copies the actions' checkout pin into the action READMEs' examples. Renovate's
+# second regex manager moves those lines, and _tests/README.md's, and one group puts that
+# update in the pull request that moves the actions' pin, so the README drift check passes on
+# a checkout bump.
+Describe "the README checkout pin"
+readme_checkout_count() {
+  grep -l -F 'uses: actions/checkout@' "${ROOT}"/*/README.md | wc -l | tr -d ' '
+}
+
+# Each line the README manager reads at a pin other than the one the actions share.
+readme_pins_off_the_actions_pin() {
+  local actions
+  actions=$(grep -h -o -E 'actions/checkout@[0-9a-f]{40} # [^[:space:]]+' "${ROOT}"/*/action.yml | sort -u |
+    sed -E 's|actions/checkout@([0-9a-f]{40}) # (.*)|\2@\1|')
+  managed_pins 1 | awk -v want="$actions" '$3 != want'
+}
+
+checkout_group() {
+  _harness_python - "${ROOT}/.github/renovate.json" <<'PY'
+import json
+import sys
+
+for rule in json.load(open(sys.argv[1], encoding="utf-8"))["packageRules"]:
+    if "groupName" in rule:
+        others = sorted(set(rule) - {"description", "matchDepNames", "groupName"})
+        print(" ".join(rule.get("matchDepNames", [])), "->", rule["groupName"], others)
+PY
+}
+
+It "reads the checkout line of every README that has one, the action READMEs and _tests/README.md"
+When call managed_pins 1
+The output should include "actions/checkout"
+The lines of output should equal "$(readme_checkout_count)"
+End
+
+It "reads them at the pin the actions share"
+When call readme_pins_off_the_actions_pin
+The output should equal ""
+End
+
+It "groups both managers' actions/checkout updates, and nothing else, into one pull request"
+When call checkout_group
+The output should equal "actions/checkout -> actions/checkout []"
+End
 End
 End

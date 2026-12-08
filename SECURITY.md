@@ -55,7 +55,7 @@ All third-party actions are pinned to a commit SHA (the commit's full 40-charact
 as pr-lint's MegaLinter, to its digest, to prevent supply chain attacks:
 
 ```yaml
-uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+uses: actions/checkout@<40-character commit SHA> # <the release tag that commit carries>
 ```
 
 ### 4. Input Validation

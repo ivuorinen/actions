@@ -30,7 +30,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
       - name: Run'
 
 # Number of job-level `permissions:` blocks the tool injected into the README.
@@ -141,7 +141,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4'
+      - uses: actions/checkout@v4'
 When run python3 "$TOOL" "$FIX_ROOT/go-lint/README.md"
 The status should be success
 The contents of file "$FIX_ROOT/go-lint/README.md" should not include "      contents: write"
