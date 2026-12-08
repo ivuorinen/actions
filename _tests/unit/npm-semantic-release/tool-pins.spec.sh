@@ -55,6 +55,22 @@ The status should be success
 The output should equal ""
 End
 
+# .trivyignore.yaml leaves the scan's findings for tar 7.5.22 in this lock out, since that tar is
+# the copy the npm CLI bundles, which npm-semantic-release never runs. Trivy matches the package by
+# name and version, not by where the lock puts it, so a tar 7.5.22 anywhere else in the lock would
+# be left out too and fails here. So does a bump that moves the bundled tar off 7.5.22, after which
+# the exceptions cover nothing and come out of .trivyignore.yaml.
+bundled_tar() {
+  jq -r '.packages | to_entries[]
+    | select((.key | test("(^|/)node_modules/tar$")) and .value.version == "7.5.22")
+    | "\(.key) inBundle=\(.value.inBundle // false)"' "${ACTION_DIR}/package-lock.json"
+}
+
+It "holds tar 7.5.22 only inside the npm CLI, as the Trivy exceptions for this lock assume"
+When call bundled_tar
+The output should equal "node_modules/npm/node_modules/tar inBundle=true"
+End
+
 # conventional-changelog-conventionalcommits 10 needs conventional-changelog-writer 9, and the
 # notes generator semantic-release locks reads with writer 8, which the preset's 9 is for.
 # Neither package names the other, so npm ls cannot see a mismatch: a bump of either fails here
