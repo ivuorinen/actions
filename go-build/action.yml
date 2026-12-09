@@ -12,8 +12,9 @@ branding:
 
 inputs:
   go-version:
-    description: 'Go version to use.'
+    description: 'Go version to use when the repository states none, such as 1.27 (empty: the version pinned in this action)'
     required: false
+    default: ''
   destination:
     description: 'Build destination directory (empty: ./bin).'
     required: false
@@ -35,8 +36,8 @@ outputs:
     description: 'Test execution status (success/failure/skipped)'
     value: ${{ steps.test.outputs.status }}
   go_version:
-    description: 'Version of Go used; a pre-release is in semver form, e.g. 1.24.0-rc.1'
-    value: ${{ steps.detect-go-version.outputs.detected-version }}
+    description: 'Version of Go used, as go version names it, e.g. 1.27.3 or the pre-release 1.24rc1'
+    value: ${{ steps.setup-go.outputs.go-version }}
   binary_path:
     description: 'Path to built binaries'
     value: ${{ inputs.destination || './bin' }}
@@ -74,7 +75,9 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        DEFAULT_VERSION: ${{ inputs.go-version || '1.24' }}
+        REQUESTED_VERSION: ${{ inputs.go-version }}
+        # renovate: datasource=golang-version depName=go
+        DEFAULT_VERSION: '1.27.3'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to validate detected versions"; exit 1; }
@@ -162,7 +165,7 @@ runs:
 
         # Use default version if nothing detected
         if [ -z "$detected_version" ]; then
-          detected_version="$DEFAULT_VERSION"
+          detected_version="${REQUESTED_VERSION:-$DEFAULT_VERSION}"
           echo "Using default Go version: $detected_version" >&2
         fi
 
@@ -179,6 +182,7 @@ runs:
     # A Go already in the runner's tool cache is used unchecked: on a GitHub-hosted runner, the
     # image's own; only a self-hosted runner can keep one from an earlier job.
     - name: Setup Go
+      id: setup-go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: ${{ steps.detect-go-version.outputs.detected-version }}
@@ -198,6 +202,8 @@ runs:
         printf 'build=%s\n' "$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
         printf 'modules=%s\n' "$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+    # The key names the Go setup-go installed, not the version asked for: a wildcard or alias such
+    # as 1.25.x or stable would keep its key after it moved, and the cache would never refresh.
     - name: Restore Go Caches
       id: go-cache-restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -205,7 +211,7 @@ runs:
         path: |
           ${{ steps.go-cache.outputs.build }}
           ${{ steps.go-cache.outputs.modules }}
-        key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ steps.detect-go-version.outputs.detected-version }}-${{ hashFiles('**/go.sum') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('**/go.sum') }}
 
     - name: Download Dependencies
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0

@@ -20,7 +20,7 @@ jobs:
       - name: C# Build
         uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
           max-retries: '3'
           project: 'src/App/App.csproj'
           token: '${{ github.token }}'
@@ -28,12 +28,12 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter        | Description                                                                                     | Required | Default |
-| ---------------- | ----------------------------------------------------------------------------------------------- | -------- | ------- |
-| `dotnet-version` | Version of .NET SDK to use.                                                                     | ❌       | -       |
-| `max-retries`    | Maximum number of retry attempts for dotnet restore operations (1-10, must not be empty)        | ❌       | `3`     |
-| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root. | ❌       | -       |
-| `token`          | GitHub token for authentication. Defaults to the workflow token.                                | ❌       | -       |
+| Parameter        | Description                                                                                                        | Required | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action) | ❌       | -       |
+| `max-retries`    | Maximum number of retry attempts for dotnet restore operations (1-10, must not be empty)                           | ❌       | `3`     |
+| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root.                    | ❌       | -       |
+| `token`          | GitHub token for authentication. Defaults to the workflow token.                                                   | ❌       | -       |
 
 ## 📤 Outputs
 
@@ -69,7 +69,7 @@ permissions:
 - name: C# Build
   uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     max-retries: '3'
     project: 'src/App/App.csproj'
     token: '${{ github.token }}'
@@ -84,7 +84,7 @@ permissions:
 - name: C# Build with custom settings
   uses: ivuorinen/actions/csharp-build@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     max-retries: '3'
     project: 'src/App/App.csproj'
     token: '${{ github.token }}'

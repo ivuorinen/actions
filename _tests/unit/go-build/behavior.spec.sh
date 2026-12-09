@@ -153,4 +153,18 @@ When call yq -r '.outputs.binary_path.value, (.runs.steps[] | (.env.DESTINATION,
 The output should include "\${{ inputs.destination || './bin' }}"
 The output should not include "\${{ inputs.destination }}"
 End
+
+# A wildcard or alias such as 1.25.x or stable names no one Go, so the cache key and the
+# go_version output take the Go setup-go installed, not the version asked for.
+Describe "the Go version setup-go installed"
+It "keys the cache on it"
+When call step_value "${ACTION_DIR}" "Restore Go Caches" with.key
+The output should include "-go-build-\${{ steps.setup-go.outputs.go-version }}-"
+End
+
+It "reports it as go_version"
+When call yq -r '.outputs.go_version.value' "${ACTION_DIR}/action.yml"
+The output should equal "\${{ steps.setup-go.outputs.go-version }}"
+End
+End
 End

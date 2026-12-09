@@ -196,7 +196,7 @@ SPECS: dict[str, ActionSpec] = {
         "required": [],
         "checks": {
             "destination": "file_path",
-            "go-version": "semantic_version",
+            "go-version": "go_version",
             "max-retries": "numeric_range_1_10",
             "token": "github_token",
         },
@@ -309,7 +309,7 @@ SPECS: dict[str, ActionSpec] = {
             "fail-on-error": "boolean",
             "flake8-version": "semantic_version",
             "max-retries": "numeric_range_1_10",
-            "python-version": "semantic_version",
+            "python-version": "python_version",
             "token": "github_token",
             "username": "username",
             "working-directory": "file_path",

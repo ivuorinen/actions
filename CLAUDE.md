@@ -196,6 +196,13 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
   `*_VERSION` env entry with a Renovate comment. The action's `install_tool.py`, the same file in each action, installs
   it only when the archive matches the digest in the action's `tools.sha256`, so a version bump fails the tests until
   that file holds the new release's digests
+- A version an action sets up or falls back to, such as the Node.js or Python it runs its tools on or a language's
+  default, is an exact release in a `*_VERSION` env entry with a Renovate comment, or major.minor for setup-php, which
+  takes nothing finer. Python's comment reads the `python/cpython` tags, since the `python-version` datasource has no
+  release timestamps and would wait for `minimumReleaseAge` forever. A version input defaults to empty; where the
+  action reads the repository's version, the input applies only when the repository names none.
+  `_tests/unit/tool-version-pins/check_pins.py` fails on a literal input default, a literal version in a step's `env`
+  or `with` that no Renovate comment tracks, and a version an expression falls back to
 - A published action's setup action that downloads a tool gets its own digest check where it has one: setup-tflint's
   `checksums` holds the pinned TFLint's digests, and setup-php's `composer:<version>@sha256:<digest>` the pinned
   Composer's. The comment above a digest names its version, so a version bump fails the tests until the digest moves

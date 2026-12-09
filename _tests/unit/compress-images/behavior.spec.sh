@@ -66,9 +66,9 @@ It "compresses with its own step, not calibreapp/image-actions"
 The contents of file "${ACTION_DIR}/action.yml" should not include "calibreapp"
 End
 
-It "sets up Node.js 24 for the compressor"
-When call yq -r '.runs.steps[] | select(.name == "Setup Node.js") | .with["node-version"]' "${ACTION_DIR}/action.yml"
-The output should equal "24"
+It "sets up the pinned Node.js for the compressor"
+When call yq -r '.runs.steps[] | select(.name == "Setup Node.js") | [.with["node-version"], .env.NODE_VERSION] | join(" ")' "${ACTION_DIR}/action.yml"
+The output should equal "\${{ env.NODE_VERSION }} $(pinned_version compress-images NODE_VERSION)"
 End
 
 It "reads its outputs from the Compress Images step"

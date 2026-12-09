@@ -83,8 +83,12 @@ runs:
     # earlier job.
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      env:
+        # requirements.lock.txt is compiled for this major.minor, so a minor bump needs a new lock.
+        # renovate: datasource=github-tags depName=python/cpython extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+        PYTHON_VERSION: '3.14.11'
       with:
-        python-version: '3.14'
+        python-version: ${{ env.PYTHON_VERSION }}
 
     # The next three steps inline pre-commit/action v3.0.1 instead of using it: its
     # action.yml runs a floating actions/cache tag and an unpinned pip install, so

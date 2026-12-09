@@ -139,8 +139,11 @@ runs:
     - name: Setup Node.js
       if: steps.detect-node.outputs.found == 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      env:
+        # renovate: datasource=node-version depName=node
+        NODE_VERSION: '24.24.0'
       with:
-        node-version: '24'
+        node-version: ${{ env.NODE_VERSION }}
         # setup-node would restore and save the package manager's cache from any event.
         package-manager-cache: false
 

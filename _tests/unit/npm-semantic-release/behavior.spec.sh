@@ -216,6 +216,18 @@ When call run_step "${ACTION_DIR}" "detect-nvmrc"
 The status should be success
 Assert expect_output has-nvmrc false
 End
+
+# With no .nvmrc, the node-version input applies, and the pin when the input is empty.
+It "sets up the input's Node.js, or else the pinned one, when .nvmrc is absent"
+When call step_value "${ACTION_DIR}" "Setup Node.js (fallback)" with.node-version
+The output should equal '${{ inputs.node-version || env.DEFAULT_NODE_VERSION }}'
+End
+
+It "pins the fallback Node.js exactly, in a form Renovate updates"
+When call step_value "${ACTION_DIR}" "Setup Node.js (fallback)" env.DEFAULT_NODE_VERSION
+The output should match pattern "*.*.*"
+The contents of file "${ACTION_DIR}/action.yml" should include "# renovate: datasource=node-version depName=node"
+End
 End
 
 Describe "package.json guard"

@@ -14,9 +14,9 @@ branding:
 
 inputs:
   python-version:
-    description: 'Python version to use'
+    description: 'Python version to use when the repository states none, such as 3.14 (empty: the version pinned in this action)'
     required: false
-    default: '3.11'
+    default: ''
   flake8-version:
     description: 'Deprecated: has no effect, because the action installs the flake8 version locked in its requirements.lock.txt. A value set here must still be a version number.'
     deprecationMessage: 'This input has no effect. python-lint-fix installs flake8 from its hash-locked requirements.lock.txt.'
@@ -101,7 +101,9 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        DEFAULT_VERSION: ${{ inputs.python-version || '3.11' }}
+        REQUESTED_VERSION: ${{ inputs.python-version }}
+        # renovate: datasource=github-tags depName=python/cpython extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+        DEFAULT_VERSION: '3.15.3'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to validate detected versions"; exit 1; }
@@ -193,7 +195,7 @@ runs:
 
         # Use default version if nothing detected
         if [ -z "$detected_version" ]; then
-          detected_version="$DEFAULT_VERSION"
+          detected_version="${REQUESTED_VERSION:-$DEFAULT_VERSION}"
           echo "Using default Python version: $detected_version" >&2
         fi
 

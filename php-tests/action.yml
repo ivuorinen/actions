@@ -16,7 +16,7 @@ inputs:
     required: false
     default: 'auto'
   php-version:
-    description: 'PHP version to use when the repository states none, such as 8.4 (empty: the version pinned in this action, "latest": the newest release)'
+    description: 'PHP version to use when the repository states none, such as 8.5 (empty: the version pinned in this action, "latest": the newest release)'
     required: false
     default: ''
   extensions:

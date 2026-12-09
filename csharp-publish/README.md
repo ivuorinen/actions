@@ -23,7 +23,7 @@ jobs:
       - name: C# Publish
         uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
           max-retries: '3'
           namespace: 'my-org'
           project: 'src/App/App.csproj'
@@ -32,13 +32,13 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter        | Description                                                                                     | Required | Default |
-| ---------------- | ----------------------------------------------------------------------------------------------- | -------- | ------- |
-| `dotnet-version` | Version of .NET SDK to use.                                                                     | ❌       | -       |
-| `max-retries`    | Maximum number of retry attempts for dependency restoration (1-10, must not be empty)           | ❌       | `3`     |
-| `namespace`      | GitHub namespace for the package (user or organization). Required, no default.                  | ✅       | -       |
-| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root. | ❌       | -       |
-| `token`          | GitHub token with package write permissions. Defaults to the workflow token.                    | ❌       | -       |
+| Parameter        | Description                                                                                                        | Required | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action) | ❌       | -       |
+| `max-retries`    | Maximum number of retry attempts for dependency restoration (1-10, must not be empty)                              | ❌       | `3`     |
+| `namespace`      | GitHub namespace for the package (user or organization). Required, no default.                                     | ✅       | -       |
+| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root.                    | ❌       | -       |
+| `token`          | GitHub token with package write permissions. Defaults to the workflow token.                                       | ❌       | -       |
 
 ## 📤 Outputs
 
@@ -74,7 +74,7 @@ permissions:
 - name: C# Publish
   uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     max-retries: '3'
     namespace: 'my-org'
     project: 'src/App/App.csproj'
@@ -90,7 +90,7 @@ permissions:
 - name: C# Publish with custom settings
   uses: ivuorinen/actions/csharp-publish@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     max-retries: '3'
     namespace: 'my-org'
     project: 'src/App/App.csproj'

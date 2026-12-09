@@ -138,14 +138,47 @@ def check_node_version(value: str) -> str | None:
 
 
 def check_go_version(value: str) -> str | None:
-    """Go version: ``1.21``, ``1.21.0``, ``1.21.x``, or a channel keyword (stable/oldstable)."""
+    """A Go version in a form setup-go documents, other than a range.
+
+    ``1.21``, ``1.21.5``, the wildcards ``1.x`` and ``1.21.x``, a pre-release in SemVer form
+    (``1.21.0-rc.1``, ``1.23.0-beta.1``), a native version (``go1.21``, ``go1.21.5``,
+    ``go1.21rc2``), or the aliases ``stable`` and ``oldstable``, which setup-go compares exactly.
+    setup-go has no ``latest``, and finds no ``1.21.0-rc1``: its releases are named ``-rc.1``.
+    """
     if _skip(value):
         return None
-    if value.lower() in ("stable", "oldstable"):
+    if value in ("stable", "oldstable"):
         return None
-    if re.fullmatch(r"v?[0-9]+\.[0-9]+(\.[0-9]+|\.x)?", value):
+    if re.fullmatch(r"v?[0-9]+\.(x|[0-9]+(\.(x|[0-9]+(-(rc|beta)\.[0-9]+)?))?)", value):
         return None
-    return "must be a Go version (e.g. 1.21, 1.21.5, stable)"
+    # setup-go's isGoNativeVersion.
+    if re.fullmatch(
+        r"go[1-9][0-9]*\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)|(beta|rc)[1-9][0-9]*)?", value
+    ):
+        return None
+    return (
+        "must be a Go version setup-go takes "
+        "(e.g. 1.21, 1.21.5, 1.21.x, 1.21.0-rc.1, go1.21rc2, stable)"
+    )
+
+
+def check_python_version(value: str) -> str | None:
+    """A CPython version in a form setup-python documents, other than a range.
+
+    ``3.13``, ``3.13.1``, a pre-release such as ``3.14.0-alpha.1``, the ``x.y-dev`` form, the
+    free-threaded ``t`` suffix (``3.13t``, ``3.13.1t``, ``3.14t-dev``), or the x-ranges ``3.x``
+    and ``3.13.x``. setup-python has no ``latest`` and documents no ``v`` prefix.
+    """
+    if _skip(value):
+        return None
+    if re.fullmatch(
+        r"[0-9]+\.(x|[0-9]+(\.x|t?-dev|t|\.[0-9]+(-(alpha|beta|rc)\.[0-9]+|t)?)?)", value
+    ):
+        return None
+    return (
+        "must be a Python version setup-python takes "
+        "(e.g. 3.13, 3.13.1, 3.14.0-alpha.1, 3.14-dev, 3.13t, 3.x)"
+    )
 
 
 # --------------------------------------------------------------------------------------

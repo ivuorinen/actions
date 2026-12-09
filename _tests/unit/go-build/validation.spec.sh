@@ -24,8 +24,36 @@ The status should be success
 End
 
 It "accepts prerelease Go version"
-When call validate_input_python "go-build" "go-version" "1.21.0-rc1"
+When call validate_input_python "go-build" "go-version" "1.21.0-rc.1"
 The status should be success
+End
+
+# The forms setup-go documents beyond plain versions.
+Describe "setup-go version forms"
+Parameters
+"1.21.x"
+"stable"
+"oldstable"
+"go1.21rc2"
+End
+
+It "accepts $1"
+When call validate_input_python "go-build" "go-version" "$1"
+The status should be success
+End
+End
+
+# setup-go has no latest, and names its pre-releases -rc.1, never -rc1.
+Describe "values setup-go cannot resolve"
+Parameters
+"latest"
+"1.21.0-rc1"
+End
+
+It "rejects $1"
+When call validate_input_python "go-build" "go-version" "$1"
+The status should be failure
+End
 End
 
 It "rejects invalid Go version format"

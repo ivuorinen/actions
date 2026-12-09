@@ -156,6 +156,25 @@ def check_numeric_range_1_10(value: str) -> str | None:
     return _int_in_range(value, 1, 10)
 
 
+def check_python_version(value: str) -> str | None:
+    """A CPython version in a form setup-python documents, other than a range.
+
+    ``3.13``, ``3.13.1``, a pre-release such as ``3.14.0-alpha.1``, the ``x.y-dev`` form, the
+    free-threaded ``t`` suffix (``3.13t``, ``3.13.1t``, ``3.14t-dev``), or the x-ranges ``3.x``
+    and ``3.13.x``. setup-python has no ``latest`` and documents no ``v`` prefix.
+    """
+    if _skip(value):
+        return None
+    if re.fullmatch(
+        r"[0-9]+\.(x|[0-9]+(\.x|t?-dev|t|\.[0-9]+(-(alpha|beta|rc)\.[0-9]+|t)?)?)", value
+    ):
+        return None
+    return (
+        "must be a Python version setup-python takes "
+        "(e.g. 3.13, 3.13.1, 3.14.0-alpha.1, 3.14-dev, 3.13t, 3.x)"
+    )
+
+
 def check_semantic_version(value: str) -> str | None:
     """SemVer with optional v prefix: X.Y.Z[-pre][+build], partial X.Y / X, or latest."""
     if _skip(value) or value.lower() == "latest":
@@ -190,7 +209,7 @@ CHECKS = {
     "fail-on-error": check_boolean,
     "flake8-version": check_semantic_version,
     "max-retries": check_numeric_range_1_10,
-    "python-version": check_semantic_version,
+    "python-version": check_python_version,
     "token": check_github_token,
     "username": check_username,
     "working-directory": check_file_path,
