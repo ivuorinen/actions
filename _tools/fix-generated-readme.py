@@ -35,8 +35,10 @@ CHECKOUT_STEP = re.compile(r"uses:[ \t]*actions/checkout@(\S+)(?:[ \t]+#[ \t]*(\
 # A checkout step in a generated README whose reference is anything but a full commit SHA.
 MUTABLE_CHECKOUT = re.compile(r"uses:[ \t]*actions/checkout@(?![0-9a-f]{40}(?!\S))\S+")
 # Any checkout reference but a full commit SHA, in whatever form, such as a quoted one, that
-# MUTABLE_CHECKOUT does not rewrite: the README is refused rather than written with it.
-UNPINNED_CHECKOUT = re.compile(r"actions/checkout@(?![0-9a-f]{40}\b)\S*")
+# MUTABLE_CHECKOUT does not rewrite: the README is refused rather than written with it. The
+# SHA has to end the reference, where only white space or a closing quote may follow, so a
+# branch name that starts with 40 hexadecimal characters is refused too.
+UNPINNED_CHECKOUT = re.compile(r"actions/checkout@(?![0-9a-f]{40}(?![^\s\"']))\S*")
 
 # The generic placeholders the themes fall back to for any input without a
 # metadata default.

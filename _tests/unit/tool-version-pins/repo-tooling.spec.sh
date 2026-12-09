@@ -486,8 +486,10 @@ When call managed_pins
 The output should match pattern "*_tests/run-tests.sh catthehacker/ubuntu act-latest@sha256:*"
 End
 
-# The shared preset disables digest updates outside github-actions, a re-pushed tag moves only
+# The shared preset disables digest updates outside github-actions. A re-pushed tag moves only
 # by its digest, and a tag without a release timestamp would wait for minimumReleaseAge forever.
+# The README checkout pins, which the regex manager reads, follow a digest move of the actions'
+# pin, which github-actions makes.
 digest_updates() {
   _harness_python - "${ROOT}/.github/renovate.json" <<'PY'
 import json
@@ -497,15 +499,18 @@ for rule in json.load(open(sys.argv[1], encoding="utf-8"))["packageRules"]:
     if rule.get("matchUpdateTypes") == ["digest"] and rule.get("enabled") is True:
         print(
             " ".join(rule.get("matchDepNames", [])),
+            " ".join(rule.get("matchManagers", ["every-manager"])),
             rule.get("minimumReleaseAgeBehaviour", "timestamp-required"),
             "automerge" if rule.get("automerge") else "reviewed",
         )
 PY
 }
 
-It "updates the digests of the images pinned on a re-pushed tag, through a reviewed pull request"
+It "updates the digests of the images pinned on a re-pushed tag and of the README checkout pins, through reviewed pull requests"
 When call digest_updates
-The output should equal "catthehacker/ubuntu owasp/dependency-check-action timestamp-optional reviewed"
+The output should equal "$(printf '%s\n' \
+  "catthehacker/ubuntu owasp/dependency-check-action every-manager timestamp-optional reviewed" \
+  "actions/checkout custom.regex timestamp-required reviewed")"
 End
 
 # unpinned_docker_steps FILE...: "FILE: USES" for each docker:// uses value in FILE, as YAML reads
@@ -560,10 +565,12 @@ End
 # make docs copies the actions' checkout pin into the action READMEs' examples. Renovate's
 # second regex manager moves those lines, and _tests/README.md's, and one group puts that
 # update in the pull request that moves the actions' pin, so the README drift check passes on
-# a checkout bump.
+# a checkout bump, a digest move included (see digest_updates).
 Describe "the README checkout pin"
-readme_checkout_count() {
-  grep -l -F 'uses: actions/checkout@' "${ROOT}"/*/README.md | wc -l | tr -d ' '
+# The number of checkout references in those READMEs, in any form, each one counted: a README
+# that gains an unpinned second reference beside its pinned one has one the manager cannot read.
+readme_checkout_references() {
+  grep -h -o -F 'actions/checkout@' "${ROOT}"/*/README.md | wc -l | tr -d ' '
 }
 
 # Each line the README manager reads at a pin other than the one the actions share.
@@ -586,10 +593,10 @@ for rule in json.load(open(sys.argv[1], encoding="utf-8"))["packageRules"]:
 PY
 }
 
-It "reads the checkout line of every README that has one, the action READMEs and _tests/README.md"
+It "reads every checkout reference in the action READMEs and _tests/README.md"
 When call managed_pins 1
 The output should include "actions/checkout"
-The lines of output should equal "$(readme_checkout_count)"
+The lines of output should equal "$(readme_checkout_references)"
 End
 
 It "reads them at the pin the actions share"

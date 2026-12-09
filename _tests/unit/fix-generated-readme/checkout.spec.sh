@@ -71,6 +71,24 @@ The stderr should equal "::error::fix-generated-readme: $TREE/go-build/README.md
 The contents of file "$TREE/go-build/README.md" should include "  - uses: 'actions/checkout@v4'"
 End
 
+It "refuses a quoted checkout whose reference only starts with a full commit SHA"
+action go-build "uses: actions/checkout@${SHA_A} # v7.0.1"
+printf '# go-build\n\n```yaml\nsteps:\n  - uses: %s\n```\n' "'actions/checkout@${SHA_B}-branch'" >"$TREE/go-build/README.md"
+When call fix go-build
+The status should be failure
+The stderr should equal "::error::fix-generated-readme: $TREE/go-build/README.md still has an unpinned checkout: actions/checkout@${SHA_B}-branch'"
+The contents of file "$TREE/go-build/README.md" should include "  - uses: 'actions/checkout@${SHA_B}-branch'"
+End
+
+It "leaves a quoted checkout that is pinned to a full commit SHA, in either quote"
+action go-build "uses: actions/checkout@${SHA_A} # v7.0.1"
+printf '# go-build\n\n```yaml\nsteps:\n  - uses: %s\n  - uses: %s\n```\n' "'actions/checkout@${SHA_B}'" "\"actions/checkout@${SHA_B}\"" >"$TREE/go-build/README.md"
+When call fix go-build
+The status should be success
+The contents of file "$TREE/go-build/README.md" should include "  - uses: 'actions/checkout@${SHA_B}'"
+The contents of file "$TREE/go-build/README.md" should include "  - uses: \"actions/checkout@${SHA_B}\""
+End
+
 It "fails, and leaves the README as it was, when the actions pin checkout differently"
 action go-build "uses: actions/checkout@${SHA_A} # v7.0.1"
 action go-lint "uses: actions/checkout@${SHA_B} # v7.0.2"

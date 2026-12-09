@@ -99,6 +99,19 @@
       "automerge": false
     },
     {
+      "description": "The README checkout pins follow a digest move of the actions' pin: the preset enables digest updates for github-actions alone.",
+      "matchDepNames": [
+        "actions/checkout"
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "enabled": true
+    },
+    {
       "description": "One pull request for every actions/checkout pin: make docs copies the actions' pin into the READMEs, so a bump that misses either fails the README drift check.",
       "matchDepNames": [
         "actions/checkout"
