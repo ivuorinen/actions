@@ -65,7 +65,9 @@ git push origin vYYYY.MM.DD
 
 Pushing the tag starts `release.yml`, which creates the GitHub release with generated notes and uploads the source
 archive, its SHA-256 checksum and a software bill of materials (SBOM). If something is wrong before the push,
-`make release-undo` deletes the newest release tag, this one; it refuses a tag that is on origin.
+`make release-undo` deletes the newest local release tag; it refuses a tag that is on origin. That tag is this one only
+while the clone has no later version tagged, so run it without `YES=1` and confirm only when the tag it names is
+vYYYY.MM.DD; otherwise delete this tag with `git tag -d vYYYY.MM.DD`.
 
 ## 8. Verify
 

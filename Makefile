@@ -237,8 +237,12 @@ fix-local-refs-dry: ## Preview local action reference fixes (dry run)
 release release-dry release-prep: export RELEASE_VERSION = $(or $(VERSION),$(shell date -u +v%Y.%m.%d))
 # YES=1 on the command line answers the confirmation, for a caller that has confirmed the release
 # already. make also reads YES from the environment, where a value left exported would answer
-# every later confirmation unasked, so that one does not count, nor does any value but 1.
-RELEASE_YES = $(if $(and $(filter command line,$(origin YES)),$(filter 1,$(YES))),--yes)
+# every later confirmation unasked, so that one does not count, nor does any value but 1. ifeq
+# compares the whole value: filter would find the word 1 in a value such as "0 1".
+RELEASE_YES =
+ifeq ($(origin YES)|$(YES),command line|1)
+RELEASE_YES = --yes
+endif
 
 release: ## Create a new release with a CalVer tag (usage: make release [VERSION=v2025.10.18] [YES=1])
 	@echo "$(BLUE)🚀 Creating release $$RELEASE_VERSION...$(RESET)"; \

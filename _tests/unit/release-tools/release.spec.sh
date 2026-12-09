@@ -37,6 +37,7 @@ When call release --yes v2026.12.08
 The status should be success
 The output should include "Tag v2026.12.08 is not on origin"
 The output should include "Created tag: v2026.12.08"
+The output should include "it names v2026.12.08. A pushed tag stays"
 The result of function tag_on_head should equal "tag"
 End
 
@@ -187,8 +188,16 @@ The stderr should include "Non-interactive session detected"
 The result of function tags should equal ""
 End
 
-It "takes no YES but 1"
-When call run_make release-tag VERSION=v2026.12.08 YES=yes
+# A value that holds the word 1 among others is not 1 either.
+Parameters
+"yes"
+"0 1"
+"1 1"
+"1 "
+End
+
+It "takes no YES but 1, such as YES='$1'"
+When call run_make release-tag VERSION=v2026.12.08 "YES=$1"
 The status should be failure
 The output should include "Creating the tag for release v2026.12.08"
 The stderr should include "Non-interactive session detected"

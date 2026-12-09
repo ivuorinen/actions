@@ -233,8 +233,8 @@ if [ "$DRY_RUN" = "false" ]; then
   printf '  4. GitHub release is created automatically by release.yml workflow\n'
   printf '\n'
   msg_info "If something went wrong:"
-  printf '  Before the push, make release-undo deletes the newest release tag. A pushed tag stays:\n'
-  printf '  a new release fixes it.\n'
+  printf '  Before the push, make release-undo deletes the newest release tag: confirm it only when\n'
+  printf '  it names %s. A pushed tag stays: a new release fixes it.\n' "$VERSION"
 else
   msg_warn "To execute this release:"
   printf '  Run without --dry-run flag\n'
