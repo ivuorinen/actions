@@ -16,6 +16,17 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+\\w+_IMAGE_TAG:\\s*'(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})'",
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+\\w+_IMAGE_TAG='(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})'"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The checkout step in the README examples: the generated action READMEs, which make docs copies from the actions' own pin, and _tests/README.md.",
+      "managerFilePatterns": [
+        "/^[^/]+/README\\.md$/"
+      ],
+      "matchStrings": [
+        "uses: (?<depName>actions/checkout)@(?<currentDigest>[a-f0-9]{40}) # (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-tags"
     }
   ],
   "pinDigests": true,
@@ -86,6 +97,26 @@
       "enabled": true,
       "minimumReleaseAgeBehaviour": "timestamp-optional",
       "automerge": false
+    },
+    {
+      "description": "The README checkout pins follow a digest move of the actions' pin: the preset enables digest updates for github-actions alone.",
+      "matchDepNames": [
+        "actions/checkout"
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "enabled": true
+    },
+    {
+      "description": "One pull request for every actions/checkout pin: make docs copies the actions' pin into the READMEs, so a bump that misses either fails the README drift check.",
+      "matchDepNames": [
+        "actions/checkout"
+      ],
+      "groupName": "actions/checkout"
     }
   ],
   "schedule": [

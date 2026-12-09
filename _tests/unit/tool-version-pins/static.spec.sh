@@ -203,10 +203,13 @@ The stdout should include "env.SAMPL_VERSION is not defined"
 End
 
 Describe "on a pin only the repository's own manager reads"
-# A digest-pinned image tag, as .github/renovate.json's manager matches it.
+# write_manager [FILE_PATTERN]: a manager that matches a digest-pinned image tag, as
+# .github/renovate.json's manager does, in the files FILE_PATTERN (a JSON string, the action.yml
+# files by default) names.
 write_manager() {
   mkdir -p "${TREE}/.github"
-  printf '%s\n' '{"customManagers": [{"customType": "regex", "matchStrings": [' \
+  printf '%s\n' '{"customManagers": [{"customType": "regex",' \
+    "\"managerFilePatterns\": [${1:-\"/(^|/)action\\\\.yml$/\"}], \"matchStrings\": [" \
     "\"# renovate: datasource=(?<datasource>\\\\S+) depName=(?<depName>\\\\S+)\\\\s+[A-Z0-9_]+_IMAGE_TAG:\\\\s*'(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})'\"" \
     ']}]}' >"${TREE}/.github/renovate.json"
 }
@@ -237,6 +240,22 @@ write_image_pin "v0.34.2"
 When call _harness_python "${CHECK_PINS}" "${TREE}"
 The status should be failure
 The stdout should include "outside the preset's shape"
+End
+
+It "fails on it when the manager reads other files only, as Renovate would not read the pin"
+write_manager '"/^[^/]+/README\\.md$/"'
+write_image_pin "v0.34.2"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "outside the preset's shape"
+End
+
+It "fails on a manager file pattern that is a glob, which the check does not read"
+write_manager '"**/action.yml"'
+write_image_pin "v0.34.2"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stderr should include "managerFilePatterns must be /regex/ patterns, not ['**/action.yml']"
 End
 End
 

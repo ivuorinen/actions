@@ -63,30 +63,18 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
 if [ -z "$VERSION" ]; then
   msg_error "VERSION argument required"
-  printf 'Usage: %s [OPTIONS] VERSION\n' "$0"
-  printf 'Use --help for more information\n'
+  printf 'Usage: %s [OPTIONS] VERSION\n' "$0" >&2
+  printf 'Use --help for more information\n' >&2
   exit 1
 fi
 
 # Validate version format
 if ! validate_version "$VERSION"; then
   msg_error "Invalid version format: $VERSION"
-  printf 'Expected: vYYYY.MM.DD with zero-padded month/day (e.g., v2025.10.18, v2025.01.05)\n'
-  printf 'Invalid: v2025.1.5 (must be zero-padded)\n'
+  printf 'Expected: vYYYY.MM.DD with zero-padded month/day (e.g., v2025.10.18, v2025.01.05)\n' >&2
+  printf 'Invalid: v2025.1.5 (must be zero-padded)\n' >&2
   exit 1
 fi
-
-# Extract version components
-# Remove leading 'v'
-version_no_v="${VERSION#v}"
-# Extract year, month, day
-year=$(echo "$version_no_v" | cut -d'.' -f1)
-month=$(echo "$version_no_v" | cut -d'.' -f2)
-day=$(echo "$version_no_v" | cut -d'.' -f3)
-
-major="v$year"
-minor="v$year.$month"
-patch="v$year.$month.$day"
 
 # Show dry-run banner if applicable
 if [ "$DRY_RUN" = "true" ]; then
@@ -95,23 +83,14 @@ if [ "$DRY_RUN" = "true" ]; then
   printf '\n'
 fi
 
-msg_info "Building CalVer components for $VERSION"
-printf '  Year component:  %s\n' "$major"
-printf '  Month component: %s\n' "$minor"
-printf '  Patch tag:       %s (only this becomes a Git tag)\n' "$patch"
-printf '\n'
+require_git
 
-# Check if git is available (required for all modes)
-if ! require_git 2>/dev/null; then
-  msg_error "git not available"
-  exit 1
-fi
-
-# Pre-flight checks (skip for --tag-only since prep should be done)
+# Pre-flight checks. --tag-only skips the branch and clean-tree checks, which the preparation
+# ran on the HEAD it recorded, but not the tag checks: origin may have tagged the version since,
+# and the preparation records no version.
+msg_info "Running pre-flight checks..."
+msg_item "git is available"
 if [ "$TAG_ONLY" = "false" ]; then
-  msg_info "Running pre-flight checks..."
-  msg_item "git is available"
-
   # Check if on main branch
   if ! check_on_branch "main"; then
     current_branch=$(git rev-parse --abbrev-ref HEAD)
@@ -127,37 +106,60 @@ if [ "$TAG_ONLY" = "false" ]; then
   if ! check_git_clean; then
     msg_error "Working directory has uncommitted changes"
     if [ "$DRY_RUN" = "false" ]; then
-      printf 'Please commit or stash changes before creating a release\n'
+      printf 'Please commit or stash changes before creating a release\n' >&2
       exit 1
     fi
   else
     msg_item "Working directory is clean"
   fi
-
-  # Check if patch tag already exists
-  if check_tag_exists "$patch"; then
-    msg_error "Tag $patch already exists"
-    if [ "$DRY_RUN" = "false" ]; then
-      printf 'Use a different version or delete the existing tag first\n'
-      exit 1
-    fi
-  else
-    msg_item "Tag $patch does not exist"
-  fi
-
-  printf '\n'
 fi
+
+# A release takes a version no tag has yet, in this clone
+if check_tag_exists "$VERSION"; then
+  msg_error "Tag $VERSION already exists"
+  if [ "$DRY_RUN" = "false" ]; then
+    printf 'Use another version: a published release tag is never moved. While it is the newest\n' >&2
+    printf 'release tag and not on origin, make release-undo deletes it.\n' >&2
+    exit 1
+  fi
+else
+  msg_item "Tag $VERSION does not exist"
+fi
+
+# nor on origin, where new-release.yml tags too: a clone may not have fetched that tag yet
+origin_state=0
+tag_on_origin "$VERSION" || origin_state=$?
+case "$origin_state" in
+0)
+  msg_error "Tag $VERSION is already on origin"
+  if [ "$DRY_RUN" = "false" ]; then
+    printf 'Use another version: a published release tag is never moved.\n' >&2
+    exit 1
+  fi
+  ;;
+1)
+  msg_item "Tag $VERSION is not on origin"
+  ;;
+*)
+  msg_error "Could not ask origin whether it has tag $VERSION"
+  if [ "$DRY_RUN" = "false" ]; then
+    exit 1
+  fi
+  ;;
+esac
+printf '\n'
 
 # Get current commit SHA
 current_sha=$(git rev-parse HEAD)
 printf 'Current HEAD: %s%s%s\n' "$GREEN" "$current_sha" "$NC"
 printf '\n'
 
-# Confirmation prompt (skip if --yes or --dry-run)
-if [ "$DRY_RUN" = "false" ] && [ "$SKIP_CONFIRM" = "false" ]; then
+# Confirm before a run that creates the tag, unless --yes says it was confirmed. Any answer but
+# yes, and a run without a terminal, fails the run, so no caller reads a cancelled release as made.
+if [ "$DRY_RUN" = "false" ] && [ "$PREP_ONLY" = "false" ] && [ "$SKIP_CONFIRM" = "false" ]; then
   if ! prompt_confirmation "Proceed with release $VERSION?"; then
-    msg_warn "Release cancelled by user"
-    exit 0
+    msg_error "Release cancelled; no tag was created"
+    exit 1
   fi
   printf '\n'
 fi
@@ -171,7 +173,7 @@ if [ "$TAG_ONLY" = "true" ]; then
     prepared_sha=$(cat "$sha_file")
     if [ "$current_sha" != "$prepared_sha" ]; then
       msg_error "HEAD ($current_sha) does not match prepared SHA ($prepared_sha)"
-      printf 'The working tree has changed since --prep-only. Aborting.\n'
+      printf 'HEAD has moved since --prep-only. Aborting.\n' >&2
       exit 1
     fi
     msg_item "SHA verified: HEAD matches prepared SHA"
@@ -201,10 +203,11 @@ msg_info "Creating tag..."
 # Create the release tag only, with no floating minor/major tags. GitHub does not lock it,
 # so it stays put by policy alone.
 if [ "$DRY_RUN" = "true" ]; then
-  msg_warn "[DRY RUN] Would create tag: $patch"
+  msg_warn "[DRY RUN] Would create tag: $VERSION"
 else
-  git tag -a "$patch" -m "Release $patch"
-  msg_item "Created tag: $patch"
+  # On the commit the checks and the output name, which HEAD may have left during the prompt
+  git tag -a "$VERSION" -m "Release $VERSION" "$current_sha"
+  msg_item "Created tag: $VERSION"
   # Clean up prepared SHA file if it exists
   rm -f ".release-prepared-sha"
 fi
@@ -220,20 +223,18 @@ fi
 printf '\n'
 msg_plain "$YELLOW" "Tag points to: $current_sha"
 printf '\n'
-msg_info "Tag created:"
-printf '  %s\n' "$patch"
-printf '\n'
 
 # Next steps
 if [ "$DRY_RUN" = "false" ]; then
   msg_warn "Next steps:"
-  printf '  1. Review changes: git show HEAD\n'
+  printf '  1. Review the commit the tag points to: git show %s\n' "$VERSION"
   printf '  2. Verify CI status: gh run list --limit 5\n'
-  printf '  3. Push tag: git push origin %s\n' "$patch"
+  printf '  3. Push tag: git push origin %s\n' "$VERSION"
   printf '  4. GitHub release is created automatically by release.yml workflow\n'
   printf '\n'
   msg_info "If something went wrong:"
-  printf '  Rollback: make release-undo\n'
+  printf '  Before the push, make release-undo deletes the newest release tag: confirm it only when\n'
+  printf '  it names %s. A pushed tag stays: a new release fixes it.\n' "$VERSION"
 else
   msg_warn "To execute this release:"
   printf '  Run without --dry-run flag\n'

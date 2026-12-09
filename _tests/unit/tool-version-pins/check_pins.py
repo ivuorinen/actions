@@ -7,27 +7,28 @@ it checked, and a tree with none of them fails, so the check cannot pass by find
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 import re
 import sys
 
 import yaml
 
-SHARED = Path(__file__).resolve().parents[2] / "shared" / "shell_scripts.py"
+SHARED = Path(__file__).resolve().parents[2] / "shared"
 
 
-def load_shared():
-    """Import _tests/shared/shell_scripts.py, which is not on sys.path."""
-    spec = importlib.util.spec_from_file_location("shell_scripts", SHARED)
+def load_shared(name: str):
+    """Import _tests/shared/<name>.py, which is not on sys.path."""
+    path = SHARED / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
-        sys.exit(f"{SHARED}: cannot be loaded")
+        sys.exit(f"{path}: cannot be loaded")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-sh = load_shared()
+sh = load_shared("shell_scripts")
+renovate = load_shared("renovate_managers")
 
 # customManagers:githubActionsVersions, from renovatebot/renovate's
 # lib/config/presets/internal/custom-managers.preset.ts. A comment outside this shape is never
@@ -255,22 +256,6 @@ ENV_REFERENCE = re.compile(r"(?<![\w.])env\.([A-Z][A-Z0-9_]*)")
 STEP_START = re.compile(r"^    - ", re.MULTILINE)
 
 
-def repository_managers(root: Path) -> list[re.Pattern[str]]:
-    """Return the matchStrings of the repository's own regex managers in .github/renovate.json.
-
-    Renovate reads these as well as the preset, so a comment one of them matches is tracked.
-    """
-    config = root / ".github" / "renovate.json"
-    if not config.is_file():
-        return []
-    managers = json.loads(config.read_text(encoding="utf-8")).get("customManagers", [])
-    return [
-        re.compile(pattern.replace("(?<", "(?P<"))
-        for manager in managers
-        for pattern in manager.get("matchStrings", [])
-    ]
-
-
 def pinned_value(text: str, comment_end: int) -> str:
     """Return the whole value on the line after a renovate comment, without its quotes.
 
@@ -343,10 +328,14 @@ def check_action(action: Path, managers: list[re.Pattern[str]]) -> tuple[list[st
 
 def main() -> int:
     root = Path(sys.argv[1])
-    managers = repository_managers(root)
     problems: list[str] = []
     comments = 0
     for action in sorted(root.glob("*/action.yml")):
+        # Renovate reads the repository's own regex managers as well as the preset, so a comment
+        # one of them matches is tracked, when its managerFilePatterns name the action.yml.
+        managers = renovate.match_strings(
+            root / ".github" / "renovate.json", action.relative_to(root).as_posix()
+        )
         action_problems, action_comments = check_action(action, managers)
         problems += action_problems
         comments += action_comments
