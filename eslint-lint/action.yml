@@ -190,9 +190,9 @@ runs:
         COREPACK_ENV_FILE: '0'
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         # renovate: datasource=npm depName=pnpm
-        PNPM_VERSION: '12.18.0'
+        PNPM_VERSION: '12.26.0'
         # renovate: datasource=npm depName=@yarnpkg/cli-dist
-        YARN_VERSION: '4.18.1'
+        YARN_VERSION: '4.19.0'
       run: |
         set -eu
 
@@ -222,7 +222,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         # Update this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
-        BUN_VERSION: '1.4.4'
+        BUN_VERSION: '1.4.5'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install Bun"; exit 1; }

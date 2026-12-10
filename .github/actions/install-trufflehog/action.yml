@@ -20,7 +20,7 @@ runs:
       env:
         # Update the SHA-256 value below with each version.
         # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
-        TRUFFLEHOG_VERSION: '3.99.9'
+        TRUFFLEHOG_VERSION: '3.100.1'
       run: |
         set -eu
 
