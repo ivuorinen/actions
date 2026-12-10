@@ -250,16 +250,11 @@ def find_commands(script: str, language: str, line_of, matches) -> list[tuple[in
     return found
 
 
-# What a version input defaults to is the version a caller gets. latest and stable float, and a
-# literal version there is a pin that no renovate comment can track: the pin belongs in a
-# *_VERSION env entry under one, with the input left empty.
-VERSION_INPUT_DEFAULT = re.compile(
-    r"^  ([\w-]*version):\n(?:    .*\n)*?    default: ['\"]?(latest|stable|v?\d[^'\"\s]*)['\"]?$",
-    re.MULTILINE,
-)
-
-LITERAL_VERSION = re.compile(r"v?\d")
-VERSION_FALLBACK = re.compile(r"\$\{\{.*\|\|\s*['\"]v?\d")
+# A key naming a version: node-version, NODE_VERSION, version. Not node-version-file, a file.
+VERSION_KEY = re.compile(r"version$", re.IGNORECASE)
+# An expression's literal fallback, such as `|| '1.24'`, `|| 'lts/*'` or `|| 24`.
+VERSION_FALLBACK = re.compile(r"\|\|\s*(?:['\"][^'\"]|\d)")
+NULL_TAG = "tag:yaml.org,2002:null"
 
 # The env context, not a script's process.env.
 ENV_REFERENCE = re.compile(r"(?<![\w.])env\.([A-Z][A-Z0-9_]*)")
@@ -290,29 +285,54 @@ def mapping_value(node: yaml.Node | None, key: str) -> yaml.Node | None:
     return None
 
 
+def fixed_version(node: yaml.Node | None) -> str | None:
+    """Return how a version value is fixed in the file: "literal", "fallback", or None.
+
+    A literal is a release or a selector such as latest, stable or lts/*, which floats. An
+    expression gives the caller's version or a tracked env entry's, unless it falls back to a
+    literal. An empty or null value names no version.
+    """
+    if not isinstance(node, yaml.ScalarNode) or node.tag == NULL_TAG or not node.value.strip():
+        return None
+    if "${{" not in node.value:
+        return "literal"
+    return "fallback" if VERSION_FALLBACK.search(node.value) else None
+
+
 def untracked_versions(text: str) -> list[str]:
-    """Name each version a step gives in env: or with: where Renovate cannot move it.
+    """Name each version an input default or a step's env: or with: fixes where Renovate cannot.
 
     Only a renovate comment on the line above a *_VERSION env entry lets Renovate move the
-    version in it. A literal one in a with: input, or one an expression falls back to, as in
+    version in it. A literal one anywhere else, or one an expression falls back to, as in
     `${{ inputs.go-version || '1.24' }}`, goes stale, as the .NET 7.0 and Go 1.24 defaults did.
-    The node tree keeps each key's line, and keeps a here-document inside its run: scalar.
+    What a version input defaults to is the version a caller gets, so the input stays empty and
+    the pin goes in a tracked env entry. The node tree keeps each key's line, reads a value
+    whatever its quoting or a comment after it, and keeps a here-document inside its scalar.
     """
     lines = text.splitlines()
     found: list[str] = []
-    steps = mapping_value(mapping_value(yaml.compose(text), "runs"), "steps")
+    root = yaml.compose(text)
+    fallback = "falls back to a version no renovate comment tracks"
+
+    inputs = mapping_value(root, "inputs")
+    for key, spec in inputs.value if isinstance(inputs, yaml.MappingNode) else []:
+        default = mapping_value(spec, "default")
+        kind = fixed_version(default) if VERSION_KEY.search(key.value) else None
+        if default is not None and kind is not None:
+            number = default.start_mark.line + 1
+            reason = f"defaults to {default.value}" if kind == "literal" else fallback
+            found.append(f"{number}: input {key.value} {reason}")
+
+    steps = mapping_value(mapping_value(root, "runs"), "steps")
     for step in steps.value if isinstance(steps, yaml.SequenceNode) else []:
         for section in ("env", "with"):
             entries = mapping_value(step, section)
             for key, value in entries.value if isinstance(entries, yaml.MappingNode) else []:
-                if "version" not in key.value.lower() or not isinstance(value, yaml.ScalarNode):
-                    continue
+                kind = fixed_version(value) if VERSION_KEY.search(key.value) else None
                 number = key.start_mark.line + 1
-                if VERSION_FALLBACK.search(value.value):
-                    found.append(
-                        f"{number}: {key.value} falls back to a version no renovate comment tracks"
-                    )
-                elif LITERAL_VERSION.match(value.value) and (
+                if kind == "fallback":
+                    found.append(f"{number}: {key.value} {fallback}")
+                elif kind == "literal" and (
                     section == "with" or "# renovate:" not in lines[number - 2]
                 ):
                     found.append(
@@ -342,11 +362,6 @@ def check_action(action: Path, managers: list[re.Pattern[str]]) -> tuple[list[st
         problems += [f"{label}:{entry}" for entry in untracked_versions(text)]
     except (yaml.YAMLError, sh.ParseError) as error:
         problems.append(f"{label}: cannot read its scripts: {error}")
-
-    problems += [
-        f"{label}: input {match.group(1)} defaults to {match.group(2)}"
-        for match in VERSION_INPUT_DEFAULT.finditer(text)
-    ]
 
     comments = list(re.finditer(r"^[ \t]*# renovate:.*$", text, re.MULTILINE))
     for comment in comments:

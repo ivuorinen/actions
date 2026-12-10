@@ -140,6 +140,7 @@ Describe "on a version input defaulting to a floating keyword"
 Parameters
 "latest"
 "stable"
+"lts/*"
 End
 
 It "fails on: $1"
@@ -210,11 +211,34 @@ The stdout should include "input sample-version defaults to $1"
 End
 End
 
+# The default is read from the YAML value, so a comment after it changes nothing.
+It "fails on a literal version default with a comment after it"
+printf '%s\n' "inputs:" "  sample-version:" "    default: '3.11' # Python fallback" "runs:" "  steps:" \
+  "    - run: true" "      env:" "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "sample:3: input sample-version defaults to 3.11"
+End
+
+It "accepts a version file, an expression default, and an empty or null default"
+printf '%s\n' "inputs:" "  package-version:" "    default: \${{ github.event.release.tag_name }}" \
+  "  go-version:" "    default: ''" "  node-version:" "    default:" "runs:" "  steps:" "    - uses: a/b@1" \
+  "      env:" "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      with:" "        node-version-file: '.nvmrc'" "        version: \${{ env.SAMPLE_VERSION }}" \
+  >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be success
+The stdout should match pattern "checked * renovate comments"
+End
+
 Describe "on a *_VERSION env entry with no renovate comment"
 Parameters
 "'2.0.0'"
 "2.0.0"
 "\"v2.0.0\""
+"latest"
+"'lts/*'"
 End
 
 It "fails on: $1"
@@ -232,6 +256,8 @@ Describe "on a version an expression falls back to"
 Parameters
 "        go-version: \${{ inputs.go-version || '1.24' }}"
 "        DEFAULT_VERSION: \${{ inputs.dotnet-version || \"7.0\" }}"
+"        node-version: \${{ inputs.node-version || 'lts/*' }}"
+"        node-version: \${{ inputs.node-version || 24 }}"
 End
 
 It "fails on: $1"
@@ -246,11 +272,13 @@ End
 End
 
 # The preset matches only a *_VERSION env line, so a version in a with: input is never tracked.
-Describe "on a literal version given to a step's input"
+Describe "on a literal version or selector given to a step's input"
 Parameters
 "'24'"
 "3.14"
 "\"v1.2.3\""
+"latest"
+"stable"
 End
 
 It "fails on: $1"
