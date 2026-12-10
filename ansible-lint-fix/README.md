@@ -2,7 +2,9 @@
 
 ![play](https://img.shields.io/badge/icon-play-green) ![GitHub](https://img.shields.io/badge/GitHub%20Action-%20-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-> Lints and fixes Ansible playbooks, commits changes, and uploads SARIF report.
+> Lints and fixes Ansible playbooks, commits changes, and uploads SARIF report. ansible-lint installs the roles and collections the repository's requirements.yml files and galaxy.yml name, and the
+> repository itself when it is a role or collection, into the workspace, or into the Ansible home (ANSIBLE_HOME, else ~/.ansible) when the job sets ANSIBLE_HOME, ANSIBLE_LIBRARY, ANSIBLE_ROLES_PATH or
+> ANSIBLE_COLLECTIONS_PATH, where a self-hosted runner keeps them for later jobs.
 
 ## 🚀 Quick Start
 
