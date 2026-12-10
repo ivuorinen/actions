@@ -16,7 +16,10 @@ inputs:
     required: false
     default: ''
   project:
-    description: 'Project or solution file, relative to the workspace. Empty uses the one in the repository root.'
+    description: >-
+      Project or solution file, relative to the workspace. Empty uses the one in the repository root. Without a NuGet
+      lock file in the repository, packages.lock.json or, where projects share a directory,
+      packages.ProjectName.lock.json, NuGet resolves package versions at each restore, and the action warns.
     required: false
     default: ''
   token:
@@ -167,12 +170,30 @@ runs:
         # setup-dotnet saves its cache from any event; the NuGet packages are restored and saved below.
         cache: false
 
+    # NuGet restores a project with no lock file to whatever its package references resolve to at
+    # the time. A lock file is packages.lock.json, or packages.<project>.lock.json where projects
+    # share a directory, anywhere in the repository. The hash of the lock files, taken before any
+    # dotnet call, is the NuGet cache key, and the cache steps run only when there is one.
+    # csharp-build, csharp-lint-check and csharp-publish each carry this step, as they carry the
+    # cache steps.
+    - name: Check NuGet Lock File
+      id: nuget-lock
+      shell: sh
+      env:
+        LOCK_HASH: ${{ hashFiles('**/packages.lock.json', '**/packages.*.lock.json') }}
+      run: |
+        set -eu
+        printf 'hash=%s\n' "$LOCK_HASH" >> "$GITHUB_OUTPUT"
+        if [ -z "$LOCK_HASH" ]; then
+          echo "::warning::No NuGet lock file: NuGet resolves package versions at each restore. Set RestorePackagesWithLockFile and commit the lock files restore writes to pin them."
+        fi
+
     # The packages hold the assemblies and MSBuild targets the build runs, and csharp-build,
     # csharp-lint-check and csharp-publish share them. Save NuGet Packages writes them only from a
     # trusted event: a pull_request_target, issue_comment or workflow_run run builds pull-request
     # code under the default branch's cache scope, and a later run there would restore and run
-    # what it saved. Both steps need a lock file, which the key hashes, and take the folder NuGet
-    # reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
+    # what it saved. Both steps need a lock file, whose hash the key holds, and take the folder
+    # NuGet reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
     # From the first dotnet call on, here or in the restore when there is no lock file, the
     # repository's global.json picks the SDK, which a .NET 10 host can load from the checkout
     # itself, and restore and dotnet format run the targets and tasks its project files define:
@@ -180,7 +201,7 @@ runs:
     # escaped against one, as security-scan's scanner output is.
     - name: Locate NuGet Packages
       id: nuget-folder
-      if: hashFiles('**/packages.lock.json') != ''
+      if: steps.nuget-lock.outputs.hash != ''
       shell: sh
       run: |
         set -eu
@@ -190,11 +211,11 @@ runs:
 
     - name: Restore NuGet Packages
       id: nuget-cache
-      if: hashFiles('**/packages.lock.json') != ''
+      if: steps.nuget-lock.outputs.hash != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.nuget-folder.outputs.path }}
-        key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json') }}
+        key: ${{ runner.os }}-nuget-${{ steps.nuget-lock.outputs.hash }}
 
     - name: Run dotnet-format
       id: dotnet-format
@@ -214,8 +235,8 @@ runs:
 
         command -v dotnet >/dev/null 2>&1 || { echo "::error::dotnet is required to check the formatting"; exit 1; }
 
-        # Restore in locked mode first, as csharp-build does, so a packages.lock.json that no
-        # longer matches the projects fails here. The implicit restore of dotnet format does
+        # Restore in locked mode first, as csharp-build does, so a lock file that no longer
+        # matches the projects fails here. The implicit restore of dotnet format does
         # not run in locked mode, so format runs without it.
         if ! dotnet restore ${PROJECT:+"$PROJECT"} --locked-mode; then
           echo "::error::dotnet restore --locked-mode failed"
@@ -252,7 +273,7 @@ runs:
     # and dotnet format have finished.
     - name: Save NuGet Packages
       if: >-
-        always() && hashFiles('**/packages.lock.json') != '' && steps.dotnet-format.outputs.errors_count != ''
+        always() && steps.nuget-lock.outputs.hash != '' && steps.dotnet-format.outputs.errors_count != ''
         && steps.nuget-cache.outputs.cache-hit != 'true'
         && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

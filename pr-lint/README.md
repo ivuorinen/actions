@@ -2,7 +2,8 @@
 
 ![check-circle](https://img.shields.io/badge/icon-check-circle-green) ![GitHub](https://img.shields.io/badge/GitHub%20Action-%20-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-> Runs MegaLinter against pull requests. Refuses pull_request_target and workflow_run.
+> Runs MegaLinter against pull requests. Refuses pull_request_target and workflow_run. In a PHP repository without a composer.lock, Composer resolves package versions at each install, and the action
+> warns.
 
 ## 🚀 Quick Start
 

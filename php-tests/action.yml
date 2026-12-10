@@ -31,7 +31,8 @@ inputs:
     description: >-
       Composer install options for both install steps, separated by spaces, as --flag or --flag=value. Options that
       move or skip the install or turn off security blocking are rejected. Plugins must be listed in
-      config.allow-plugins in composer.json
+      config.allow-plugins in composer.json. Without a composer.lock, Composer resolves package versions at each
+      install, and the action warns.
     required: false
     default: '--no-progress --prefer-dist --optimize-autoloader'
   max-retries:
@@ -345,6 +346,18 @@ runs:
           ${{ runner.os }}-php-${{ steps.setup-php.outputs.php-version }}-composer-
           ${{ runner.os }}-php-${{ steps.setup-php.outputs.php-version }}-
           ${{ runner.os }}-php-
+
+    # Composer installs the versions composer.lock records, and with none resolves composer.json's
+    # constraints at each install. The action reads both from the repository root, as the cache
+    # key and the version detection do. pr-lint warns the same way in its Detect composer.json step.
+    - name: Check Composer Lock File
+      id: composer-lock
+      shell: sh
+      run: |
+        set -eu
+        if [ ! -f composer.lock ]; then
+          echo "::warning::No composer.lock: Composer resolves package versions at each install. Commit composer.lock to pin them."
+        fi
 
     # The only step holding the token. Plugins and composer.json scripts can read a step's environment,
     # so they stay off here and run in the next step, which has no token.
