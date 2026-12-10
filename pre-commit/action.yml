@@ -86,7 +86,7 @@ runs:
       env:
         # requirements.lock.txt is compiled for this major.minor, so a minor bump needs a new lock.
         # renovate: datasource=github-tags depName=python/cpython extractVersion=^v(?<version>\d+\.\d+\.\d+)$
-        PYTHON_VERSION: '3.14.11'
+        PYTHON_VERSION: '3.15.2'
       with:
         python-version: ${{ env.PYTHON_VERSION }}
 

@@ -291,7 +291,7 @@ runs:
         # the BuildKit daemon from this image with --privileged, so it is pinned by digest: a
         # tag can be pushed again. docker-publish pins the same image.
         # renovate: datasource=docker depName=moby/buildkit
-        DEFAULT_BUILDKIT_IMAGE_TAG: 'v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe'
+        DEFAULT_BUILDKIT_IMAGE_TAG: 'v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c'
       with:
         version: ${{ inputs.buildx-version }}
         # The Actions cache would restore a download by its predictable key, which another job

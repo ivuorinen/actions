@@ -151,7 +151,7 @@ runs:
         REQUESTED_VERSION: ${{ inputs.terraform-version }}
         # Update terraform-lint-fix/tools.sha256 with each version.
         # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
-        DEFAULT_TERRAFORM_VERSION: '1.17.1'
+        DEFAULT_TERRAFORM_VERSION: '1.17.3'
       run: |
         set -eu
         # The pinned version, with or without its v, as setup-terraform would read it.
@@ -224,7 +224,7 @@ runs:
       uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
       env:
         # renovate: datasource=github-releases depName=terraform-linters/tflint
-        DEFAULT_TFLINT_VERSION: 'v0.65.0'
+        DEFAULT_TFLINT_VERSION: 'v0.66.0'
         # The SHA-256 of every v0.65.0 release zip, in the order of that release's checksums.txt
         # (macOS, Linux and Windows), checked against the zips. Update them with
         # DEFAULT_TFLINT_VERSION; the tests fail until the version named here is that one.

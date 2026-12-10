@@ -107,7 +107,7 @@ jobs:
         # at a fixed path in /tmp.
         env:
           # renovate: datasource=github-releases depName=opengrep/opengrep
-          OPENGREP_VERSION: v1.22.0
+          OPENGREP_VERSION: v1.33.1
           OPENGREP_SHA256: 45bcd58440e397ed52c50e953ccf5948909ea77087c9186fc7d277216f62e319
         run: |
           set -eu

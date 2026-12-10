@@ -188,7 +188,7 @@ runs:
       env:
         # Update the SHA-256 values below with each version.
         # renovate: datasource=github-releases depName=nektos/act extractVersion=^v(?<version>.+)$
-        ACT_VERSION: '0.2.82'
+        ACT_VERSION: '0.2.99'
       run: |
         set -eu
 
