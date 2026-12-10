@@ -5,7 +5,8 @@ This is the codegen behind ``make update-validators``. For each action in ``spec
 
 *   selects the kit checks that action's inputs use,
 *   inlines the *exact source* of those checks (and only the preamble helpers they
-    reference) via :func:`inspect.getsource`, and
+    reference, or a step of the action imports from its validator) via
+    :func:`inspect.getsource`, and
 *   writes ``<action>/validate.py`` — a pure-stdlib, dependency-free validator that the
     action runs with ``python3 validate.py``.
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 import argparse
 import inspect
 from pathlib import Path
+import re
 import sys
 
 import kit
@@ -54,6 +56,11 @@ _HELPER_SOURCES = {
     )
 }
 _HELPERS = tuple(_HELPER_SOURCES)
+
+# validate.py runs before an action checks out the repository. A step that needs the files runs
+# after it and imports the kit helpers it calls from the validator, on one line, as docker-build's
+# Check Build Paths imports _build_paths_error. That line is the one place that names them.
+_STEP_IMPORT = re.compile(r"^\s*from validate import (.+)$", re.MULTILINE)
 
 _HEADER = '''\
 """GENERATED — DO NOT EDIT. Input validation for the {action} action.
@@ -163,6 +170,22 @@ def _needed_helpers(sources: list[str]) -> list[str]:
     return [name for name in _HELPERS if name in needed]
 
 
+def _step_imports(action: str) -> list[str]:
+    """Return the kit helpers a step of ``action`` imports from its validate.py.
+
+    A name that is no kit helper fails the render, so no step imports what its validator lacks.
+    """
+    text = (ROOT / action / "action.yml").read_text(encoding="utf-8")
+    names = [
+        name.strip() for match in _STEP_IMPORT.finditer(text) for name in match.group(1).split(",")
+    ]
+    if unknown := [name for name in names if name not in _HELPER_SOURCES]:
+        named = ", ".join(unknown)
+        message = f"{action}/action.yml imports from validate.py what is no kit helper: {named}"
+        raise ValueError(message)
+    return names
+
+
 def _tables(action: str) -> list[str]:
     """Return the ACTION and CHECKS, REQUIRED and MASKED_INPUTS blocks of an action's validator."""
     spec = SPECS[action]
@@ -188,7 +211,8 @@ def render(action: str) -> str:
         check_sources.append(inspect.getsource(getattr(kit.versions, detected_rule)).strip())
     # The runner tests a required input with _skip, so blank means the same there as in a check,
     # and reads each input from the variable _variable names, as code that imports the kit does.
-    helper_names = _needed_helpers([*check_sources, _RUNNER])
+    step_calls = [f"{name}(" for name in _step_imports(action)]
+    helper_names = _needed_helpers([*check_sources, _RUNNER, *step_calls])
     blocks = [
         _HEADER.format(action=action).rstrip(),
         *(_HELPER_SOURCES[name] for name in helper_names),

@@ -22,7 +22,17 @@ from spec import SPECS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = sorted(SPECS)
-STDLIB_IMPORTS = {"__future__", "os", "re", "sys", "json", "urllib", "urllib.parse"}
+STDLIB_IMPORTS = {
+    "__future__",
+    "os",
+    "re",
+    "sys",
+    "json",
+    "pathlib",
+    "stat",
+    "urllib",
+    "urllib.parse",
+}
 MASK_COMMAND = "::add-mask::"
 VALID_TOKEN = "ghp_" + "a" * 36
 
@@ -55,6 +65,28 @@ def test_every_private_kit_function_is_a_helper_candidate_once():
         and obj.__module__ == module.__name__
     ]
     assert sorted(generate._HELPERS) == sorted(private)
+
+
+# The Check Build Paths steps of docker-build and docker-publish run after checkout and import
+# _build_paths_error from the validator; that helper calls _buildx_directory_error, which no
+# check calls.
+def test_a_validator_gets_each_helper_a_step_imports_and_those_it_calls():
+    for action in ("docker-build", "docker-publish"):
+        assert generate._step_imports(action) == ["_build_paths_error"]
+        source = generate.render(action)
+        assert "def _build_paths_error(" in source
+        assert "def _buildx_directory_error(" in source
+
+
+def test_a_step_import_that_is_no_kit_helper_fails_the_render(tmp_path, monkeypatch):
+    (tmp_path / "some-action").mkdir()
+    (tmp_path / "some-action" / "action.yml").write_text(
+        "      run: |\n        from validate import _build_paths_error, _no_such_helper\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match=r"no kit helper: _no_such_helper$"):
+        generate._step_imports("some-action")
 
 
 # The helper scan reads the detected-version rule as well as the checks, so a rule that calls a

@@ -130,23 +130,32 @@ runs:
       id: build-paths
       shell: sh
       env:
+        ACTION_PATH: ${{ github.action_path }}
         INPUT_CONTEXT: ${{ inputs.context || '.' }}
         INPUT_DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
+        # The check also reads secrets, build contexts and caches, which docker-publish does not
+        # have: set empty here, none of them comes from the job's environment.
+        INPUT_SECRETS: ''
+        INPUT_BUILD_CONTEXTS: ''
+        INPUT_CACHE_FROM: ''
+        INPUT_CACHE_IMPORT: ''
+        INPUT_CACHE_EXPORT: ''
       run: |
         set -eu
-        # docker-build's step of this name does the same and adds its secrets, build contexts
-        # and cache paths.
-        # Buildx reads through a symlink that leaves the workspace, which validate.py cannot see.
+        # Buildx reads through a symlink that leaves the workspace, which validate.py cannot see
+        # in the text of a path: this step runs the kit's check for it from validate.py, as
+        # docker-build's step of this name does with its secrets, build contexts and caches too.
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to check the build paths"; exit 1; }
         python3 -I -B - <<'PY'
         import os
         import sys
 
-        workspace = os.path.realpath(".")
-        for label, name in (("Context", "INPUT_CONTEXT"), ("Dockerfile", "INPUT_DOCKERFILE")):
-            if os.path.commonpath([workspace, os.path.realpath(os.environ[name])]) != workspace:
-                print(f"::error::{label} resolves outside the workspace")
-                sys.exit(1)
+        sys.path.insert(0, os.environ["ACTION_PATH"])
+        from validate import _build_paths_error
+
+        if error := _build_paths_error():
+            print(f"::error::{error}")
+            sys.exit(1)
         PY
 
     - name: Check for Buildx

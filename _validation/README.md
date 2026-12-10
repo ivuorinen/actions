@@ -26,7 +26,8 @@ in more than one module call, and `__init__.py` gathers every check of the modul
 into `CHECKS`. A new module is added to `MODULES`; `tests/test_kit.py` fails until it is.
 
 A generated `<action>/validate.py` contains: a small preamble (`_skip`, `_enum`, …),
-only the checks that action uses (copied verbatim from the kit), a `CHECKS` map, a
+only the checks that action uses (copied verbatim from the kit), the kit helpers a later step
+of the action imports from it (see [A check after checkout](#a-check-after-checkout)), a `CHECKS` map, a
 `REQUIRED` set, a `MASKED_INPUTS` list of input names, and a `main()` that reads `INPUT_*`
 env vars, masks those inputs, and exits non-zero with `::error::` annotations on any failure.
 
@@ -98,6 +99,34 @@ CodeRabbit skips every such file as generated, so that check stands in for its r
     fi
     python3 validate.py
 ```
+
+## A check after checkout
+
+`validate.py` runs before an action checks out the repository, so it sees only the text of each
+input. A check that needs the files lives in the kit too, as a helper a later step imports from
+the action's `validate.py`. docker-build's and docker-publish's Check Build Paths steps call
+`_build_paths_error`, which refuses a path that resolves outside the workspace (for a local cache,
+outside the workspace and `RUNNER_TEMP`), and a local cache or OCI layout that is not a directory,
+holds a symlink or cannot be read. Each step sets every `INPUT_*` variable the helper reads, empty
+for an input the action does not have, so none comes from the job's environment:
+
+```sh
+python3 -I -B - <<'PY'
+import os
+import sys
+
+sys.path.insert(0, os.environ["ACTION_PATH"])
+from validate import _build_paths_error
+
+if error := _build_paths_error():
+    print(f"::error::{error}")
+    sys.exit(1)
+PY
+```
+
+The `from validate import` line, on one line, is the only place that names those helpers:
+`generate.py` includes each name it imports, and the helpers each of them calls, and fails on a
+name that is no kit helper.
 
 ## Versions read from repository files
 

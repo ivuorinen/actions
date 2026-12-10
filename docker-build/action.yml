@@ -44,7 +44,8 @@ inputs:
   cache-from:
     description: >-
       External cache source, one spec on one line (e.g., type=registry,ref=user/app:cache). A type=local src must
-      resolve inside the workspace or RUNNER_TEMP and be a directory the action can read in full, holding no symlink.
+      resolve inside the workspace or RUNNER_TEMP, and if it exists be a directory the action can read in full, holding
+      no symlink.
     required: false
   push:
     description: >-
@@ -124,7 +125,7 @@ inputs:
   cache-import:
     description: >-
       Import cache source, one spec on one line (e.g., type=gha). A type=local src must resolve inside the workspace or
-      RUNNER_TEMP and be a directory the action can read in full, holding no symlink.
+      RUNNER_TEMP, and if it exists be a directory the action can read in full, holding no symlink.
     required: false
   dry-run:
     description: 'Perform a dry run without actually building (lowercase true or false)'
@@ -378,87 +379,23 @@ runs:
         INPUT_SECRETS: ${{ inputs.secrets }}
       run: |
         set -eu
-        # Buildx reads through a symlink that leaves the workspace. validate.py sees only the
-        # text of each path, so such a link can only be caught once the files exist.
-        # docker-publish's step of this name does the same for its context and Dockerfile.
+        # Buildx reads through a symlink that leaves the workspace. validate.py runs before
+        # checkout and sees only the text of each path, so such a link can only be caught once
+        # the files exist: this step runs the kit's check for it from validate.py. Each local
+        # cache and OCI layout must also be a directory it can read in full, with no symlink
+        # inside it.
+        # docker-publish's step of this name runs the same check.
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to check the build paths"; exit 1; }
         python3 -I -B - <<'PY'
-        import errno
         import os
-        import stat
         import sys
 
         sys.path.insert(0, os.environ["ACTION_PATH"])
-        from validate import _cache_local_paths, _docker_context_runner_path
+        from validate import _build_paths_error
 
-        TRIM = " \t\n\v\f\r"
-
-
-        def inside(path, roots):
-            real = os.path.realpath(path)
-            return any(os.path.commonpath([root, real]) == root for root in roots)
-
-
-        def refuse_symlinks(label, path):
-            # os.walk lists a symlinked directory without entering it. A path that does not
-            # exist yet, such as a new cache-export dest, holds nothing; a directory that cannot
-            # be listed or searched, or a path below one that cannot be searched, could hide a
-            # symlink buildx opens by name, where os.path.islink would answer False.
-            if os.path.lexists(path) and not os.path.isdir(path):
-                print(f"::error::{label} is not a directory")
-                sys.exit(1)
-            unreadable = f"::error::{label} could not be read to check it for symlinks"
-
-            def unlistable(error):
-                if error.filename != path or error.errno != errno.ENOENT:
-                    print(unreadable)
-                    sys.exit(1)
-
-            for top, dirs, files in os.walk(path, onerror=unlistable):
-                for name in dirs + files:
-                    try:
-                        mode = os.lstat(os.path.join(top, name)).st_mode
-                    except OSError:
-                        print(unreadable)
-                        sys.exit(1)
-                    if stat.S_ISLNK(mode):
-                        print(f"::error::{label} holds a symlink")
-                        sys.exit(1)
-
-
-        paths = [("Context", os.environ["INPUT_CONTEXT"]), ("Dockerfile", os.environ["INPUT_DOCKERFILE"])]
-        # Buildx opens fixed names, such as index.json, inside an OCI layout and a local cache,
-        # and follows a symlink there; neither ever needs one.
-        layouts = []
-        for entry in os.environ["INPUT_SECRETS"].split(","):
-            name, _, path = entry.strip(TRIM).partition("=")
-            paths.append((f"Secret {name}", path))
-        for entry in os.environ["INPUT_BUILD_CONTEXTS"].split(","):
-            name, _, value = entry.strip(TRIM).partition("=")
-            paths.append((f"Build context {name}", _docker_context_runner_path(value)))
-            if value.startswith("oci-layout://"):
-                layouts.append((f"Build context {name}", _docker_context_runner_path(value)))
-
-        workspace = os.path.realpath(".")
-        for label, path in paths:
-            if path and not inside(path, [workspace]):
-                print(f"::error::{label} resolves outside the workspace")
-                sys.exit(1)
-
-        # A local cache may also live in RUNNER_TEMP, the job's scratch directory, which keeps it
-        # out of the build context. A workflow cannot set RUNNER_TEMP: the runner keeps it.
-        roots = [workspace]
-        if os.environ.get("RUNNER_TEMP"):
-            roots.append(os.path.realpath(os.environ["RUNNER_TEMP"]))
-        for label, name in (("cache-from", "FROM"), ("cache-import", "IMPORT"), ("cache-export", "EXPORT")):
-            for path in _cache_local_paths(os.environ[f"INPUT_CACHE_{name}"]):
-                if not inside(path, roots):
-                    print(f"::error::The local cache path in {label} resolves outside the workspace and RUNNER_TEMP")
-                    sys.exit(1)
-                layouts.append((f"The local cache path in {label}", path))
-
-        for label, path in layouts:
-            refuse_symlinks(label, path)
+        if error := _build_paths_error():
+            print(f"::error::{error}")
+            sys.exit(1)
         PY
 
     - name: Login to GitHub Container Registry

@@ -9,6 +9,7 @@ asserted explicitly so a regression cannot pass silently.
 from __future__ import annotations
 
 import inspect
+import os
 import pkgutil
 import time
 
@@ -1683,8 +1684,127 @@ def test_docker_tag_list_prerelease_and_build_metadata():
     ],
 )
 def test_cache_local_paths(spec, paths):
-    # docker-build's Check Build Paths step confines exactly these paths
+    # _build_paths_error confines exactly these paths
     assert kit.docker._cache_local_paths(spec) == paths
+
+
+ROOT_READS_ANY_DIRECTORY = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root lists and searches any directory"
+)
+
+
+def test_buildx_directory_error_passes_a_missing_path_and_a_directory_with_no_symlink(tmp_path):
+    (tmp_path / "cache" / "blobs").mkdir(parents=True)
+    (tmp_path / "cache" / "blobs" / "a").write_text("x")
+    # os.walk enters a directory given as a symlink, but no symlink below it
+    (tmp_path / "linked").symlink_to(tmp_path / "cache")
+    for path in ("missing", "missing/below", "cache", "linked"):
+        assert kit.docker._buildx_directory_error("L", str(tmp_path / path)) is None
+
+
+def test_buildx_directory_error_refuses_a_path_that_is_no_directory_or_holds_a_symlink(tmp_path):
+    (tmp_path / "file").write_text("x")
+    (tmp_path / "dangling").symlink_to(tmp_path / "nowhere")
+    (tmp_path / "cache" / "blobs").mkdir(parents=True)
+    (tmp_path / "cache" / "blobs" / "index.json").symlink_to("/etc/passwd")
+    error = kit.docker._buildx_directory_error
+    assert error("L", str(tmp_path / "file")) == "L is not a directory"
+    assert error("L", str(tmp_path / "dangling")) == "L is not a directory"
+    assert error("L", str(tmp_path / "cache")) == "L holds a symlink"
+
+
+# A directory that can be listed but not searched hides what each name in it is, where
+# os.path.islink answers False for a symlink buildx opens by name, such as index.json.
+@ROOT_READS_ANY_DIRECTORY
+@pytest.mark.parametrize(
+    ("locked", "mode", "path"),
+    [
+        ("cache", 0o000, "cache"),
+        ("cache", 0o400, "cache"),
+        ("parent", 0o600, "parent/cache"),
+    ],
+    ids=["cannot list", "can list but not search", "below a directory it cannot search"],
+)
+def test_buildx_directory_error_refuses_a_directory_it_cannot_read(tmp_path, locked, mode, path):
+    (tmp_path / "parent" / "cache").mkdir(parents=True)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "index.json").symlink_to("/etc/passwd")
+    (tmp_path / locked).chmod(mode)
+    try:
+        error = kit.docker._buildx_directory_error("L", str(tmp_path / path))
+    finally:
+        (tmp_path / locked).chmod(0o700)
+    assert error == "L could not be read to check it for symlinks"
+
+
+@pytest.fixture
+def build_workspace(tmp_path, monkeypatch):
+    """A workspace to call _build_paths_error in, every path input empty, RUNNER_TEMP beside it.
+
+    ``out`` leaves the workspace, and ``layout`` and ``cache`` each hold a symlink.
+    """
+    workspace = tmp_path / "workspace"
+    (tmp_path / "temp" / "cache").mkdir(parents=True)
+    (tmp_path / "elsewhere").mkdir()
+    (workspace / "layout").mkdir(parents=True)
+    (workspace / "layout" / "index.json").symlink_to("/etc/passwd")
+    (workspace / "cache").mkdir()
+    (workspace / "cache" / "index.json").symlink_to("/etc/passwd")
+    (workspace / "out").symlink_to("/etc")
+    (workspace / "plain").write_text("x")
+    monkeypatch.chdir(workspace)
+    for name in (
+        "context",
+        "dockerfile",
+        "secrets",
+        "build-contexts",
+        "cache-from",
+        "cache-import",
+        "cache-export",
+    ):
+        monkeypatch.setenv(kit.common.input_variable(name), "")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "temp"))
+    return workspace
+
+
+# A variable the step leaves unset could come from the job's environment, so it fails the step
+# rather than reading as empty: docker-publish's step sets the inputs it lacks to ''.
+@pytest.mark.usefixtures("build_workspace")
+def test_build_paths_error_fails_on_a_variable_the_step_leaves_unset(monkeypatch):
+    monkeypatch.delenv(kit.common.input_variable("secrets"))
+    with pytest.raises(KeyError, match="INPUT_SECRETS"):
+        kit.docker._build_paths_error()
+
+
+@pytest.mark.parametrize(
+    ("inputs", "error"),
+    [
+        # docker-publish names no secret, build context or cache
+        ({"context": ".", "dockerfile": "Dockerfile"}, None),
+        ({"build-contexts": "base=docker-image://alpine, src=."}, None),
+        ({"cache-from": "type=local,src=TEMP/cache"}, None),
+        ({"cache-export": "type=local,dest=TEMP/new"}, None),
+        ({"context": "out"}, "Context resolves outside the workspace"),
+        ({"dockerfile": "out/Dockerfile"}, "Dockerfile resolves outside the workspace"),
+        ({"secrets": "ok=plain, bad=out/hostname"}, "Secret bad resolves outside the workspace"),
+        ({"build-contexts": "a=out"}, "Build context a resolves outside the workspace"),
+        ({"build-contexts": "a=oci-layout://layout:1.0"}, "Build context a holds a symlink"),
+        (
+            {"cache-import": "type=local,src=TEMP/../elsewhere"},
+            "The local cache path in cache-import resolves outside the workspace and RUNNER_TEMP",
+        ),
+        (
+            {"cache-from": "type=local,src=cache"},
+            "The local cache path in cache-from holds a symlink",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("build_workspace")
+def test_build_paths_error(monkeypatch, inputs, error):
+    temp = os.environ["RUNNER_TEMP"]
+    for name, value in inputs.items():
+        monkeypatch.setenv(kit.common.input_variable(name), value.replace("TEMP", temp))
+    assert kit.docker._build_paths_error() == error
 
 
 def test_opaque_token_refuses_line_breaks_behind_an_expression():
