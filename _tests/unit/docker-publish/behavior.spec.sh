@@ -57,6 +57,28 @@ When call run_step "${ACTION_DIR}" "build-paths"
 The status should be success
 The output should equal ""
 End
+
+# An empty dockerfile is the input's default, Dockerfile in the workspace, whatever the context.
+It "checks the Dockerfile in the workspace when dockerfile is empty"
+mkdir app
+ln -s /etc/hostname Dockerfile
+export INPUT_CONTEXT="app"
+export INPUT_DOCKERFILE=""
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::Dockerfile resolves outside the workspace"
+End
+
+It "checks the Dockerfile in the workspace when context and dockerfile are empty"
+ln -s /etc/hostname Dockerfile
+export INPUT_CONTEXT=""
+export INPUT_DOCKERFILE=""
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::Dockerfile resolves outside the workspace"
+End
 End
 
 Describe "registry routing"

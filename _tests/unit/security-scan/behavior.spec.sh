@@ -429,16 +429,6 @@ Assert test "$(recorded trivy args | sed -n '/^--scanners$/{n;p;}')" = "vuln,mis
 Assert test "$(recorded trivy args | sed -n '/^--severity$/{n;p;}')" = "CRITICAL,HIGH"
 End
 
-It "leaves Trivy at its defaults for empty inputs, which it would reject as values"
-fake_tool trivy
-SCANNERS="" SEVERITY="" SCAN_TIMEOUT=""
-When call run_trivy
-The status should be success
-The stdout should satisfy no_workflow_command
-Assert test "$(recorded trivy args)" = "$(lines fs --cache-dir "${RUNNER_TEMP}/trivy-cache" --format sarif \
-  --output "${PWD}/trivy-results.sarif" "$PWD")"
-End
-
 It "fails the step when Trivy cannot scan"
 fake_tool trivy 1
 When call run_trivy
@@ -469,18 +459,6 @@ Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= 
   --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml)"
 Assert linted_in_copy
 The contents of file "$(recorded jactionlint cwd)/.github/workflows/ci.yml" should equal "name: ci"
-End
-
-# jactionlint would take an empty --profile as the config's profile, or its own default profile.
-It "runs the correctness profile when the profile input is blank"
-mkdir -p .github/workflows
-touch .github/workflows/ci.yml
-fake_tool jactionlint
-When call run_jactionlint "${RUNNER_TEMP}/jactionlint.yaml" " "
-The status should be success
-The stdout should satisfy no_workflow_command
-Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
-  --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml)"
 End
 
 It "passes the config check-configs chose and the profile input"
@@ -847,7 +825,7 @@ End
 
 It "passes jactionlint the profile input"
 When call step_value "$ACTION_DIR" "Run jactionlint" "env.PROFILE"
-The output should equal "\${{ inputs.jactionlint-profile }}"
+The output should equal "\${{ inputs.jactionlint-profile || 'correctness' }}"
 End
 
 # The step runs git by name from the checkout; on Windows the current directory would come first.

@@ -127,7 +127,6 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         ACTIONLINT_ENABLED: ${{ inputs.actionlint-enabled }}
-        # An empty gitleaks-config is the default, as the input's own default.
         GITLEAKS_CONFIG: ${{ inputs.gitleaks-config || '.gitleaks.toml' }}
       run: |
         set -eu
@@ -384,7 +383,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         JACTIONLINT: ${{ steps.install-tools.outputs.jactionlint }}
         JACTIONLINT_CONFIG: ${{ steps.check-configs.outputs.jactionlint_config }}
-        PROFILE: ${{ inputs.jactionlint-profile }}
+        PROFILE: ${{ inputs.jactionlint-profile || 'correctness' }}
       run: |
         set -eu
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to copy the workflows"; exit 1; }
@@ -420,13 +419,13 @@ runs:
         # one failed the step and "auto" hid nothing. The config's ignores and the workflows' ignore
         # comments still apply; --no-ignores would drop the config's too, which actionlint kept. Its
         # github-script-syntax check parses github-script scripts with node --check when the runner
-        # has node. A blank jactionlint-profile is the default, correctness. Findings fail this step.
+        # has node. Findings fail this step.
         # Its findings quote the workflows' file names and content, which the pull request writes,
         # so they go through fence_output.sh and cannot start a workflow command.
         profile=$(printf '%s' "$PROFILE" | tr -d '[:space:]')
         cd "$lint_dir"
         sh "$ACTION_PATH/fence_output.sh" "$JACTIONLINT" --shellcheck= --pyflakes= --no-online --no-baseline \
-          --profile "${profile:-correctness}" --config-file "$JACTIONLINT_CONFIG" "$@"
+          --profile "$profile" --config-file "$JACTIONLINT_CONFIG" "$@"
 
     - name: Run Gitleaks
       if: ${{ !cancelled() && steps.install-tools.outputs.gitleaks != '' && steps.check-configs.outputs.run_gitleaks == 'true' }}
@@ -527,26 +526,18 @@ runs:
         TRIVY: ${{ steps.install-tools.outputs.trivy }}
         CACHE_DIR: ${{ steps.install-tools.outputs.trivy_cache }}
         SCAN_DIR: ${{ steps.check-configs.outputs.scan_dir }}
-        SCANNERS: ${{ inputs.trivy-scanners }}
-        SEVERITY: ${{ inputs.trivy-severity }}
-        SCAN_TIMEOUT: ${{ inputs.trivy-timeout }}
+        # An empty input is the action's default, not Trivy's.
+        SCANNERS: ${{ inputs.trivy-scanners || 'vuln,misconfig,secret' }}
+        SEVERITY: ${{ inputs.trivy-severity || 'CRITICAL,HIGH' }}
+        SCAN_TIMEOUT: ${{ inputs.trivy-timeout || '10m' }}
       run: |
         set -eu
         workspace=$PWD
         # The lists without the spaces the validator allows around each item, which Trivy would
-        # read as part of a name. An empty input leaves Trivy at its own default.
+        # read as part of a name.
         scanners=$(printf '%s' "$SCANNERS" | tr -d '[:space:]')
         severity=$(printf '%s' "$SEVERITY" | tr -d '[:space:]')
-        set -- fs
-        if [ -n "$scanners" ]; then
-          set -- "$@" --scanners "$scanners"
-        fi
-        if [ -n "$severity" ]; then
-          set -- "$@" --severity "$severity"
-        fi
-        if [ -n "$SCAN_TIMEOUT" ]; then
-          set -- "$@" --timeout "$SCAN_TIMEOUT"
-        fi
+        set -- fs --scanners "$scanners" --severity "$severity" --timeout "$SCAN_TIMEOUT"
         # Trivy reads trivy.yaml, .trivyignore and trivy-secret.yaml, and the paths inside them,
         # relative to the working directory: SCAN_DIR, as for Gitleaks. It scans the checkout.
         # Findings do not fail this step; Analyze Results counts the critical ones. Its log names

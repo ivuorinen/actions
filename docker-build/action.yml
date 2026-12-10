@@ -28,7 +28,7 @@ inputs:
     required: false
     default: 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6'
   dockerfile:
-    description: 'Path to the Dockerfile, relative to the workspace (empty: Dockerfile). Remote sources are rejected.'
+    description: 'Path to the Dockerfile, relative to the workspace. Remote sources are rejected.'
     required: false
     default: 'Dockerfile'
   context:
@@ -42,7 +42,9 @@ inputs:
       with secrets instead.
     required: false
   cache-from:
-    description: 'External cache source, one spec on one line (e.g., type=registry,ref=user/app:cache)'
+    description: >-
+      External cache source, one spec on one line (e.g., type=registry,ref=user/app:cache). A type=local src must
+      resolve inside the workspace or RUNNER_TEMP and hold no symlink.
     required: false
   push:
     description: >-
@@ -82,6 +84,7 @@ inputs:
     description: >-
       Additional build contexts as name=value,name2=value2, on one line. Each value is a workspace-relative path
       (spaces allowed, no comma or newline), oci-layout://relative-path, docker-image://, target:, or a Git/HTTP URL.
+      An oci-layout path holds no : or @ before its tag and digest, and its directory holds no symlink.
     required: false
   network:
     description: 'Network mode for build (host, none, or default)'
@@ -112,10 +115,12 @@ inputs:
       cache export, and unlike it is written on every event: a pull_request_target, issue_comment or workflow_run run
       shares the default branch's cache scope, so set it only where later builds may import what such a run writes.
       When platform-build-args has each platform built on its own, every one of those builds writes this spec as given,
-      so a spec naming one location keeps only the last platform's cache.
+      so a spec naming one location keeps only the last platform's cache. A type=local dest must resolve inside the
+      workspace or RUNNER_TEMP and hold no symlink. One inside the build context is part of the context of each later
+      build, such as the next platform's or a retry, so RUNNER_TEMP suits it better.
     required: false
   cache-import:
-    description: 'Import cache source, one spec on one line (e.g., type=gha)'
+    description: 'Import cache source, one spec on one line (e.g., type=gha). A type=local src must resolve inside the workspace or RUNNER_TEMP and hold no symlink.'
     required: false
   dry-run:
     description: 'Perform a dry run without actually building (lowercase true or false)'
@@ -243,7 +248,7 @@ runs:
         # The Actions cache would load an image saved under a predictable key, which another job
         # can save first, into the Docker daemon, and save one from whatever event this is.
         cache-image: false
-        platforms: ${{ inputs.architectures }}
+        platforms: ${{ inputs.architectures || 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6' }}
 
     - name: Check for Buildx
       shell: sh
@@ -287,20 +292,20 @@ runs:
         # The Actions cache would restore a download by its predictable key, which another job
         # can save first. setup-buildx still reuses one in the runner's own tool cache.
         cache-binary: false
-        platforms: ${{ inputs.architectures }}
+        platforms: ${{ inputs.architectures || 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6' }}
         # setup-buildx prints the daemon log in the job log whenever --debug is set, so only
         # on request. The other arm is a no-op flag that has to stay non-empty: an empty value
         # restores setup-buildx's defaults, which allow insecure entitlements on the daemon.
         buildkitd-flags: ${{ inputs.verbose == 'true' && '--debug' || '--oci-worker=auto' }}
         driver-opts: |
-          network=${{ inputs.network }}
+          network=${{ inputs.network || 'default' }}
           image=moby/buildkit:${{ inputs.buildkit-version || env.DEFAULT_BUILDKIT_IMAGE_TAG }}
 
     - name: Detect Available Platforms
       id: detect-platforms
       shell: sh
       env:
-        ARCHITECTURES: ${{ inputs.architectures }}
+        ARCHITECTURES: ${{ inputs.architectures || 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6' }}
         AUTO_DETECT: ${{ inputs.auto-detect-platforms }}
         # setup-buildx makes its builder the current one, which another job sharing this user's
         # Docker configuration can change; naming it keeps every buildx call on this builder.
@@ -361,36 +366,85 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         INPUT_BUILD_CONTEXTS: ${{ inputs.build-contexts }}
-        INPUT_CONTEXT: ${{ inputs.context }}
-        # The file the build reads: an empty dockerfile is the default.
+        INPUT_CACHE_EXPORT: ${{ inputs.cache-export }}
+        INPUT_CACHE_FROM: ${{ inputs.cache-from }}
+        INPUT_CACHE_IMPORT: ${{ inputs.cache-import }}
+        INPUT_CONTEXT: ${{ inputs.context || '.' }}
         INPUT_DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
         INPUT_SECRETS: ${{ inputs.secrets }}
       run: |
         set -eu
         # Buildx reads through a symlink that leaves the workspace. validate.py sees only the
         # text of each path, so such a link can only be caught once the files exist.
+        # docker-publish's step of this name does the same for its context and Dockerfile.
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to check the build paths"; exit 1; }
         python3 -I -B - <<'PY'
         import os
         import sys
 
         sys.path.insert(0, os.environ["ACTION_PATH"])
-        from validate import _docker_context_runner_path
+        from validate import _cache_local_paths, _docker_context_runner_path
 
         TRIM = " \t\n\v\f\r"
+
+
+        def inside(path, roots):
+            real = os.path.realpath(path)
+            return any(os.path.commonpath([root, real]) == root for root in roots)
+
+
+        def refuse_symlinks(label, path):
+            # os.walk lists a symlinked directory without entering it. A path that does not
+            # exist yet, such as a new cache-export dest, holds nothing; a directory that cannot
+            # be listed could hide a symlink buildx opens by name.
+            if os.path.lexists(path) and not os.path.isdir(path):
+                print(f"::error::{label} is not a directory")
+                sys.exit(1)
+
+            def unlistable(error):
+                if error.filename != path or os.path.lexists(path):
+                    print(f"::error::{label} could not be listed to check it for symlinks")
+                    sys.exit(1)
+
+            for top, dirs, files in os.walk(path, onerror=unlistable):
+                if any(os.path.islink(os.path.join(top, name)) for name in dirs + files):
+                    print(f"::error::{label} holds a symlink")
+                    sys.exit(1)
+
+
         paths = [("Context", os.environ["INPUT_CONTEXT"]), ("Dockerfile", os.environ["INPUT_DOCKERFILE"])]
+        # Buildx opens fixed names, such as index.json, inside an OCI layout and a local cache,
+        # and follows a symlink there; neither ever needs one.
+        layouts = []
         for entry in os.environ["INPUT_SECRETS"].split(","):
             name, _, path = entry.strip(TRIM).partition("=")
             paths.append((f"Secret {name}", path))
         for entry in os.environ["INPUT_BUILD_CONTEXTS"].split(","):
             name, _, value = entry.strip(TRIM).partition("=")
             paths.append((f"Build context {name}", _docker_context_runner_path(value)))
+            if value.startswith("oci-layout://"):
+                layouts.append((f"Build context {name}", _docker_context_runner_path(value)))
 
         workspace = os.path.realpath(".")
         for label, path in paths:
-            if path and os.path.commonpath([workspace, os.path.realpath(path)]) != workspace:
+            if path and not inside(path, [workspace]):
                 print(f"::error::{label} resolves outside the workspace")
                 sys.exit(1)
+
+        # A local cache may also live in RUNNER_TEMP, the job's scratch directory, which keeps it
+        # out of the build context. A workflow cannot set RUNNER_TEMP: the runner keeps it.
+        roots = [workspace]
+        if os.environ.get("RUNNER_TEMP"):
+            roots.append(os.path.realpath(os.environ["RUNNER_TEMP"]))
+        for label, name in (("cache-from", "FROM"), ("cache-import", "IMPORT"), ("cache-export", "EXPORT")):
+            for path in _cache_local_paths(os.environ[f"INPUT_CACHE_{name}"]):
+                if not inside(path, roots):
+                    print(f"::error::The local cache path in {label} resolves outside the workspace and RUNNER_TEMP")
+                    sys.exit(1)
+                layouts.append((f"The local cache path in {label}", path))
+
+        for label, path in layouts:
+            refuse_symlinks(label, path)
         PY
 
     - name: Login to GitHub Container Registry
@@ -410,7 +464,7 @@ runs:
       env:
         AUTO_DETECT_PLATFORMS: ${{ inputs.auto-detect-platforms }}
         DETECTED_PLATFORMS: ${{ steps.detect-platforms.outputs.platforms }}
-        ARCHITECTURES: ${{ inputs.architectures }}
+        ARCHITECTURES: ${{ inputs.architectures || 'linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6' }}
         PUSH: ${{ inputs.push }}
         DRY_RUN: ${{ inputs.dry-run }}
         MAX_RETRIES: ${{ inputs.max-retries }}
@@ -423,10 +477,10 @@ runs:
         CACHE_IMPORT: ${{ inputs.cache-import }}
         CACHE_FROM: ${{ inputs.cache-from }}
         CACHE_EXPORT: ${{ inputs.cache-export }}
-        CACHE_MODE: ${{ inputs.cache-mode }}
+        CACHE_MODE: ${{ inputs.cache-mode || 'max' }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
-        CONTEXT: ${{ inputs.context }}
+        CONTEXT: ${{ inputs.context || '.' }}
         PLATFORM_BUILD_ARGS: ${{ inputs.platform-build-args }}
         # Buildx adds the build's provenance to the metadata file, which becomes the metadata
         # output, with each build argument's value; the step reads only the image digest there.
@@ -545,7 +599,7 @@ runs:
 
         cache_source=$(trim "${CACHE_IMPORT:-$CACHE_FROM}")
         cache_export=$(trim "$CACHE_EXPORT")
-        cache_mode="${CACHE_MODE:-min}"
+        cache_mode="$CACHE_MODE"
 
         # Registry cache, only when the login step above has run. Each image has its own cache
         # repository, so two images built on one ref do not replace each other's cache. Every

@@ -24,7 +24,7 @@ branding:
 
 inputs:
   mode:
-    description: 'Mode to run: check or fix (empty: check)'
+    description: 'Mode to run: check or fix'
     required: false
     default: 'check'
   token:
@@ -356,7 +356,7 @@ runs:
         sarif_file: biome-report.sarif
 
     - name: Run Biome Fix
-      if: inputs.mode == 'fix'
+      if: (inputs.mode || 'check') == 'fix'
       id: fix
       shell: sh
       env:
@@ -426,7 +426,7 @@ runs:
         [ "$status" != "failure" ] || exit "$biome_exit_code"
 
     - name: Commit and Push Fixes
-      if: inputs.mode == 'fix' && success()
+      if: (inputs.mode || 'check') == 'fix' && success()
       uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
@@ -443,6 +443,6 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: autofix Biome violations'
-        commit_user_name: ${{ inputs.username }}
-        commit_user_email: ${{ inputs.email }}
+        commit_user_name: ${{ inputs.username || 'github-actions' }}
+        commit_user_email: ${{ inputs.email || 'github-actions@github.com' }}
         add_options: '-u'

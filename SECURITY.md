@@ -79,10 +79,17 @@ All actions use comprehensive input validation to prevent:
 - Boolean values: Strict true/false validation
 - URLs: Protocol validation, basic structure checks
 
-**Limit**: these path inputs are not kept inside the workspace. docker-build's `cache-from`, `cache-import` and
-`cache-export` take a local cache path anywhere on the runner, codeql-analysis's `queries` takes a query, suite or
-directory path anywhere
-on it, and docker-publish builds from the repository's remote Git context, not the checkout, when `context` is empty.
+docker-build and docker-publish also follow the symlinks in each path the build reads, once the files exist, and refuse
+one that resolves outside the workspace. A local cache path in docker-build's `cache-from`, `cache-import` or
+`cache-export` may also resolve in `RUNNER_TEMP`, the job's scratch directory, which keeps it out of the build context.
+Buildx opens fixed file names inside a local cache and an `oci-layout://` build context, so docker-build refuses either
+when it exists but is not a directory, when a symlink is anywhere inside it, or when a directory inside it cannot be
+listed to check.
+
+**Limit**: codeql-analysis checks only the text of `queries`, `packs`, `config-file`, `source-root` and
+`working-directory`, not the files they name; only `output` is also checked on disk, for a symlink on its path. CodeQL
+follows a symlink in a `queries` path, in `config-file` and in the source root, and resolves the query and pack paths
+inside `config` and inside the configuration file itself.
 
 ### 5. Permissions Documentation
 

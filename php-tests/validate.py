@@ -82,6 +82,13 @@ def _is_semver(core: str) -> bool:
     )
 
 
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
+
+
 def _int_in_range(value: str, low: int, high: int) -> str | None:
     """Accept ``value`` iff it is plain digits within ``[low, high]``.
 
@@ -203,9 +210,10 @@ def check_php_extensions(value: str) -> str | None:
     """Comma-separated PHP extension names."""
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "extension list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "extension"):
+        return error
+    for item in items:
         if not re.fullmatch(r"[a-zA-Z0-9_ ]+", item):
             return f"invalid PHP extension: {item}"
     return None

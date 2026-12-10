@@ -55,9 +55,11 @@ def _docker_context_runner_path(source: str) -> str | None:
     through its generated validate.py.
     """
     if source.startswith("oci-layout://"):
-        return re.sub(
-            r"(:\w[\w.-]*)?(@[\w+.-]+:[0-9a-fA-F]{32,})?$", "", source[len("oci-layout://") :]
-        )
+        # The tag and digest in the ASCII grammar of the reference package buildx parses them
+        # with: Python's \w would also take letters Go's does not.
+        tag = r"(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?"
+        digest = r"(@[A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*:[0-9a-fA-F]{32,})?"
+        return re.sub(tag + digest + "$", "", source[len("oci-layout://") :])
     if source.startswith(("docker-image://", "target:")) or _is_docker_remote_source(source):
         return None
     return source
@@ -69,6 +71,11 @@ def _docker_context_source_error(source: str) -> str | None:
     if path is None:
         # An image reference, build target or URL never holds whitespace.
         return "must not contain whitespace" if re.search(r"\s", source) else None
+    # buildx cuts an oci-layout path at its last @ and its last : on rules of its own, looser
+    # than the grammar the strip above removes, and older buildx at an earlier @. With neither
+    # left in the path, buildx reads the directory checked here.
+    if source.startswith("oci-layout://") and re.search("[:@]", path):
+        return "an oci-layout path must not contain : or @ before its tag and digest"
     return _docker_local_path_error(path, spaces=True)
 
 
@@ -299,11 +306,36 @@ def _cache_backends() -> dict[str, tuple[str, ...]]:
     }
 
 
+def _cache_local_paths(spec: str) -> list[str]:
+    """Return the runner paths a ``type=local`` cache spec reads or writes: its src and dest.
+
+    Every other backend reads and writes no runner path. docker-build's Check Build Paths step
+    calls this through its generated validate.py, after validate.py accepted the spec, and
+    takes each path only where it resolves inside the workspace or RUNNER_TEMP.
+    """
+    fields = _trim(spec).split(",")
+    if fields[0] != "type=local":
+        return []
+    pairs = (field.partition("=") for field in fields[1:])
+    return [path for key, _, path in pairs if key in ("src", "dest")]
+
+
+def _local_cache_path_error(path: str) -> str | None:
+    """Return why a local cache ``src`` or ``dest`` is refused, or None.
+
+    A relative path is checked as a path in the workspace, and an absolute one the same way
+    below ``/``. Which absolute paths are taken depends on where the runner keeps the workspace
+    and RUNNER_TEMP, so only docker-build's Check Build Paths step can decide that.
+    """
+    return _file_path_error("./" + path.lstrip("/") if path.startswith("/") else path, spaces=True)
+
+
 def check_cache_config(value: str) -> str | None:
     """One buildx cache spec: ``type=<backend>[,key=value...]`` (e.g. ``type=gha,mode=max``).
 
     The spec reaches buildx as one argument, which parses it as one CSV record, so a value
-    holds no comma or quote, and only a local ``src`` or ``dest`` path may hold spaces.
+    holds no comma or quote, and only a local ``src`` or ``dest`` path may hold spaces. Such a
+    path holds no ``..``, and may be absolute.
     """
     if _skip(value):
         return None
@@ -322,6 +354,9 @@ def check_cache_config(value: str) -> str | None:
             return f"type={backend} does not accept the key {key}"
         if " " in field_value and key not in ("src", "dest"):
             return f"the value of {key} must not contain spaces"
+    for path in _cache_local_paths(value):
+        if error := _local_cache_path_error(path):
+            return f"local cache path: {error}"
     return None
 
 

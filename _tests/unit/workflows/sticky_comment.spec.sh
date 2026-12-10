@@ -208,7 +208,7 @@ End
 Describe "action.yml"
 It "passes each input to the module and creates by default"
 When call yq -r '(.runs.steps[0].env | [.MARKER, .BODY_FILE, .CREATE] | join(" ")), .inputs.create.default' "${ACTION}/action.yml"
-The line 1 of output should equal '${{ inputs.marker }} ${{ inputs.body-file }} ${{ inputs.create }}'
+The line 1 of output should equal "\${{ inputs.marker }} \${{ inputs.body-file }} \${{ inputs.create || 'true' }}"
 The line 2 of output should equal "true"
 End
 

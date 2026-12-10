@@ -171,10 +171,13 @@ runs:
           ~/.cache/golangci-lint
           ~/.cache/go-build
         # The module and every config golangci-lint can read, in working-directory, where it runs.
+        # An empty one runs in the workspace, and would put each pattern at / outside it, which
+        # hashFiles skips.
         key: >-
           ${{ runner.os }}-golangci-${{ steps.golangci-version.outputs.version }}-${{
-          hashFiles(format('{0}/go.sum', inputs.working-directory), format('{0}/.golangci.*', inputs.working-directory),
-          format('{0}/{1}', inputs.working-directory, inputs.config-file || '.golangci.yml')) }}
+          hashFiles(format('{0}/go.sum', inputs.working-directory || '.'),
+          format('{0}/.golangci.*', inputs.working-directory || '.'),
+          format('{0}/{1}', inputs.working-directory || '.', inputs.config-file || '.golangci.yml')) }}
         restore-keys: |
           ${{ runner.os }}-golangci-${{ steps.golangci-version.outputs.version }}-
 
@@ -217,10 +220,9 @@ runs:
       id: config
       shell: sh
       env:
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        # An empty config-file is the default, as the input's own default.
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
         CONFIG_FILE: ${{ inputs.config-file || '.golangci.yml' }}
-        TIMEOUT: ${{ inputs.timeout }}
+        TIMEOUT: ${{ inputs.timeout || '5m' }}
       run: |
         set -eu
 
@@ -292,12 +294,12 @@ runs:
       id: lint
       shell: sh
       env:
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
         DISABLE_ALL: ${{ inputs.disable-all }}
         ENABLE_LINTERS: ${{ inputs.enable-linters }}
         DISABLE_LINTERS: ${{ inputs.disable-linters }}
         CONFIG_FILE: ${{ steps.config.outputs.config_file }}
-        TIMEOUT: ${{ inputs.timeout }}
+        TIMEOUT: ${{ inputs.timeout || '5m' }}
         ONLY_NEW_ISSUES: ${{ inputs.only-new-issues }}
         REPORT_FORMAT: ${{ inputs.report-format }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
@@ -419,7 +421,7 @@ runs:
       if: always()
       shell: sh
       env:
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
         CACHE: ${{ inputs.cache }}
         REPORTS_DIR: ${{ steps.lint.outputs.reports_dir }}
         CONFIG_DIR: ${{ steps.config.outputs.config_dir }}

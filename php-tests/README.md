@@ -22,13 +22,11 @@ jobs:
         with:
           composer-args: '--no-progress --prefer-dist --optimize-autoloader'
           coverage: 'none'
-          email: 'github-actions@github.com'
           extensions: 'mbstring, intl, json, pdo_sqlite, sqlite3'
           framework: 'auto'
           max-retries: '3'
           php-version: '8.5'
           token: '${{ github.token }}'
-          username: 'github-actions'
 ```
 
 ## 📥 Inputs
@@ -37,13 +35,13 @@ jobs:
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------- |
 | `composer-args` | Composer install options for both install steps, separated by spaces, as --flag or --flag=value. Options that move or skip the install or turn off security blocking are rejected. Plugins must be listed in config.allow-plugins in composer.json. Without a composer.lock, Composer resolves package versions at each install, and the action warns. | ❌       | `--no-progress --prefer-dist --optimize-autoloader` |
 | `coverage`      | Code-coverage driver (none, xdebug, pcov)                                                                                                                                                                                                                                                                                                              | ❌       | `none`                                              |
-| `email`         | GitHub email for commits                                                                                                                                                                                                                                                                                                                               | ❌       | `github-actions@github.com`                         |
+| `email`         | Deprecated: has no effect, because php-tests makes no commits. A value set here must still be a valid email address.                                                                                                                                                                                                                                   | ❌       | `github-actions@github.com`                         |
 | `extensions`    | PHP extensions to install (comma-separated)                                                                                                                                                                                                                                                                                                            | ❌       | `mbstring, intl, json, pdo_sqlite, sqlite3`         |
 | `framework`     | Framework detection mode (auto=detect Laravel via artisan, laravel=force Laravel, generic=no framework)                                                                                                                                                                                                                                                | ❌       | `auto`                                              |
 | `max-retries`   | Maximum number of retry attempts for Composer commands (1-10, must not be empty)                                                                                                                                                                                                                                                                       | ❌       | `3`                                                 |
 | `php-version`   | PHP version to use when the repository states none, such as 8.5 (empty: the version pinned in this action, "latest": the newest release)                                                                                                                                                                                                               | ❌       | -                                                   |
 | `token`         | GitHub token for checkout and private Composer packages. Plugins, scripts and tests never get it, so plugin-placed private packages fail with --no-cache or --prefer-source. Defaults to the workflow token.                                                                                                                                           | ❌       | -                                                   |
-| `username`      | GitHub username for commits                                                                                                                                                                                                                                                                                                                            | ❌       | `github-actions`                                    |
+| `username`      | Deprecated: has no effect, because php-tests makes no commits. A value set here must still be a valid username.                                                                                                                                                                                                                                        | ❌       | `github-actions`                                    |
 
 ## 📤 Outputs
 
@@ -83,13 +81,11 @@ permissions:
   with:
     composer-args: '--no-progress --prefer-dist --optimize-autoloader'
     coverage: 'none'
-    email: 'github-actions@github.com'
     extensions: 'mbstring, intl, json, pdo_sqlite, sqlite3'
     framework: 'auto'
     max-retries: '3'
     php-version: '8.5'
     token: '${{ github.token }}'
-    username: 'github-actions'
 ```
 
 </details>
@@ -103,13 +99,11 @@ permissions:
   with:
     composer-args: '--no-progress --prefer-dist --optimize-autoloader'
     coverage: 'none'
-    email: 'github-actions@github.com'
     extensions: 'mbstring, intl, json, pdo_sqlite, sqlite3'
     framework: 'auto'
     max-retries: '3'
     php-version: '8.5'
     token: '${{ github.token }}'
-    username: 'github-actions'
 ```
 
 </details>

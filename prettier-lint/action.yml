@@ -12,7 +12,7 @@ branding:
 
 inputs:
   mode:
-    description: 'Mode to run: check or fix (empty: check)'
+    description: 'Mode to run: check or fix'
     required: false
     default: 'check'
   working-directory:
@@ -345,12 +345,12 @@ runs:
     - name: Ensure Prettier
       id: ensure-prettier
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         ACTION_PATH: ${{ github.action_path }}
-        CONFIG_FILE: ${{ inputs.config-file }}
+        CONFIG_FILE: ${{ inputs.config-file || '.prettierrc' }}
         COREPACK_ENV_FILE: '0'
-        IGNORE_FILE: ${{ inputs.ignore-file }}
+        IGNORE_FILE: ${{ inputs.ignore-file || '.prettierignore' }}
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         REQUESTED_VERSION: ${{ inputs.prettier-version }}
       run: |
@@ -365,11 +365,11 @@ runs:
 
         # A config or ignore file other than the default must be there, for check and fix mode
         # alike, rather than Prettier formatting by whatever it finds instead.
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".prettierrc" ] && [ ! -f "$CONFIG_FILE" ]; then
+        if [ "$CONFIG_FILE" != ".prettierrc" ] && [ ! -f "$CONFIG_FILE" ]; then
           echo "::error::config-file $CONFIG_FILE does not exist"
           exit 1
         fi
-        if [ -n "$IGNORE_FILE" ] && [ "$IGNORE_FILE" != ".prettierignore" ] && [ ! -f "$IGNORE_FILE" ]; then
+        if [ "$IGNORE_FILE" != ".prettierignore" ] && [ ! -f "$IGNORE_FILE" ]; then
           echo "::error::ignore-file $IGNORE_FILE does not exist"
           exit 1
         fi
@@ -504,16 +504,18 @@ runs:
       if: (inputs.mode || 'check') == 'check'
       id: check
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         COREPACK_ENV_FILE: '0'
         PRETTIER_BIN: ${{ steps.ensure-prettier.outputs.bin }}
         PRETTIER_COMMAND: ${{ steps.ensure-prettier.outputs.command }}
-        CONFIG_FILE: ${{ inputs.config-file }}
-        IGNORE_FILE: ${{ inputs.ignore-file }}
+        CONFIG_FILE: ${{ inputs.config-file || '.prettierrc' }}
+        IGNORE_FILE: ${{ inputs.ignore-file || '.prettierignore' }}
         CACHE: ${{ inputs.cache }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
-        FILE_PATTERN: ${{ inputs.file-pattern }}
+        # Prettier reads an empty pattern as every file it can format, so an empty input is the
+        # default here and in Run Prettier Fix.
+        FILE_PATTERN: ${{ inputs.file-pattern || '**/*.{js,jsx,ts,tsx,css,scss,json,md,yaml,yml}' }}
       run: |
         set -eu
 
@@ -535,10 +537,10 @@ runs:
         # --ignore-path replaces both, so another ignore file is read with .gitignore. Prettier 2
         # reads only the last --ignore-path, which is the file named here, as it never read
         # .gitignore.
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".prettierrc" ]; then
+        if [ "$CONFIG_FILE" != ".prettierrc" ]; then
           set -- "$@" --config "$CONFIG_FILE"
         fi
-        if [ -n "$IGNORE_FILE" ] && [ "$IGNORE_FILE" != ".prettierignore" ]; then
+        if [ "$IGNORE_FILE" != ".prettierignore" ]; then
           set -- "$@" --ignore-path .gitignore --ignore-path "$IGNORE_FILE"
         fi
 
@@ -620,17 +622,17 @@ runs:
         fi
 
     - name: Run Prettier Fix
-      if: inputs.mode == 'fix'
+      if: (inputs.mode || 'check') == 'fix'
       id: fix
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         COREPACK_ENV_FILE: '0'
         PRETTIER_BIN: ${{ steps.ensure-prettier.outputs.bin }}
         PRETTIER_COMMAND: ${{ steps.ensure-prettier.outputs.command }}
-        CONFIG_FILE: ${{ inputs.config-file }}
-        IGNORE_FILE: ${{ inputs.ignore-file }}
-        FILE_PATTERN: ${{ inputs.file-pattern }}
+        CONFIG_FILE: ${{ inputs.config-file || '.prettierrc' }}
+        IGNORE_FILE: ${{ inputs.ignore-file || '.prettierignore' }}
+        FILE_PATTERN: ${{ inputs.file-pattern || '**/*.{js,jsx,ts,tsx,css,scss,json,md,yaml,yml}' }}
       run: |
         set -eu
 
@@ -651,10 +653,10 @@ runs:
           set -- $PRETTIER_COMMAND --write
         fi
         set +f
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".prettierrc" ]; then
+        if [ "$CONFIG_FILE" != ".prettierrc" ]; then
           set -- "$@" --config "$CONFIG_FILE"
         fi
-        if [ -n "$IGNORE_FILE" ] && [ "$IGNORE_FILE" != ".prettierignore" ]; then
+        if [ "$IGNORE_FILE" != ".prettierignore" ]; then
           set -- "$@" --ignore-path .gitignore --ignore-path "$IGNORE_FILE"
         fi
 
@@ -682,7 +684,7 @@ runs:
         echo "✅ Prettier fix completed. Files changed: $files_changed"
 
     - name: Commit and Push Fixes
-      if: inputs.mode == 'fix' && success()
+      if: (inputs.mode || 'check') == 'fix' && success()
       uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
@@ -696,6 +698,6 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: autofix Prettier formatting'
-        commit_user_name: ${{ inputs.username }}
-        commit_user_email: ${{ inputs.email }}
+        commit_user_name: ${{ inputs.username || 'github-actions' }}
+        commit_user_email: ${{ inputs.email || 'github-actions@github.com' }}
         add_options: '-u'

@@ -129,8 +129,8 @@ The status should be success
 End
 
 It "accepts a non-suite token as a custom query reference"
-# The kit treats any [A-Za-z0-9._/@-]+ token as a custom query/pack reference,
-# so a bare word like "invalid-suite" is a valid custom reference, not a suite error.
+# The kit takes any token of letters, digits and ._/@-, with + after the first character,
+# as a custom query reference, so a bare word like "invalid-suite" is not a suite error.
 When call validate_input_python "codeql-analysis" "queries" "invalid-suite"
 The status should be success
 End
@@ -138,6 +138,50 @@ End
 It "accepts empty queries (optional)"
 When call validate_input_python "codeql-analysis" "queries" ""
 The status should be success
+End
+
+It "accepts a leading + and a remote query, as codeql-action documents"
+When call validate_input_python "codeql-analysis" "queries" "+security-and-quality,octo-org/python-qlpack/show_ifs.ql@main"
+The status should be success
+End
+
+It "accepts a local query path that starts with ./"
+When call validate_input_python "codeql-analysis" "queries" "./queries/my-query.ql"
+The status should be success
+End
+
+Describe "query paths outside the workspace"
+Parameters
+"../queries"
+"./queries/../../etc"
+"/etc/queries"
+End
+
+It "rejects '$1'"
+When call validate_input_python "codeql-analysis" "queries" "$1"
+The status should be failure
+End
+End
+End
+
+Describe "packs validation"
+It "accepts codeql-action's documented forms"
+When call validate_input_python "codeql-analysis" "packs" "+scope/pack1,scope/pack2@1.2.3,scope/pack3@~3.2.1,scope/pack4@4.5.6:path/to/queries"
+The status should be success
+End
+
+Describe "pack paths outside the pack, and names codeql-action refuses"
+Parameters
+"scope/pack:../queries"
+"scope/pack@1.0.0:/etc/queries"
+"Scope/Pack"
+"../scope/pack"
+End
+
+It "rejects '$1'"
+When call validate_input_python "codeql-analysis" "packs" "$1"
+The status should be failure
+End
 End
 End
 

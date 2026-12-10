@@ -144,8 +144,8 @@ runs:
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: '.nvmrc'
-        registry-url: ${{ inputs.registry-url }}
-        scope: ${{ inputs.scope }}
+        registry-url: ${{ inputs.registry-url || 'https://registry.npmjs.org/' }}
+        scope: ${{ inputs.scope || '@ivuorinen' }}
         # setup-node would restore and save the package manager's cache from any event.
         package-manager-cache: false
 
@@ -162,8 +162,8 @@ runs:
         DEFAULT_NODE_VERSION: '24.24.0'
       with:
         node-version: ${{ inputs.node-version || env.DEFAULT_NODE_VERSION }}
-        registry-url: ${{ inputs.registry-url }}
-        scope: ${{ inputs.scope }}
+        registry-url: ${{ inputs.registry-url || 'https://registry.npmjs.org/' }}
+        scope: ${{ inputs.scope || '@ivuorinen' }}
         # setup-node would restore and save the package manager's cache from any event.
         package-manager-cache: false
 

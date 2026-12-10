@@ -101,6 +101,13 @@ def _enum_list(value: str, allowed: tuple[str, ...], *, fold: bool = False) -> l
     return [item for item in items if item and item not in allowed]
 
 
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
+
+
 def _shell_meta_error(value: str) -> str | None:
     """Reject shell metacharacters ; & | ` $ ( ) (returns an error message or None)."""
     if re.search(r"[;&|`$()]", value):

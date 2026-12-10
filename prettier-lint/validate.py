@@ -82,6 +82,13 @@ def _is_semver(core: str) -> bool:
     )
 
 
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
+
+
 def _shell_meta_error(value: str) -> str | None:
     """Reject shell metacharacters ; & | ` $ ( ) (returns an error message or None)."""
     if re.search(r"[;&|`$()]", value):
@@ -306,9 +313,10 @@ def check_plugin_list(value: str) -> str | None:
     """
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "plugin list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "plugin"):
+        return error
+    for item in items:
         if not re.fullmatch(r"(@[a-zA-Z0-9][\w.-]*/)?[a-zA-Z0-9][\w.-]*(@[\w.^~*+-]+)?", item):
             return f"invalid plugin spec: {item}"
         if _npm_tarball(item):

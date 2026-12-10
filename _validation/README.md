@@ -49,7 +49,7 @@ env vars, masks those inputs, and exits non-zero with `::error::` annotations on
   `file_path` rejects `src/$VAR`. Surrounding whitespace and newlines are rejected, except in
   the inputs that are multi-line by design.
 
-Three checks look at less than the whole value, so callers must not rely on them to reject
+These checks look at less than the whole value, so callers must not rely on them to reject
 everything else:
 
 - **List checks** split the value on their separators and allow spaces or tabs around each item.
@@ -57,8 +57,6 @@ everything else:
   line. `path_list` does not split on a comma inside braces, which belongs to a glob.
 - **`codeql_config`** holds inline YAML and rejects only unsafe YAML tags (`!!python/` and the
   like). Any other text passes, `${{ … }}` included.
-- **`cache_config`** checks only the leading `type=<backend>`. The options after it reach buildx
-  unchecked.
 
 Validation is **fail-closed**: an invalid value prints `::error::` and exits 1 before the
 action does any work.

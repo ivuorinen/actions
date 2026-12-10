@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .common import _enum, _enum_list, _skip, _split_items
+from .common import _empty_entry_error, _enum, _enum_list, _file_path_error, _skip, _split_items
 
 
 def check_codeql_language(value: str) -> str | None:
@@ -36,28 +36,60 @@ def check_codeql_build_mode(value: str) -> str | None:
     return _enum(value, "none", "manual", "autobuild")
 
 
+def _codeql_list_items(value: str) -> list[str]:
+    """Return the items of a CodeQL ``queries`` or ``packs`` value.
+
+    codeql-action reads a ``+`` at the start of the trimmed value as running the items with
+    those of the config file, and splits the rest on commas. Only spaces and tabs may come
+    before the ``+``, as around any item, so a line break stays refused.
+    """
+    stripped = value.lstrip(" \t")
+    return _split_items(stripped[1:] if stripped.startswith("+") else value)
+
+
 def check_codeql_queries(value: str) -> str | None:
-    """Comma-separated CodeQL query suites or query/pack references."""
+    """Comma-separated CodeQL query suites, local paths or ``owner/repo/path@ref`` references.
+
+    A leading ``+`` adds them to the config file's queries; an item never starts with one. An
+    item is a relative path below the workspace, without ``..``. Only its text is checked:
+    CodeQL follows a symlink in it.
+    """
     if _skip(value):
         return None
     suites = {"security-extended", "security-and-quality", "code-scanning", "default"}
-    for item in _split_items(value):
-        if not item:
-            return "query list must not contain empty entries"
-        if item not in suites and not re.fullmatch(r"[A-Za-z0-9._/@-]+", item):
+    items = _codeql_list_items(value)
+    if error := _empty_entry_error(items, "query"):
+        return error
+    for item in items:
+        if item in suites:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9._/@-][A-Za-z0-9._/@+-]*", item):
             return f"invalid query reference: {item}"
+        if error := _file_path_error(item):
+            return f"invalid query path, {error}: {item}"
     return None
 
 
 def check_codeql_packs(value: str) -> str | None:
-    """Comma-separated CodeQL packs (``scope/name`` with optional ``@version``)."""
+    """Comma-separated CodeQL packs: ``scope/name``, an optional ``@`` version and ``:`` path.
+
+    The scope and name follow codeql-action's pattern: lowercase letters, digits and inner
+    dashes. The version may start with ``~`` or ``^``. The path, inside the pack, is relative
+    and holds no ``..``; codeql-action refuses an absolute one, but not a leading ``..``. A
+    leading ``+`` adds the packs to the config file's packs.
+    """
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "pack list must not contain empty entries"
-        if not re.fullmatch(r"[a-zA-Z0-9._/-]+(@[a-zA-Z0-9._-]+)?", item):
+    part = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+    items = _codeql_list_items(value)
+    if error := _empty_entry_error(items, "pack"):
+        return error
+    for item in items:
+        match = re.fullmatch(f"{part}/{part}" + r"(?:@[~^]?[a-zA-Z0-9._+-]+)?(?::(.+))?", item)
+        if not match:
             return f"invalid pack reference: {item}"
+        if match.group(1) and (error := _file_path_error(match.group(1))):
+            return f"invalid pack path, {error}: {item}"
     return None
 
 

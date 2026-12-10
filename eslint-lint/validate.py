@@ -82,6 +82,13 @@ def _is_semver(core: str) -> bool:
     )
 
 
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
+
+
 def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
     """Return why ``value`` is not a relative path below the working directory, or None.
 
@@ -146,9 +153,10 @@ def check_file_extensions(value: str) -> str | None:
     """Comma-separated file extensions, each starting with a dot (e.g. ``.js,.ts``)."""
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "extension list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "extension"):
+        return error
+    for item in items:
         if not re.fullmatch(r"\.[a-zA-Z0-9]+", item):
             return f"invalid extension: {item} (expected a leading dot, e.g. .ts)"
     return None

@@ -46,11 +46,13 @@ inputs:
     required: false
     default: ''
   username:
-    description: 'GitHub username for commits'
+    description: 'Deprecated: has no effect, because php-tests makes no commits. A value set here must still be a valid username.'
+    deprecationMessage: 'This input has no effect. php-tests makes no commits.'
     required: false
     default: 'github-actions'
   email:
-    description: 'GitHub email for commits'
+    description: 'Deprecated: has no effect, because php-tests makes no commits. A value set here must still be a valid email address.'
+    deprecationMessage: 'This input has no effect. php-tests makes no commits.'
     required: false
     default: 'github-actions@github.com'
 
@@ -111,7 +113,7 @@ runs:
       id: detect-framework
       shell: sh
       env:
-        FRAMEWORK_MODE: ${{ inputs.framework }}
+        FRAMEWORK_MODE: ${{ inputs.framework || 'auto' }}
       run: |
         set -eu
 
@@ -293,8 +295,8 @@ runs:
       with:
         php-version: ${{ steps.detect-php-version.outputs.detected-version }}
         tools: composer:${{ steps.detect-php-version.outputs.composer-version }}@sha256:${{ steps.detect-php-version.outputs.composer-sha256 }}
-        extensions: ${{ inputs.extensions }}
-        coverage: ${{ inputs.coverage }}
+        extensions: ${{ inputs.extensions || 'mbstring, intl, json, pdo_sqlite, sqlite3' }}
+        coverage: ${{ inputs.coverage || 'none' }}
         ini-values: memory_limit=1G, max_execution_time=600
         # Empty, as GITHUB_TOKEN above is, and both are needed. The runner hands an action each of
         # its inputs, defaults included, as an INPUT_ variable, so this one's default, github.token,
@@ -364,7 +366,7 @@ runs:
     - name: Download Composer Dependencies
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
       env:
-        COMPOSER_ARGS: ${{ inputs.composer-args }}
+        COMPOSER_ARGS: ${{ inputs.composer-args || '--no-progress --prefer-dist --optimize-autoloader' }}
         # toJSON() quotes and escapes the token, so a stray newline or quote cannot break the JSON.
         COMPOSER_AUTH: ${{ format('{{"github-oauth":{{"github.com":{0}}}}}', toJSON(inputs.token || github.token)) }}
       with:
@@ -399,7 +401,7 @@ runs:
     - name: Install Composer Dependencies
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
       env:
-        COMPOSER_ARGS: ${{ inputs.composer-args }}
+        COMPOSER_ARGS: ${{ inputs.composer-args || '--no-progress --prefer-dist --optimize-autoloader' }}
       with:
         timeout_minutes: 10
         max_attempts: ${{ inputs.max-retries }}

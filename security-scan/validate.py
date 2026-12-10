@@ -70,6 +70,13 @@ def _enum_list(value: str, allowed: tuple[str, ...], *, fold: bool = False) -> l
     return [item for item in items if item and item not in allowed]
 
 
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
+
+
 def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
     """Return why ``value`` is not a relative path below the working directory, or None.
 
@@ -165,10 +172,12 @@ def check_opaque_token(value: str) -> str | None:
 def check_scanner_list(value: str) -> str | None:
     """Comma-separated Trivy scanners.
 
-    ``config`` is Trivy's older, deprecated name for ``misconfig``.
+    ``config`` is Trivy's older, deprecated name for ``misconfig``. Trivy refuses an empty entry.
     """
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "scanner"):
+        return error
     allowed = ("vuln", "misconfig", "config", "secret", "license")
     bad = _enum_list(value, allowed)
     if bad:
@@ -177,9 +186,11 @@ def check_scanner_list(value: str) -> str | None:
 
 
 def check_severity_enum(value: str) -> str | None:
-    """Comma-separated Trivy severities."""
+    """Comma-separated Trivy severities. Trivy refuses an empty entry."""
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "severity"):
+        return error
     allowed = ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
     bad = _enum_list(value, allowed)
     if bad:
