@@ -239,6 +239,7 @@ Parameters
 "\"v2.0.0\""
 "latest"
 "'lts/*'"
+"24.\${{ inputs.minor }}"
 End
 
 It "fails on: $1"
@@ -279,6 +280,7 @@ Parameters
 "\"v1.2.3\""
 "latest"
 "stable"
+"24.\${{ inputs.node-minor }}"
 End
 
 It "fails on: $1"

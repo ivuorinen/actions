@@ -254,6 +254,8 @@ def find_commands(script: str, language: str, line_of, matches) -> list[tuple[in
 VERSION_KEY = re.compile(r"version$", re.IGNORECASE)
 # An expression's literal fallback, such as `|| '1.24'`, `|| 'lts/*'` or `|| 24`.
 VERSION_FALLBACK = re.compile(r"\|\|\s*(?:['\"][^'\"]|\d)")
+# A scalar that is one expression and nothing else.
+WHOLE_EXPRESSION = re.compile(r"\$\{\{(?:(?!\}\}).)*\}\}", re.DOTALL)
 NULL_TAG = "tag:yaml.org,2002:null"
 
 # The env context, not a script's process.env.
@@ -288,15 +290,17 @@ def mapping_value(node: yaml.Node | None, key: str) -> yaml.Node | None:
 def fixed_version(node: yaml.Node | None) -> str | None:
     """Return how a version value is fixed in the file: "literal", "fallback", or None.
 
-    A literal is a release or a selector such as latest, stable or lts/*, which floats. An
-    expression gives the caller's version or a tracked env entry's, unless it falls back to a
-    literal. An empty or null value names no version.
+    A literal is a release or a selector such as latest, stable or lts/*, which floats. A value
+    that is one whole expression gives the caller's version or a tracked env entry's, unless it
+    falls back to a literal. Text around an expression, as in `24.${{ inputs.minor }}`, fixes
+    part of the version, so the value counts as a literal. An empty or null value names none.
     """
     if not isinstance(node, yaml.ScalarNode) or node.tag == NULL_TAG or not node.value.strip():
         return None
-    if "${{" not in node.value:
+    value = node.value.strip()
+    if not WHOLE_EXPRESSION.fullmatch(value):
         return "literal"
-    return "fallback" if VERSION_FALLBACK.search(node.value) else None
+    return "fallback" if VERSION_FALLBACK.search(value) else None
 
 
 def untracked_versions(text: str) -> list[str]:
