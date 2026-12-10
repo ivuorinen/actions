@@ -68,8 +68,9 @@ inputs:
     required: false
   buildkit-version:
     description: >-
-      BuildKit image tag (e.g., v0.34.2), optionally with @sha256:<digest>. Empty uses the digest this action pins.
-      Buildx runs the image privileged, and a tag without a digest can be pushed again with other contents.
+      BuildKit image tag (e.g., v0.34.2), optionally followed by @sha256: and the image digest. Empty uses the digest
+      this action pins. Buildx runs the image privileged, and a tag without a digest can be pushed again with other
+      contents.
     required: false
   cache-mode:
     description: >-

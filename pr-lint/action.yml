@@ -6,7 +6,9 @@
 # MegaLinter GitHub Action configuration file
 # More info at https://megalinter.io
 name: PR Lint
-description: 'Runs MegaLinter against pull requests. Refuses pull_request_target and workflow_run.'
+description: >-
+  Runs MegaLinter against pull requests. Refuses pull_request_target and workflow_run. In a PHP repository without a
+  composer.lock, Composer resolves package versions at each install, and the action warns.
 author: Ismo Vuorinen
 
 branding:
@@ -262,7 +264,9 @@ runs:
         set -eu
         sh "$ACTION_PATH/install_node_dependencies.sh"
 
-    # PHP tests if composer.json exists
+    # PHP tests if composer.json exists. Composer installs the versions composer.lock records, and
+    # with none resolves composer.json's constraints at each install, so a missing lock warns.
+    # php-tests warns the same way in its Check Composer Lock File step.
     - name: Detect composer.json
       id: detect-php
       shell: sh
@@ -271,6 +275,9 @@ runs:
 
         if [ -f composer.json ]; then
           printf 'found=%s\n' "true" >> "$GITHUB_OUTPUT"
+          if [ ! -f composer.lock ]; then
+            echo "::warning::No composer.lock: Composer resolves package versions at each install. Commit composer.lock to pin them."
+          fi
         fi
 
     - name: Detect PHP Version

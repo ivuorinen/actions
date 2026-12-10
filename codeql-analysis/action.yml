@@ -48,7 +48,7 @@ inputs:
     default: ''
 
   category:
-    description: 'Analysis category (default: /language:<language>)'
+    description: 'Analysis category. Empty uses /language: followed by the language input, such as /language:python.'
     required: false
     default: ''
 

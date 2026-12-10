@@ -32,13 +32,13 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter        | Description                                                                                                        | Required | Default |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
-| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action) | ❌       | -       |
-| `max-retries`    | Maximum number of retry attempts for dependency restoration (1-10, must not be empty)                              | ❌       | `3`     |
-| `namespace`      | GitHub namespace for the package (user or organization). Required, no default.                                     | ✅       | -       |
-| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root.                    | ❌       | -       |
-| `token`          | GitHub token with package write permissions. Defaults to the workflow token.                                       | ❌       | -       |
+| Parameter        | Description                                                                                                                                                                                                                                                                                                                                                             | Required | Default |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action)                                                                                                                                                                                                                                                      | ❌       | -       |
+| `max-retries`    | Maximum number of retry attempts for dependency restoration (1-10, must not be empty)                                                                                                                                                                                                                                                                                   | ❌       | `3`     |
+| `namespace`      | GitHub namespace for the package (user or organization). Required, no default.                                                                                                                                                                                                                                                                                          | ✅       | -       |
+| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root. Without a NuGet lock file in the repository, packages.lock.json or, where projects share a directory, packages.ProjectName.lock.json, NuGet resolves package versions at each restore, and the action warns.                                                            | ❌       | -       |
+| `token`          | GitHub token with package write permissions, for the checkout and the package push, not left in git config after the checkout. The repository's code, such as the MSBuild targets and tasks its project files define, runs in the restore, build and pack earlier in the same job, so run the action only on refs whose code you trust. Defaults to the workflow token. | ❌       | -       |
 
 ## 📤 Outputs
 

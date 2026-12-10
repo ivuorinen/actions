@@ -28,12 +28,12 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter        | Description                                                                                                        | Required | Default |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
-| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action) | ❌       | -       |
-| `max-retries`    | Maximum number of retry attempts for dotnet restore operations (1-10, must not be empty)                           | ❌       | `3`     |
-| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root.                    | ❌       | -       |
-| `token`          | GitHub token for authentication. Defaults to the workflow token.                                                   | ❌       | -       |
+| Parameter        | Description                                                                                                                                                                                                                                                                                                  | Required | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action)                                                                                                                                                                                           | ❌       | -       |
+| `max-retries`    | Maximum number of retry attempts for dotnet restore operations (1-10, must not be empty)                                                                                                                                                                                                                     | ❌       | `3`     |
+| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root. Without a NuGet lock file in the repository, packages.lock.json or, where projects share a directory, packages.ProjectName.lock.json, NuGet resolves package versions at each restore, and the action warns. | ❌       | -       |
+| `token`          | GitHub token for authentication. Defaults to the workflow token.                                                                                                                                                                                                                                             | ❌       | -       |
 
 ## 📤 Outputs
 

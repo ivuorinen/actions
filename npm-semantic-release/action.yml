@@ -15,10 +15,16 @@ branding:
 
 inputs:
   npm_token:
-    description: 'NPM token for publishing, in any format the registry issues. Must not contain whitespace or control characters.'
+    description: >-
+      NPM token for publishing, in any format the registry issues. Must not contain whitespace or control characters.
+      The repository's code, such as the plugins and config semantic-release loads, runs in the step that holds the
+      token, so run the action only on refs whose code you trust.
     required: true
   github_token:
-    description: 'GitHub token for creating releases, tags, and PR comments. Defaults to the workflow token.'
+    description: >-
+      GitHub token for the checkout and for creating releases, tags, and PR comments. The repository's code, such as the
+      plugins and config semantic-release loads, runs in the step that holds the token, so run the action only on refs
+      whose code you trust. Defaults to the workflow token.
     required: false
     default: ''
   scope:
@@ -45,8 +51,8 @@ inputs:
       scripts. These plugins install after them into the same directory, in a step that holds neither the GitHub nor the
       npm token: from the registry unlocked, also with no install scripts, and a version one needs, or a spec naming a
       locked package, can replace a locked package's. semantic-release loads plugins from that directory before the
-      repository's own, in the step that holds both tokens. With id-token: write, any step of the job can request an OIDC
-      token, these two included.
+      repository's own, in the step that holds both tokens. With id-token: write, any step of the job can request an
+      OIDC token, these two included.
     required: false
     default: ''
 

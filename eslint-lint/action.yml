@@ -61,9 +61,9 @@ inputs:
     default: '3'
   token:
     description: >-
-      GitHub token for the checkout and the step that pushes fixes, never written to git config. The repository's code,
-      such as its ESLint config and plugins, runs earlier in the same job, so run fix mode only on refs whose code you
-      trust. Defaults to the workflow token.
+      GitHub token for the checkout and the step that pushes fixes, not left in git config after the checkout. The
+      repository's code, such as its ESLint config and plugins, runs earlier in the same job, so run fix mode only on
+      refs whose code you trust. Defaults to the workflow token.
     required: false
     default: ''
   username:

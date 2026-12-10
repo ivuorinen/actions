@@ -20,11 +20,18 @@ inputs:
     description: 'GitHub namespace for the package (user or organization). Required, no default.'
     required: true
   project:
-    description: 'Project or solution file, relative to the workspace. Empty uses the one in the repository root.'
+    description: >-
+      Project or solution file, relative to the workspace. Empty uses the one in the repository root. Without a NuGet
+      lock file in the repository, packages.lock.json or, where projects share a directory,
+      packages.ProjectName.lock.json, NuGet resolves package versions at each restore, and the action warns.
     required: false
     default: ''
   token:
-    description: 'GitHub token with package write permissions. Defaults to the workflow token.'
+    description: >-
+      GitHub token with package write permissions, for the checkout and the package push, not left in git config after
+      the checkout. The repository's code, such as the MSBuild targets and tasks its project files define, runs in the
+      restore, build and pack earlier in the same job, so run the action only on refs whose code you trust. Defaults to
+      the workflow token.
     required: false
     default: ''
   max-retries:
@@ -177,12 +184,30 @@ runs:
         # setup-dotnet saves its cache from any event; the NuGet packages are restored and saved below.
         cache: false
 
+    # NuGet restores a project with no lock file to whatever its package references resolve to at
+    # the time. A lock file is packages.lock.json, or packages.<project>.lock.json where projects
+    # share a directory, anywhere in the repository. The hash of the lock files, taken before any
+    # dotnet call, is the NuGet cache key, and the cache steps run only when there is one.
+    # csharp-build, csharp-lint-check and csharp-publish each carry this step, as they carry the
+    # cache steps.
+    - name: Check NuGet Lock File
+      id: nuget-lock
+      shell: sh
+      env:
+        LOCK_HASH: ${{ hashFiles('**/packages.lock.json', '**/packages.*.lock.json') }}
+      run: |
+        set -eu
+        printf 'hash=%s\n' "$LOCK_HASH" >> "$GITHUB_OUTPUT"
+        if [ -z "$LOCK_HASH" ]; then
+          echo "::warning::No NuGet lock file: NuGet resolves package versions at each restore. Set RestorePackagesWithLockFile and commit the lock files restore writes to pin them."
+        fi
+
     # The packages hold the assemblies and MSBuild targets the build runs, and csharp-build,
     # csharp-lint-check and csharp-publish share them. Save NuGet Packages writes them only from a
     # trusted event: a pull_request_target, issue_comment or workflow_run run builds pull-request
     # code under the default branch's cache scope, and a later run there would restore and run
-    # what it saved. Both steps need a lock file, which the key hashes, and take the folder NuGet
-    # reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
+    # what it saved. Both steps need a lock file, whose hash the key holds, and take the folder
+    # NuGet reports, NUGET_PACKAGES when the caller sets it, in the runner's own path form.
     # From the first dotnet call on, here or in the restore when there is no lock file, the
     # repository's global.json picks the SDK, which a .NET 10 host can load from the checkout
     # itself, and restore, build and pack run the targets and tasks its project files define: code
@@ -190,7 +215,7 @@ runs:
     # against one, as security-scan's scanner output is.
     - name: Locate NuGet Packages
       id: nuget-folder
-      if: hashFiles('**/packages.lock.json') != ''
+      if: steps.nuget-lock.outputs.hash != ''
       shell: sh
       run: |
         set -eu
@@ -200,11 +225,11 @@ runs:
 
     - name: Restore NuGet Packages
       id: nuget-cache
-      if: hashFiles('**/packages.lock.json') != ''
+      if: steps.nuget-lock.outputs.hash != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.nuget-folder.outputs.path }}
-        key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json') }}
+        key: ${{ runner.os }}-nuget-${{ steps.nuget-lock.outputs.hash }}
 
     - name: Restore Dependencies
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
@@ -216,7 +241,7 @@ runs:
         # nick-fields/retry runs PowerShell on Windows unless told otherwise, and refuses sh there.
         shell: bash
         # --locked-mode fails on a stale lock file instead of rewriting it. A project with
-        # no lock file restores as before.
+        # no lock file restores unlocked, as Check NuGet Lock File warns.
         command: |
           set -eu
           command -v dotnet >/dev/null 2>&1 || { echo "::error::dotnet is required to restore the dependencies"; exit 1; }
@@ -224,7 +249,7 @@ runs:
 
     - name: Save NuGet Packages
       if: >-
-        hashFiles('**/packages.lock.json') != '' && steps.nuget-cache.outputs.cache-hit != 'true'
+        steps.nuget-lock.outputs.hash != '' && steps.nuget-cache.outputs.cache-hit != 'true'
         && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
