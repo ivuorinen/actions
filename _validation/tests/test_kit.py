@@ -505,6 +505,9 @@ CASES: dict[str, dict[str, list[str]]] = {
             "+scope/pack1,scope/pack2@1.2.3,scope/pack3@~3.2.1,scope/pack4@4.5.6:path/to/queries",
             "scope/pack@^1.0.0",
             "scope/pack:path/to/single/query.ql",
+            # Node's path.normalize keeps a trailing / and gives . back as it is
+            "scope/pack:queries/",
+            "scope/pack:.",
             # pre-release and build-metadata versions are distinct SemVer constructs
             "scope/pack@1.0.0-rc.1",
             "scope/pack@1.0.0+build",
@@ -516,6 +519,11 @@ CASES: dict[str, dict[str, list[str]]] = {
             "a/b,+c/d",
             "scope/pack@~",
             "scope/pack:",
+            # codeql-action refuses a path that path.normalize changes
+            "scope/pack:./queries",
+            "scope/pack:queries//a.ql",
+            "scope/pack:queries/./a.ql",
+            "scope/pack:queries/.",
             # the path in the pack is relative and holds no ..
             "scope/pack:../queries",
             "scope/pack@1.0.0:/etc/queries",
@@ -1456,6 +1464,13 @@ def test_a_build_argument_with_a_control_character_is_named_by_line_alone():
 def test_the_public_blank_rule_is_the_one_the_checks_use():
     # The test harness imports is_blank; the generated validators inline _skip.
     assert kit.common.is_blank is kit.common._skip
+
+
+def test_an_input_is_read_from_the_variable_the_runner_names():
+    # The runner upper-cases the name and turns each - into _; the empty-inputs scanner imports
+    # input_variable, and the generated validators inline _variable.
+    assert kit.common.input_variable("cache-from") == "INPUT_CACHE_FROM"
+    assert kit.common.input_variable is kit.common._variable
 
 
 def test_every_kit_module_is_gathered():

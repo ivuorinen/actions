@@ -379,6 +379,7 @@ runs:
         # docker-publish's step of this name does the same for its context and Dockerfile.
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to check the build paths"; exit 1; }
         python3 -I -B - <<'PY'
+        import errno
         import os
         import sys
 
@@ -396,13 +397,14 @@ runs:
         def refuse_symlinks(label, path):
             # os.walk lists a symlinked directory without entering it. A path that does not
             # exist yet, such as a new cache-export dest, holds nothing; a directory that cannot
-            # be listed could hide a symlink buildx opens by name.
+            # be listed, or a path below one that cannot be searched, could hide a symlink buildx
+            # opens by name.
             if os.path.lexists(path) and not os.path.isdir(path):
                 print(f"::error::{label} is not a directory")
                 sys.exit(1)
 
             def unlistable(error):
-                if error.filename != path or os.path.lexists(path):
+                if error.filename != path or error.errno != errno.ENOENT:
                     print(f"::error::{label} could not be listed to check it for symlinks")
                     sys.exit(1)
 

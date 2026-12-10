@@ -14,8 +14,8 @@ description: >-
   plugins entry is other than a ./ path without .., or whose vcs.root is absolute or climbs with .., each path read
   as Windows reads one too, since Biome could load a file outside the checkout and quote it in the log; and so does
   one holding a configuration that cannot be read, does not parse as JSON with each key once, holds a \u escape, or
-  has extends, plugins, overrides or vcs in a shape Biome rejects. A JavaScript plugin is the repository's own code,
-  and can read any file the runner can and put it in a diagnostic.
+  has extends, plugins, overrides or vcs in a shape Biome rejects, or a directory biome-lint cannot read. A JavaScript
+  plugin is the repository's own code, and can read any file the runner can and put it in a diagnostic.
 author: Ismo Vuorinen
 
 branding:
@@ -102,7 +102,7 @@ runs:
         # code that runs before it finds none in .git/config.
         persist-credentials: false
 
-    # Three kinds of path stop the run before Biome starts, each named by refused_paths.py. Biome
+    # These paths stop the run before Biome starts, each named by refused_paths.py. Biome
     # follows symlinks, so a link the repository commits could hand it a file elsewhere on the
     # runner: check mode would quote that file in its diagnostics and in the report it uploads,
     # and fix mode would rewrite it. A link whose target is absolute or climbs with .. is one Biome
@@ -117,7 +117,9 @@ runs:
     # loads it as one, and a configuration is refused that could name a file outside the checkout,
     # or that cannot be read, does not parse as JSON with each key once, holds a \u escape, or has
     # extends, plugins, overrides or vcs in a shape Biome rejects. Biome has no setting that keeps
-    # what a configuration loads inside the project, so biome-lint checks it.
+    # what a configuration loads inside the project, so biome-lint checks it. A directory the walk
+    # cannot read stops the run too: Biome opens a configuration by its name, which needs only the
+    # right to search the directory, so one in a directory the walk cannot list would go unchecked.
     # A JavaScript plugin is the repository's own code, and can read any file the runner can and
     # put it in a diagnostic; this step does not confine it.
     - name: Refuse Unsafe Paths in the Checkout

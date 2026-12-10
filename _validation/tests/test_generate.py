@@ -16,6 +16,7 @@ import sys
 
 import generate
 import kit
+from kit.common import input_variable
 import pytest
 from spec import SPECS
 
@@ -122,10 +123,6 @@ def test_validator_is_self_contained(action):
     assert "MASKED_INPUTS" in source
 
 
-def _env_name(input_name: str) -> str:
-    return "INPUT_" + input_name.upper().replace("-", "_")
-
-
 def _valid_value(check: str) -> str:
     # A token's documented example is a `${{ }}` reference, which is not a value.
     tokens = {"github_token": "ghp_" + "a" * 36, "opaque_token": NPM_TOKEN}
@@ -160,7 +157,7 @@ def test_runs_standalone_with_no_inputs(action):
 def _satisfying_required(action: str) -> dict[str, str]:
     """Return the env that clears the action's required inputs, so only the test's input fails."""
     checks = SPECS[action]["checks"]
-    return {_env_name(n): _valid_value(checks[n]) for n in SPECS[action]["required"]}
+    return {input_variable(n): _valid_value(checks[n]) for n in SPECS[action]["required"]}
 
 
 @pytest.mark.parametrize("action", [a for a in ACTIONS if SPECS[a]["required"]])
@@ -173,7 +170,7 @@ def test_literal_expression_is_rejected_for_every_input(action):
     # The runner expands an input before validate.py reads it, so a `${{` still present is
     # data. codeql_config is free-form YAML, where such text is ordinary content.
     checks = [n for n, t in SPECS[action]["checks"].items() if t != "codeql_config"]
-    result = _run(action, {_env_name(n): "${{ inputs.x }}\nkey=value" for n in checks})
+    result = _run(action, {input_variable(n): "${{ inputs.x }}\nkey=value" for n in checks})
     assert result.returncode == 1
     for name in checks:
         assert f"::error::{action}: {name}: " in result.stdout
@@ -259,7 +256,7 @@ def _optional_inputs(action: str) -> list[str]:
 @pytest.mark.parametrize("action", [a for a in ACTIONS if _optional_inputs(a)])
 def test_whitespace_only_optional_input_is_refused(action):
     name = _optional_inputs(action)[0]
-    result = _run(action, {**_satisfying_required(action), _env_name(name): " \t\n"})
+    result = _run(action, {**_satisfying_required(action), input_variable(name): " \t\n"})
     assert result.returncode == 1
     assert f"::error::{action}: {name}: is only whitespace" in result.stdout
 
@@ -294,7 +291,7 @@ def _masks(stdout: str) -> list[str]:
 def test_secret_inputs_are_masked_before_any_check_reports(action):
     # "bad value" fails every secret check, so each run also prints ::error:: lines
     values = {name: f"bad value {name}" for name in _masked_inputs(action)}
-    result = _run(action, {_env_name(name): value for name, value in values.items()})
+    result = _run(action, {input_variable(name): value for name, value in values.items()})
     assert result.returncode == 1
     lines = result.stdout.splitlines()
     assert lines[: len(values)] == [MASK_COMMAND + value for value in values.values()]
@@ -304,7 +301,9 @@ def test_secret_inputs_are_masked_before_any_check_reports(action):
 @pytest.mark.parametrize("action", ACTIONS)
 def test_non_secret_inputs_are_not_masked(action):
     masked = _masked_inputs(action)
-    env = {_env_name(name): "visible" for name in SPECS[action]["checks"] if name not in masked}
+    env = {
+        input_variable(name): "visible" for name in SPECS[action]["checks"] if name not in masked
+    }
     assert _masks(_run(action, env).stdout) == []
 
 
@@ -357,7 +356,7 @@ def test_percent_in_secret_survives_the_runner_unescaping_command_data():
     ],
 )
 def test_docker_sources_outside_the_workspace_are_rejected(action, name, value):
-    env = {f"INPUT_{name.upper().replace('-', '_')}": value, "INPUT_TAG": "v1.0.0"}
+    env = {input_variable(name): value, "INPUT_TAG": "v1.0.0"}
     result = _run(action, env)
     assert result.returncode == 1
     assert f"::error::{action}:" in result.stdout
@@ -396,7 +395,7 @@ def test_blank_retry_count_fails_every_action_that_takes_one(action):
 @pytest.mark.parametrize(
     "action,variable",
     [
-        (action, _env_name(name))
+        (action, input_variable(name))
         for action in ACTIONS
         for name, check in SPECS[action]["checks"].items()
         if check == "boolean"

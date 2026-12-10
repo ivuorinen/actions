@@ -314,8 +314,6 @@ The output should equal "::error::Build context base holds a symlink"
 End
 
 # os.walk skips a directory it cannot list, which could hide a symlink buildx opens by name.
-running_as_root() { [ "$(id -u)" -eq 0 ]; }
-
 It "rejects a local cache holding a directory it cannot list"
 Skip if "root lists any directory" running_as_root
 mkdir -p cache/blobs
@@ -323,6 +321,17 @@ chmod 0311 cache/blobs
 export INPUT_CACHE_IMPORT="type=local,src=cache"
 
 When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import could not be listed to check it for symlinks"
+End
+
+# A directory that cannot be searched hides whether a path below it exists.
+It "rejects a local cache below a directory it cannot search"
+Skip if "root searches any directory" running_as_root
+mkdir -p blocked/cache
+export INPUT_CACHE_IMPORT="type=local,src=blocked/cache"
+
+When call with_mode 0600 blocked run_step "${ACTION_DIR}" "build-paths"
 The status should be failure
 The output should equal "::error::The local cache path in cache-import could not be listed to check it for symlinks"
 End

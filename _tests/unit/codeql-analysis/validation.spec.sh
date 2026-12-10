@@ -170,10 +170,12 @@ When call validate_input_python "codeql-analysis" "packs" "+scope/pack1,scope/pa
 The status should be success
 End
 
-Describe "pack paths outside the pack, and names codeql-action refuses"
+Describe "pack paths outside the pack or not in normal form, and names codeql-action refuses"
 Parameters
 "scope/pack:../queries"
 "scope/pack@1.0.0:/etc/queries"
+"scope/pack:./queries"
+"scope/pack:queries//a.ql"
 "Scope/Pack"
 "../scope/pack"
 End

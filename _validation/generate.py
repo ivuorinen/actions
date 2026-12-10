@@ -77,11 +77,6 @@ import sys
 '''
 
 _RUNNER = '''\
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
-
-
 def _input(name: str) -> str:
     """Return an input's raw value from its INPUT_* env var."""
     return os.environ.get(_variable(name), "")
@@ -191,7 +186,8 @@ def render(action: str) -> str:
     # The detected-version rule comes after the checks, and the helper scan reads it too.
     if detected_rule:
         check_sources.append(inspect.getsource(getattr(kit.versions, detected_rule)).strip())
-    # The runner tests a required input with _skip, so blank means the same there as in a check.
+    # The runner tests a required input with _skip, so blank means the same there as in a check,
+    # and reads each input from the variable _variable names, as code that imports the kit does.
     helper_names = _needed_helpers([*check_sources, _RUNNER])
     blocks = [
         _HEADER.format(action=action).rstrip(),

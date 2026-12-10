@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -205,8 +210,10 @@ def check_codeql_packs(value: str) -> str | None:
 
     The scope and name follow codeql-action's pattern: lowercase letters, digits and inner
     dashes. The version may start with ``~`` or ``^``. The path, inside the pack, is relative
-    and holds no ``..``; codeql-action refuses an absolute one, but not a leading ``..``. A
-    leading ``+`` adds the packs to the config file's packs.
+    and holds no ``..``; codeql-action refuses an absolute one, but not a leading ``..``. As
+    codeql-action requires, the path is the one Node's ``path.normalize`` gives back: no doubled
+    ``/``, and no ``.`` segment unless the path is ``.`` or ``./``. A leading ``+`` adds the
+    packs to the config file's packs.
     """
     if _skip(value):
         return None
@@ -218,8 +225,12 @@ def check_codeql_packs(value: str) -> str | None:
         match = re.fullmatch(f"{part}/{part}" + r"(?:@[~^]?[a-zA-Z0-9._+-]+)?(?::(.+))?", item)
         if not match:
             return f"invalid pack reference: {item}"
-        if match.group(1) and (error := _file_path_error(match.group(1))):
+        path = match.group(1)
+        if path and (error := _file_path_error(path)):
             return f"invalid pack path, {error}: {item}"
+        segments = (path or "").removesuffix("/").split("/")
+        if path and ("" in segments or ("." in segments and path not in (".", "./"))):
+            return f"invalid pack path, a . segment or doubled / codeql-action refuses: {item}"
     return None
 
 
@@ -339,11 +350,6 @@ REQUIRED = {"language"}
 
 
 MASKED_INPUTS: list[str] = ["token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

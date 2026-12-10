@@ -82,6 +82,14 @@ The status should be success
 The output should equal ""
 End
 
+It "checks every other value in the step that runs validate.py"
+When call scan_file "${MODE_INPUT[@]}" '    - shell: sh' '      env:' '        INPUT_MODE: ${{ inputs.mode }}' \
+  '        MODE: ${{ inputs.mode }}' '        INPUT_OTHER: ${{ inputs.mode }}' '      run: |' '        python3 validate.py'
+The status should be failure
+The output should equal "${FIXTURE}/action.yml:9: inputs.mode has no fallback to its default 'check'
+${FIXTURE}/action.yml:10: inputs.mode has no fallback to its default 'check'"
+End
+
 It "checks the step that runs validate.py for a default that is an expression, which validate.py must check"
 When call scan_file 'inputs:' '  version:' '    default: ${{ github.event.release.tag_name }}' 'runs:' '  steps:' \
   '    - shell: sh' '      env:' '        INPUT_VERSION: ${{ inputs.version }}' '      run: |' '        python3 validate.py'

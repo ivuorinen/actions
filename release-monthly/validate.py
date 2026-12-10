@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def check_boolean(value: str) -> str | None:
     """Boolean flag — exactly ``true`` or ``false``.
 
@@ -104,11 +109,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

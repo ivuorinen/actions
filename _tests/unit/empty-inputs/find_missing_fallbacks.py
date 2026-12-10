@@ -10,10 +10,11 @@ default, so the two cannot drift apart.
 
 An input is exempt when the action's validate.py refuses an empty value for it, as it does for a
 boolean: the action never runs with one. The step that runs validate.py may pass the value as
-given where the default is literal text, since validate.py takes an empty value as unset; a
-default that is an expression varies with the run, so validate.py must see it through the same
-fallback. An action file with no validate.py beside it, as in the scanner's own tests, has every
-input with a default checked.
+given in the input's own INPUT_* variable where the default is literal text, since validate.py
+takes an empty value as unset; a default that is an expression varies with the run, so
+validate.py must see it through the same fallback. Every other value in that step is checked. An
+action file with no validate.py beside it, as in the scanner's own tests, has every input with a
+default checked.
 """
 
 import os
@@ -23,6 +24,13 @@ import subprocess
 import sys
 
 import yaml
+
+# The variable a step passes an input in to validate.py is named by the kit, which generate.py
+# writes into each validator. Specs run in parallel, so the kit is imported without writing its
+# bytecode, as validation_core.py imports it.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "_validation"))
+sys.dont_write_bytecode = True
+from kit.common import input_variable
 
 VALIDATOR_LINE = re.compile(r"^\s*python3 validate\.py\s*$", re.MULTILINE)
 WHOLE_EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
@@ -37,19 +45,22 @@ def mapping_get(node, key):
     return None
 
 
-def scalars(node, *, in_validator=False):
-    """Yield (scalar node, whether a step that runs validate.py holds it) below ``node``."""
+def scalars(node, *, forwarding=False, key=None):
+    """Yield (scalar node, the variable it sets for validate.py, or None) below ``node``.
+
+    A scalar sets one when it is a value in the ``env`` of a step that runs validate.py.
+    """
     if isinstance(node, yaml.MappingNode):
         run = mapping_get(node, "run")
-        if isinstance(run, yaml.ScalarNode) and VALIDATOR_LINE.search(run.value):
-            in_validator = True
-        for _, value in node.value:
-            yield from scalars(value, in_validator=in_validator)
+        validator = isinstance(run, yaml.ScalarNode) and VALIDATOR_LINE.search(run.value)
+        for key_node, value in node.value:
+            env = bool(validator) and key_node.value == "env"
+            yield from scalars(value, forwarding=forwarding or env, key=key_node.value)
     elif isinstance(node, yaml.SequenceNode):
         for item in node.value:
-            yield from scalars(item, in_validator=in_validator)
+            yield from scalars(item)
     elif isinstance(node, yaml.ScalarNode):
-        yield node, in_validator
+        yield node, key if forwarding else None
 
 
 def accepts_empty(validator, names):
@@ -62,7 +73,7 @@ def accepts_empty(validator, names):
     if not validator.exists():
         return set(names)
     env = {"PATH": os.environ.get("PATH", "")}
-    env.update({"INPUT_" + name.upper().replace("-", "_"): "" for name in names})
+    env.update({input_variable(name): "" for name in names})
     command = [sys.executable, "-I", "-B", str(validator)]
     result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
     errors = [
@@ -98,9 +109,10 @@ def missing_fallbacks(path):
     for key_node, value in root.value:
         if key_node.value == "inputs":
             continue
-        for node, in_validator in scalars(value):
+        for node, variable in scalars(value):
             for name, pattern in checks.items():
-                if in_validator and not WHOLE_EXPRESSION.fullmatch(defaults[name]):
+                literal = not WHOLE_EXPRESSION.fullmatch(defaults[name])
+                if literal and variable == input_variable(name):
                     continue
                 for match in re.finditer(r"inputs\." + re.escape(name) + r"(?![\w-])", node.value):
                     if not pattern.match(node.value, match.end()):

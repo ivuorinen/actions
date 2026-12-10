@@ -44,6 +44,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -319,11 +324,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["dockerhub-token", "token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

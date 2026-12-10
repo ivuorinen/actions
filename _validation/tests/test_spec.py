@@ -145,7 +145,7 @@ def test_masking_lives_only_in_the_generated_validator(action):
 
 @pytest.mark.parametrize("action", ACTIONS)
 def test_env_forwarding_matches_spec(action):
-    expected = {"INPUT_" + n.upper().replace("-", "_") for n in SPECS[action]["checks"]}
+    expected = {kit.common.input_variable(n) for n in SPECS[action]["checks"]}
     assert env_keys(action) == expected
 
 

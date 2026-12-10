@@ -17,7 +17,8 @@ This repository implements multiple layers of security controls to protect again
 
 **Status**: ✅ Implemented across all actions
 
-All shell scripts use environment variables instead of direct `${{ inputs.* }}` interpolation to prevent command injection attacks.
+All shell scripts use environment variables instead of direct `${{ inputs.* }}` interpolation to prevent command
+injection attacks.
 
 **Before** (vulnerable):
 
@@ -83,8 +84,8 @@ docker-build and docker-publish also follow the symlinks in each path the build 
 one that resolves outside the workspace. A local cache path in docker-build's `cache-from`, `cache-import` or
 `cache-export` may also resolve in `RUNNER_TEMP`, the job's scratch directory, which keeps it out of the build context.
 Buildx opens fixed file names inside a local cache and an `oci-layout://` build context, so docker-build refuses either
-when it exists but is not a directory, when a symlink is anywhere inside it, or when a directory inside it cannot be
-listed to check.
+when it exists but is not a directory, when a symlink is anywhere inside it, or when it, or a directory inside it,
+cannot be listed to check.
 
 **Limit**: codeql-analysis checks only the text of `queries`, `packs`, `config-file`, `source-root` and
 `working-directory`, not the files they name; only `output` is also checked on disk, for a symlink on its path. CodeQL
@@ -173,7 +174,8 @@ biome-lint's and security-scan's tools at a file elsewhere on the runner, such a
   whose `package.json` can point anywhere, and a `"//"` in an `extends` list as a path from the root of the file
   system. It also fails the run when the repository holds a configuration that cannot be read, does not parse as JSON
   with each key once, holds a `\u` escape, or has `extends`, `plugins`, `overrides` or `vcs` in a shape Biome rejects,
-  since what that loads cannot be checked. Biome has no setting that keeps what a configuration loads inside the
+  since what that loads cannot be checked, or a directory biome-lint cannot read, as one it cannot list could still
+  hold a configuration Biome opens by its name. Biome has no setting that keeps what a configuration loads inside the
   project, so biome-lint checks it. Biome also reads a configuration, `.editorconfig` or `package.json` in a directory
   above the checkout, which the repository cannot write.
 - security-scan runs jactionlint on a copy of the repository's workflows outside any repository, so jactionlint reads
