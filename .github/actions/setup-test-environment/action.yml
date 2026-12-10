@@ -195,8 +195,8 @@ runs:
         # The release's checksums.txt would be replaced along with an archive, so each archive's
         # SHA-256 is pinned here.
         case "$(uname -m)" in
-          x86_64) ACT_ARCH="x86_64"; EXPECTED_CHECKSUM="76645c0bbe4bb69a8f0ba3caefa681b2f4c04babd4679c67861af9a276a3561f" ;;
-          aarch64 | arm64) ACT_ARCH="arm64"; EXPECTED_CHECKSUM="ebf375e700f6f2c139fe3c5508af2ec85032a75e7d29f6a388a58c0fab76e951" ;;
+          x86_64) ACT_ARCH="x86_64"; EXPECTED_CHECKSUM="244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd" ;;
+          aarch64 | arm64) ACT_ARCH="arm64"; EXPECTED_CHECKSUM="e7544abd0d74a06fd63a158a45c0f935c54a3f8759bf4c615034b1eb66d3a950" ;;
           *) echo "::error::act has no pinned archive for $(uname -m)"; exit 1 ;;
         esac
         ACT_TARBALL="act_Linux_${ACT_ARCH}.tar.gz"
