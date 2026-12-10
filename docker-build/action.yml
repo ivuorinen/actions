@@ -44,7 +44,7 @@ inputs:
   cache-from:
     description: >-
       External cache source, one spec on one line (e.g., type=registry,ref=user/app:cache). A type=local src must
-      resolve inside the workspace or RUNNER_TEMP and hold no symlink.
+      resolve inside the workspace or RUNNER_TEMP and be a directory the action can read in full, holding no symlink.
     required: false
   push:
     description: >-
@@ -84,7 +84,8 @@ inputs:
     description: >-
       Additional build contexts as name=value,name2=value2, on one line. Each value is a workspace-relative path
       (spaces allowed, no comma or newline), oci-layout://relative-path, docker-image://, target:, or a Git/HTTP URL.
-      An oci-layout path holds no : or @ before its tag and digest, and its directory holds no symlink.
+      An oci-layout path holds no : or @ before its tag and digest, and names a directory the action can read in full,
+      holding no symlink.
     required: false
   network:
     description: 'Network mode for build (host, none, or default)'
@@ -116,11 +117,14 @@ inputs:
       shares the default branch's cache scope, so set it only where later builds may import what such a run writes.
       When platform-build-args has each platform built on its own, every one of those builds writes this spec as given,
       so a spec naming one location keeps only the last platform's cache. A type=local dest must resolve inside the
-      workspace or RUNNER_TEMP and hold no symlink. One inside the build context is part of the context of each later
-      build, such as the next platform's or a retry, so RUNNER_TEMP suits it better.
+      workspace or RUNNER_TEMP, and if it exists be a directory the action can read in full, holding no symlink. One
+      inside the build context is part of the context of each later build, such as the next platform's or a retry, so
+      RUNNER_TEMP suits it better.
     required: false
   cache-import:
-    description: 'Import cache source, one spec on one line (e.g., type=gha). A type=local src must resolve inside the workspace or RUNNER_TEMP and hold no symlink.'
+    description: >-
+      Import cache source, one spec on one line (e.g., type=gha). A type=local src must resolve inside the workspace or
+      RUNNER_TEMP and be a directory the action can read in full, holding no symlink.
     required: false
   dry-run:
     description: 'Perform a dry run without actually building (lowercase true or false)'
@@ -381,6 +385,7 @@ runs:
         python3 -I -B - <<'PY'
         import errno
         import os
+        import stat
         import sys
 
         sys.path.insert(0, os.environ["ACTION_PATH"])
@@ -397,21 +402,28 @@ runs:
         def refuse_symlinks(label, path):
             # os.walk lists a symlinked directory without entering it. A path that does not
             # exist yet, such as a new cache-export dest, holds nothing; a directory that cannot
-            # be listed, or a path below one that cannot be searched, could hide a symlink buildx
-            # opens by name.
+            # be listed or searched, or a path below one that cannot be searched, could hide a
+            # symlink buildx opens by name, where os.path.islink would answer False.
             if os.path.lexists(path) and not os.path.isdir(path):
                 print(f"::error::{label} is not a directory")
                 sys.exit(1)
+            unreadable = f"::error::{label} could not be read to check it for symlinks"
 
             def unlistable(error):
                 if error.filename != path or error.errno != errno.ENOENT:
-                    print(f"::error::{label} could not be listed to check it for symlinks")
+                    print(unreadable)
                     sys.exit(1)
 
             for top, dirs, files in os.walk(path, onerror=unlistable):
-                if any(os.path.islink(os.path.join(top, name)) for name in dirs + files):
-                    print(f"::error::{label} holds a symlink")
-                    sys.exit(1)
+                for name in dirs + files:
+                    try:
+                        mode = os.lstat(os.path.join(top, name)).st_mode
+                    except OSError:
+                        print(unreadable)
+                        sys.exit(1)
+                    if stat.S_ISLNK(mode):
+                        print(f"::error::{label} holds a symlink")
+                        sys.exit(1)
 
 
         paths = [("Context", os.environ["INPUT_CONTEXT"]), ("Dockerfile", os.environ["INPUT_DOCKERFILE"])]

@@ -259,6 +259,20 @@ def refused_configurations(top: Path, found: list[Path]) -> list[tuple[str, str 
     return sorted(dict.fromkeys(refused), key=lambda refusal: refusal[0])
 
 
+def configurations_in(directory: Path, real_top: str) -> list[Path]:
+    """The configurations Biome would open in DIRECTORY, those whose real paths lie under REAL_TOP.
+
+    Biome opens each of these names in a directory, so the file system decides which file it gets:
+    on a volume that ignores case, Biome.json is biome.json.
+    """
+    paths = (directory / name for name in sorted(CONFIGURATION_NAMES))
+    return [
+        path
+        for path in paths
+        if os.path.lexists(path) and not is_directory(path) and within(real_top, path)
+    ]
+
+
 def refused_paths(
     top: Path,
 ) -> tuple[list[str], list[str], list[tuple[str, str | None]], list[str]]:
@@ -289,12 +303,7 @@ def refused_paths(
                 continue
             if link:
                 links.append(str(path))
-        # Biome opens each of these names in a directory, so the file system decides which file
-        # it gets: on a volume that ignores case, Biome.json is biome.json.
-        for name in sorted(CONFIGURATION_NAMES):
-            path = Path(directory) / name
-            if os.path.lexists(path) and not is_directory(path) and within(real_top, path):
-                configurations.append(path)
+        configurations += configurations_in(Path(directory), real_top)
     refused = refused_configurations(top, configurations)
     return sorted(links), sorted(names), refused, sorted(unread)
 

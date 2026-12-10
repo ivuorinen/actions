@@ -85,7 +85,7 @@ one that resolves outside the workspace. A local cache path in docker-build's `c
 `cache-export` may also resolve in `RUNNER_TEMP`, the job's scratch directory, which keeps it out of the build context.
 Buildx opens fixed file names inside a local cache and an `oci-layout://` build context, so docker-build refuses either
 when it exists but is not a directory, when a symlink is anywhere inside it, or when it, or a directory inside it,
-cannot be listed to check.
+cannot be read to check: listed, or searched to tell what each name in it is.
 
 **Limit**: codeql-analysis checks only the text of `queries`, `packs`, `config-file`, `source-root` and
 `working-directory`, not the files they name; only `output` is also checked on disk, for a symlink on its path. CodeQL

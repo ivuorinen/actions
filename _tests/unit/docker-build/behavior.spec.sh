@@ -322,7 +322,7 @@ export INPUT_CACHE_IMPORT="type=local,src=cache"
 
 When call run_step "${ACTION_DIR}" "build-paths"
 The status should be failure
-The output should equal "::error::The local cache path in cache-import could not be listed to check it for symlinks"
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
 End
 
 # A directory that cannot be searched hides whether a path below it exists.
@@ -333,7 +333,20 @@ export INPUT_CACHE_IMPORT="type=local,src=blocked/cache"
 
 When call with_mode 0600 blocked run_step "${ACTION_DIR}" "build-paths"
 The status should be failure
-The output should equal "::error::The local cache path in cache-import could not be listed to check it for symlinks"
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
+End
+
+# A directory that can be listed but not searched hides what each name in it is, where
+# os.path.islink answers False for a symlink buildx opens by name, such as index.json.
+It "rejects a local cache it can list but not search"
+Skip if "root searches any directory" running_as_root
+mkdir cache
+ln -s /etc/passwd cache/index.json
+export INPUT_CACHE_IMPORT="type=local,src=cache"
+
+When call with_mode 0400 cache run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
 End
 
 It "rejects a local cache path that is a file"
