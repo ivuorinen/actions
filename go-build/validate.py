@@ -36,26 +36,6 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
-def _strip_v(version: str) -> str:
-    """Return version without one leading ``v`` or ``V``."""
-    return version[1:] if version[:1] in ("v", "V") else version
-
-
-def _is_semver(core: str) -> bool:
-    """Return True if core is a semantic version: X.Y.Z[-pre][+build], or partial X.Y / X."""
-    full = (
-        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
-        r"(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
-        r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?"
-        r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
-    )
-    return bool(
-        re.fullmatch(full, core)
-        or re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", core)
-        or re.fullmatch(r"(0|[1-9][0-9]*)", core)
-    )
-
-
 def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
     """Return why ``value`` is not a relative path below the working directory, or None.
 
@@ -128,20 +108,36 @@ def check_github_token(value: str) -> str | None:
     return "must be a GitHub token (ghp_/gho_/ghu_/ghs_/ghr_/ghe_/github_pat_)"
 
 
+def check_go_version(value: str) -> str | None:
+    """A Go version in a form setup-go documents, other than a range.
+
+    ``1.21``, ``1.21.5``, the wildcards ``1.x`` and ``1.21.x``, a pre-release in SemVer form
+    (``1.21.0-rc.1``, ``1.23.0-beta.1``), a native version (``go1.21``, ``go1.21.5``,
+    ``go1.21rc2``), or the aliases ``stable`` and ``oldstable``, which setup-go compares exactly.
+    setup-go has no ``latest``, and finds no ``1.21.0-rc1``: its releases are named ``-rc.1``.
+    """
+    if _skip(value):
+        return None
+    if value in ("stable", "oldstable"):
+        return None
+    if re.fullmatch(r"v?[0-9]+\.(x|[0-9]+(\.(x|[0-9]+(-(rc|beta)\.[0-9]+)?))?)", value):
+        return None
+    # setup-go's isGoNativeVersion.
+    if re.fullmatch(
+        r"go[1-9][0-9]*\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)|(beta|rc)[1-9][0-9]*)?", value
+    ):
+        return None
+    return (
+        "must be a Go version setup-go takes "
+        "(e.g. 1.21, 1.21.5, 1.21.x, 1.21.0-rc.1, go1.21rc2, stable)"
+    )
+
+
 def check_numeric_range_1_10(value: str) -> str | None:
     """Integer in [1, 10] (retry counts); blank is refused, see the module contract."""
     if _skip(value):
         return "must be an integer between 1 and 10"
     return _int_in_range(value, 1, 10)
-
-
-def check_semantic_version(value: str) -> str | None:
-    """SemVer with optional v prefix: X.Y.Z[-pre][+build], partial X.Y / X, or latest."""
-    if _skip(value) or value.lower() == "latest":
-        return None
-    if _is_semver(_strip_v(value)):
-        return None
-    return 'must be a semantic version (e.g. 1.2.3, 1.2.3-rc.1, 1.2, 1, or "latest")'
 
 
 def is_detected_version(value: str) -> bool:
@@ -154,7 +150,7 @@ ACTION = "go-build"
 
 CHECKS = {
     "destination": check_file_path,
-    "go-version": check_semantic_version,
+    "go-version": check_go_version,
     "max-retries": check_numeric_range_1_10,
     "token": check_github_token,
 }

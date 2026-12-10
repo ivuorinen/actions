@@ -324,4 +324,63 @@ The stderr should not include "Using default"
 Assert expect_output detected-version "$2"
 End
 End
+
+# A version the repository states comes first, as the tool itself would take it; the caller's
+# version input applies only when the repository states none, and the pin when neither does.
+Describe "precedence of the repository, the version input and the pin"
+Parameters
+"csharp-build detect-dotnet-version dotnet" INPUT_DOTNET_VERSION 10.0.100 9.0.300
+"csharp-lint-check detect-dotnet-version dotnet" INPUT_DOTNET_VERSION 10.0.100 9.0.300
+"csharp-publish detect-dotnet-version dotnet" INPUT_DOTNET_VERSION 10.0.100 9.0.300
+"go-build detect-go-version golang" INPUT_GO_VERSION 1.26.1 1.25.4
+"php-tests detect-php-version php" INPUT_PHP_VERSION 8.4 8.3
+"python-lint-fix python-version python" INPUT_PYTHON_VERSION 3.14.1 3.13.2
+End
+
+It "uses the pin when neither names a version: $1"
+When call run_site "$1"
+The status should be success
+The stderr should include "Using default"
+Assert expect_output detected-version "$(pinned_version "${1%% *}" DEFAULT_VERSION)"
+End
+
+It "uses $2 when the repository names no version: $1"
+export "$2=$3"
+When call run_site "$1"
+The status should be success
+The stderr should include "Using default"
+Assert expect_output detected-version "$3"
+End
+
+It "uses the repository's version over $2: $1"
+export "$2=$3"
+When call detect_from_tool_versions "$1" "$4"
+The status should be success
+The stderr should not include "Using default"
+Assert expect_output detected-version "$4"
+End
+End
+
+Describe "language-version-detect defaults"
+Parameters
+php DEFAULT_PHP_VERSION
+python DEFAULT_PYTHON_VERSION
+go DEFAULT_GO_VERSION
+dotnet DEFAULT_DOTNET_VERSION
+End
+
+It "uses the pin for $1 when default-version is empty"
+export INPUT_LANGUAGE="$1" INPUT_DEFAULT_VERSION=""
+When call run_step "${PROJECT_ROOT}/language-version-detect" validate
+The status should be success
+Assert expect_output default_version "$(pinned_version language-version-detect "$2")"
+End
+
+It "uses default-version over the $1 pin"
+export INPUT_LANGUAGE="$1" INPUT_DEFAULT_VERSION="1.2.3"
+When call run_step "${PROJECT_ROOT}/language-version-detect" validate
+The status should be success
+Assert expect_output default_version "1.2.3"
+End
+End
 End

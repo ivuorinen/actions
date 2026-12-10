@@ -111,8 +111,12 @@ runs:
     - name: Setup Python
       if: steps.check-files.outputs.files_found == 'true'
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      env:
+        # requirements.lock.txt is compiled for this major.minor, so a minor bump needs a new lock.
+        # renovate: datasource=github-tags depName=python/cpython extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+        PYTHON_VERSION: '3.14.11'
       with:
-        python-version: '3.14'
+        python-version: ${{ env.PYTHON_VERSION }}
 
     - name: Install ansible-lint
       id: install-ansible-lint

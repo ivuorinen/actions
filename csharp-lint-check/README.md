@@ -20,18 +20,18 @@ jobs:
       - name: C# Lint Check
         uses: ivuorinen/actions/csharp-lint-check@<40-char-sha> # vYYYY.MM.DD
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
           project: 'src/App/App.csproj'
           token: '${{ github.token }}'
 ```
 
 ## 📥 Inputs
 
-| Parameter        | Description                                                                                     | Required | Default |
-| ---------------- | ----------------------------------------------------------------------------------------------- | -------- | ------- |
-| `dotnet-version` | Version of .NET SDK to use.                                                                     | ❌       | -       |
-| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root. | ❌       | -       |
-| `token`          | GitHub token for authentication. Defaults to the workflow token.                                | ❌       | -       |
+| Parameter        | Description                                                                                                        | Required | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `dotnet-version` | .NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action) | ❌       | -       |
+| `project`        | Project or solution file, relative to the workspace. Empty uses the one in the repository root.                    | ❌       | -       |
+| `token`          | GitHub token for authentication. Defaults to the workflow token.                                                   | ❌       | -       |
 
 ## 📤 Outputs
 
@@ -65,7 +65,7 @@ permissions:
 - name: C# Lint Check
   uses: ivuorinen/actions/csharp-lint-check@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     project: 'src/App/App.csproj'
     token: '${{ github.token }}'
 ```
@@ -79,7 +79,7 @@ permissions:
 - name: C# Lint Check with custom settings
   uses: ivuorinen/actions/csharp-lint-check@<40-char-sha> # vYYYY.MM.DD
   with:
-    dotnet-version: '8.0.x'
+    dotnet-version: '10.0.x'
     project: 'src/App/App.csproj'
     token: '${{ github.token }}'
 ```

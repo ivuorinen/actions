@@ -12,8 +12,9 @@ branding:
 
 inputs:
   dotnet-version:
-    description: 'Version of .NET SDK to use.'
+    description: '.NET SDK version to use when the repository states none, such as 10.0.x (empty: the version pinned in this action)'
     required: false
+    default: ''
   max-retries:
     description: 'Maximum number of retry attempts for dotnet restore operations (1-10, must not be empty)'
     required: false
@@ -74,7 +75,9 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        DEFAULT_VERSION: ${{ inputs.dotnet-version || '7.0' }}
+        REQUESTED_VERSION: ${{ inputs.dotnet-version }}
+        # renovate: datasource=dotnet-version depName=dotnet-sdk
+        DEFAULT_VERSION: '11.0.101'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to validate detected versions"; exit 1; }
@@ -155,7 +158,7 @@ runs:
 
         # Use default version if nothing detected
         if [ -z "$detected_version" ]; then
-          detected_version="$DEFAULT_VERSION"
+          detected_version="${REQUESTED_VERSION:-$DEFAULT_VERSION}"
           echo "Using default .NET version: $detected_version" >&2
         fi
 

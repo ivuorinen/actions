@@ -31,10 +31,11 @@ inputs:
     default: 'https://registry.npmjs.org/'
   node-version:
     description: >-
-      Node.js version to use when .nvmrc is not present. semantic-release runs on the Node.js the action sets up, from
-      .nvmrc or this input, and the step fails before any release on a version outside semantic-release's engines range.
+      Node.js version to use when .nvmrc is not present, such as 24 (empty: the version pinned in this action).
+      semantic-release runs on the Node.js the action sets up, from .nvmrc, this input or the pin, and the step fails
+      before any release on a version outside semantic-release's engines range.
     required: false
-    default: '24'
+    default: ''
   extra_plugins:
     description: >-
       Extra semantic-release plugins: npm package specs (name or name@version) separated by whitespace or newlines.
@@ -150,8 +151,11 @@ runs:
     - name: Setup Node.js (fallback)
       if: steps.detect-nvmrc.outputs.has-nvmrc != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      env:
+        # renovate: datasource=node-version depName=node
+        DEFAULT_NODE_VERSION: '24.24.0'
       with:
-        node-version: ${{ inputs.node-version }}
+        node-version: ${{ inputs.node-version || env.DEFAULT_NODE_VERSION }}
         registry-url: ${{ inputs.registry-url }}
         scope: ${{ inputs.scope }}
         # setup-node would restore and save the package manager's cache from any event.

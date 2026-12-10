@@ -174,14 +174,28 @@ def check_github_token(value: str) -> str | None:
 
 
 def check_go_version(value: str) -> str | None:
-    """Go version: ``1.21``, ``1.21.0``, ``1.21.x``, or a channel keyword (stable/oldstable)."""
+    """A Go version in a form setup-go documents, other than a range.
+
+    ``1.21``, ``1.21.5``, the wildcards ``1.x`` and ``1.21.x``, a pre-release in SemVer form
+    (``1.21.0-rc.1``, ``1.23.0-beta.1``), a native version (``go1.21``, ``go1.21.5``,
+    ``go1.21rc2``), or the aliases ``stable`` and ``oldstable``, which setup-go compares exactly.
+    setup-go has no ``latest``, and finds no ``1.21.0-rc1``: its releases are named ``-rc.1``.
+    """
     if _skip(value):
         return None
-    if value.lower() in ("stable", "oldstable"):
+    if value in ("stable", "oldstable"):
         return None
-    if re.fullmatch(r"v?[0-9]+\.[0-9]+(\.[0-9]+|\.x)?", value):
+    if re.fullmatch(r"v?[0-9]+\.(x|[0-9]+(\.(x|[0-9]+(-(rc|beta)\.[0-9]+)?))?)", value):
         return None
-    return "must be a Go version (e.g. 1.21, 1.21.5, stable)"
+    # setup-go's isGoNativeVersion.
+    if re.fullmatch(
+        r"go[1-9][0-9]*\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)|(beta|rc)[1-9][0-9]*)?", value
+    ):
+        return None
+    return (
+        "must be a Go version setup-go takes "
+        "(e.g. 1.21, 1.21.5, 1.21.x, 1.21.0-rc.1, go1.21rc2, stable)"
+    )
 
 
 def check_golangci_lint_version(value: str) -> str | None:

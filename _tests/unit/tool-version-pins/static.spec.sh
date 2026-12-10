@@ -140,6 +140,7 @@ Describe "on a version input defaulting to a floating keyword"
 Parameters
 "latest"
 "stable"
+"lts/*"
 End
 
 It "fails on: $1"
@@ -188,6 +189,145 @@ End
 It "accepts major.minor for the PHP pin only"
 printf '%s\n' "runs:" "  steps:" "    - run: true" "      env:" \
   "        # renovate: datasource=github-tags depName=php/php-src" "        DEFAULT_VERSION: '8.5'" >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be success
+The stdout should match pattern "checked * renovate comments"
+End
+
+# A version pinned where no renovate comment reaches it goes stale, as the .NET 7.0 and Go 1.24
+# defaults did.
+Describe "on a version input defaulting to a literal version"
+Parameters
+"3.11"
+"v1.2.3"
+"24"
+End
+
+It "fails on: $1"
+write_action "true" "$1"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "input sample-version defaults to $1"
+End
+End
+
+# The default is read from the YAML value, so a comment after it changes nothing.
+It "fails on a literal version default with a comment after it"
+printf '%s\n' "inputs:" "  sample-version:" "    default: '3.11' # Python fallback" "runs:" "  steps:" \
+  "    - run: true" "      env:" "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "sample:3: input sample-version defaults to 3.11"
+End
+
+It "accepts a version file, an expression default, and an empty or null default"
+printf '%s\n' "inputs:" "  package-version:" "    default: \${{ github.event.release.tag_name }}" \
+  "  go-version:" "    default: ''" "  node-version:" "    default:" "runs:" "  steps:" "    - uses: a/b@1" \
+  "      env:" "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      with:" "        node-version-file: '.nvmrc'" "        version: \${{ env.SAMPLE_VERSION }}" \
+  >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be success
+The stdout should match pattern "checked * renovate comments"
+End
+
+Describe "on a *_VERSION env entry with no renovate comment"
+Parameters
+"'2.0.0'"
+"2.0.0"
+"\"v2.0.0\""
+"latest"
+"'lts/*'"
+"24.\${{ inputs.minor }}"
+End
+
+It "fails on: $1"
+printf '%s\n' "runs:" "  steps:" "    - run: true" "      env:" \
+  "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "        DEFAULT_VERSION: $1" >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "sample:7: DEFAULT_VERSION pins"
+The stdout should include "with no renovate comment"
+End
+End
+
+Describe "on a version an expression falls back to"
+Parameters
+"        go-version: \${{ inputs.go-version || '1.24' }}"
+"        DEFAULT_VERSION: \${{ inputs.dotnet-version || \"7.0\" }}"
+"        node-version: \${{ inputs.node-version || 'lts/*' }}"
+"        node-version: \${{ inputs.node-version || 24 }}"
+End
+
+It "fails on: $1"
+printf '%s\n' "runs:" "  steps:" "    - uses: a/b@1" "      env:" \
+  "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      with:" "$1" >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "sample:8:"
+The stdout should include "falls back to a version no renovate comment tracks"
+End
+End
+
+# The preset matches only a *_VERSION env line, so a version in a with: input is never tracked.
+Describe "on a literal version or selector given to a step's input"
+Parameters
+"'24'"
+"3.14"
+"\"v1.2.3\""
+"latest"
+"stable"
+"24.\${{ inputs.node-minor }}"
+End
+
+It "fails on: $1"
+printf '%s\n' "runs:" "  steps:" "    - uses: a/b@1" "      env:" \
+  "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      with:" "        node-version: $1" >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "sample:8: node-version pins"
+The stdout should include "with no renovate comment"
+End
+End
+
+It "accepts a step input that reads its version from a tracked env entry"
+printf '%s\n' "runs:" "  steps:" "    - uses: a/b@1" "      env:" \
+  "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      with:" "        node-version: \${{ env.SAMPLE_VERSION }}" >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be success
+The stdout should match pattern "checked * renovate comments"
+End
+
+It "does not read a version line inside a here-document as a pin"
+printf '%s\n' "runs:" "  steps:" "    - shell: sh" "      env:" \
+  "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  "      run: |" "        cat >config.yml <<EOF" "        version: \"2\"" "        OTHER_VERSION: 9.9.9" "        EOF" \
+  >"${TREE}/sample/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be success
+The stdout should match pattern "checked * renovate comments"
+End
+
+# Renovate's managers read the repository's own composite actions too.
+It "checks an action under .github/actions"
+write_action "true"
+mkdir -p "${TREE}/.github/actions/ci"
+printf '%s\n' "runs:" "  steps:" "    - uses: a/b@1" "      with:" "        node-version: '24'" \
+  >"${TREE}/.github/actions/ci/action.yml"
+When call _harness_python "${CHECK_PINS}" "${TREE}"
+The status should be failure
+The stdout should include "ci:5: node-version pins 24 with no renovate comment"
+End
+
+It "accepts a count an expression falls back to"
+printf '%s\n' "outputs:" "  errors:" "    value: \${{ steps.check.outputs.errors || '0' }}" "runs:" "  steps:" \
+  "    - run: true" "      env:" "        # renovate: datasource=npm depName=sample" "        SAMPLE_VERSION: '1.2.3'" \
+  >"${TREE}/sample/action.yml"
 When call _harness_python "${CHECK_PINS}" "${TREE}"
 The status should be success
 The stdout should match pattern "checked * renovate comments"

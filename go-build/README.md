@@ -28,22 +28,22 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter     | Description                                                                                              | Required | Default |
-| ------------- | -------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `destination` | Build destination directory (empty: ./bin).                                                              | ❌       | `./bin` |
-| `go-version`  | Go version to use.                                                                                       | ❌       | -       |
-| `max-retries` | Maximum number of retry attempts for each of go mod download and go mod verify (1-10, must not be empty) | ❌       | `3`     |
-| `token`       | GitHub token for authentication. Defaults to the workflow token.                                         | ❌       | -       |
+| Parameter     | Description                                                                                                | Required | Default |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `destination` | Build destination directory (empty: ./bin).                                                                | ❌       | `./bin` |
+| `go-version`  | Go version to use when the repository states none, such as 1.27 (empty: the version pinned in this action) | ❌       | -       |
+| `max-retries` | Maximum number of retry attempts for each of go mod download and go mod verify (1-10, must not be empty)   | ❌       | `3`     |
+| `token`       | GitHub token for authentication. Defaults to the workflow token.                                           | ❌       | -       |
 
 ## 📤 Outputs
 
-| Parameter       | Description                                                           |
-| --------------- | --------------------------------------------------------------------- |
-| `binary_path`   | Path to built binaries                                                |
-| `build_status`  | Build completion status (success/failure)                             |
-| `coverage_path` | Path to coverage report                                               |
-| `go_version`    | Version of Go used; a pre-release is in semver form, e.g. 1.24.0-rc.1 |
-| `test_status`   | Test execution status (success/failure/skipped)                       |
+| Parameter       | Description                                                                        |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `binary_path`   | Path to built binaries                                                             |
+| `build_status`  | Build completion status (success/failure)                                          |
+| `coverage_path` | Path to coverage report                                                            |
+| `go_version`    | Version of Go used, as go version names it, e.g. 1.27.3 or the pre-release 1.24rc1 |
+| `test_status`   | Test execution status (success/failure/skipped)                                    |
 
 ## 🔐 Permissions
 

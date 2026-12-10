@@ -28,11 +28,11 @@ jobs:
 
 ## 📥 Inputs
 
-| Parameter         | Description                                                      | Required | Default |
-| ----------------- | ---------------------------------------------------------------- | -------- | ------- |
-| `default-version` | Default version to use if no version is detected                 | ❌       | -       |
-| `language`        | Language to detect version for (php, python, go, dotnet)         | ✅       | -       |
-| `token`           | GitHub token for authentication. Defaults to the workflow token. | ❌       | -       |
+| Parameter         | Description                                                                                                              | Required | Default |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `default-version` | Version to use when the repository states none, such as 3.13 (empty: the version pinned in this action for the language) | ❌       | -       |
+| `language`        | Language to detect version for (php, python, go, dotnet)                                                                 | ✅       | -       |
+| `token`           | GitHub token for authentication. Defaults to the workflow token.                                                         | ❌       | -       |
 
 ## 📤 Outputs
 

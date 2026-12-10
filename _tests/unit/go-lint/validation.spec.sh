@@ -89,8 +89,14 @@ When call validate_input_python "go-lint" "go-version" "1.21.5"
 The status should be success
 End
 
-It "rejects invalid Go version"
+# setup-go documents native versions such as go1.21 and go1.21rc2.
+It "accepts a native Go version"
 When call validate_input_python "go-lint" "go-version" "go1.21"
+The status should be success
+End
+
+It "rejects latest, which setup-go does not have"
+When call validate_input_python "go-lint" "go-version" "latest"
 The status should be failure
 End
 End

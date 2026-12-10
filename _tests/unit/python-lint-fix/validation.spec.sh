@@ -39,6 +39,28 @@ The status should be success
 End
 End
 
+# The python-version forms setup-python documents, other than ranges.
+Describe "python-version input"
+Parameters
+"" success
+"3.14" success
+"3.14.1" success
+"3.15.0-beta.2" success
+"3.15-dev" success
+"3.14t" success
+"3.x" success
+"latest" failure
+"v3.14" failure
+"3" failure
+"3.14; rm -rf /" failure
+End
+
+It "gives $2 for '$1'"
+When call validate_input_python "python-lint-fix" "python-version" "$1"
+The status should be "$2"
+End
+End
+
 Context "when validating username input"
 It "accepts valid GitHub username"
 When call validate_input_python "python-lint-fix" "username" "github-actions"

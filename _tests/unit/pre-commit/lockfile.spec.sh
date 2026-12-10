@@ -13,11 +13,11 @@ The status should be success
 The stdout should start with "pre-commit=="
 End
 
-# The lock holds wheels for one Python, so a bump of the Python the action sets up
-# must fail here until the lock is regenerated for it.
+# The lock holds wheels for one Python major.minor, so a minor bump of the Python the action
+# sets up must fail here until the lock is regenerated for it.
 It "locks for the Python version the action sets up"
-setup_version=$(sed -n "s/^ *python-version: '\(.*\)'$/\1/p" "${ACTION_DIR}/action.yml")
-When call grep -F -- "--python-version=${setup_version} " "${ACTION_DIR}/requirements.lock.txt"
+setup_version=$(pinned_version pre-commit PYTHON_VERSION)
+When call grep -F -- "--python-version=${setup_version%.*} " "${ACTION_DIR}/requirements.lock.txt"
 The status should be success
 The stdout should include "uv pip compile"
 End
