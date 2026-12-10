@@ -47,6 +47,16 @@ is_blank = _skip
 WHITESPACE_ONLY_REASON = "is only whitespace: leave the input out for its default"
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
+# The variable name under a public name, for code that imports the kit rather than a generated
+# validator, such as the empty-inputs scanner.
+input_variable = _variable
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -99,6 +109,13 @@ def _enum_list(value: str, allowed: tuple[str, ...], *, fold: bool = False) -> l
     if fold:
         items = [item.lower() for item in items]
     return [item for item in items if item and item not in allowed]
+
+
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
 
 
 def _shell_meta_error(value: str) -> str | None:

@@ -5,7 +5,8 @@
 # Biome and the kernel can resolve to different places. git names a file as it is in some of its
 # messages, so the step also refuses a name that could start a workflow command there. And Biome
 # loads the files a configuration names, quoting one it cannot parse, so the step refuses a
-# configuration that could name one outside the checkout. Each stops the run before Biome starts.
+# configuration that could name one outside the checkout. A directory the step cannot read could
+# hide any of these, so it refuses that too. Each stops the run before Biome starts.
 
 Describe "biome-lint paths refused in the checkout"
 ACTION_DIR="${PROJECT_ROOT}/biome-lint"
@@ -142,6 +143,40 @@ printf 'x\n' >'src##[group]/b.js'
 When call run_paths
 The status should be failure
 The output should equal "$(name_refusal '"src##[group]"')"
+End
+
+# Biome opens a configuration by its name in a directory it can search but not list, so a
+# directory the walk cannot list could hold one it never checked.
+It "refuses a directory it cannot list"
+Skip if "root lists any directory" running_as_root
+mkdir hidden
+chmod 0311 hidden
+When call run_paths
+The status should be failure
+The output should equal '::error::biome-lint could not read the directory "hidden" to check the paths in it'
+End
+
+# A directory that can be listed but not searched hides what each name in it is, such as a link
+# that climbs.
+It "refuses a directory it can list but not search, on every Python"
+Skip if "root searches any directory" running_as_root
+mkdir opaque
+ln -s ../.. opaque/up
+When call with_mode 0644 opaque run_paths
+The status should be failure
+The output should equal '::error::biome-lint could not read the directory "opaque" to check the paths in it'
+End
+
+# A configuration name linked into a directory the runner cannot search, such as /root, is
+# refused as a link out of the checkout; asking whether it names a directory must not fail the
+# step, as Path.is_dir does on Python 3.12, printing the path outside the quoting.
+It "refuses a configuration linked into a directory it cannot search, as a link"
+Skip if "root searches any directory" running_as_root
+mkdir "${outside}/locked"
+ln -s "${outside}/locked/biome.json" biome.json
+When call with_mode 0000 "${outside}/locked" run_paths
+The status should be failure
+The output should equal "$(link_refusal '"biome.json"')"
 End
 
 # The runner reads the log as UTF-8 whatever the locale. Under the C locale, python3 -X utf8=0

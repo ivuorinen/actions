@@ -6,8 +6,8 @@
 > holding a file or directory whose name could start a workflow command where git prints it: a name with ##[ or a line break, or one at its top starting with :: after any white space. So does one
 > holding a Biome configuration, at any depth or named in an extends entry, whose extends is neither "//" nor a list of ./ paths without .., whose plugins or overrides' plugins entry is other than a
 > ./ path without .., or whose vcs.root is absolute or climbs with .., each path read as Windows reads one too, since Biome could load a file outside the checkout and quote it in the log; and so does
-> one holding a configuration that cannot be read, does not parse as JSON with each key once, holds a \u escape, or has extends, plugins, overrides or vcs in a shape Biome rejects. A JavaScript plugin
-> is the repository's own code, and can read any file the runner can and put it in a diagnostic.
+> one holding a configuration that cannot be read, does not parse as JSON with each key once, holds a \u escape, or has extends, plugins, overrides or vcs in a shape Biome rejects, or a directory
+> biome-lint cannot read. A JavaScript plugin is the repository's own code, and can read any file the runner can and put it in a diagnostic.
 
 ## 🚀 Quick Start
 
@@ -42,7 +42,7 @@ jobs:
 | `email`         | GitHub email for commits (fix mode only)                                                                                                                                                                                                                                                     | ❌       | `github-actions@github.com` |
 | `fail-on-error` | Fail the workflow when issues are found; a run that could not lint fails either way (check mode only; lowercase true or false)                                                                                                                                                               | ❌       | `true`                      |
 | `max-retries`   | Maximum number of retry attempts for npm install operations (1-10, must not be empty)                                                                                                                                                                                                        | ❌       | `3`                         |
-| `mode`          | Mode to run: check or fix (empty: check)                                                                                                                                                                                                                                                     | ❌       | `check`                     |
+| `mode`          | Mode to run: check or fix                                                                                                                                                                                                                                                                    | ❌       | `check`                     |
 | `token`         | GitHub token for the checkout and the step that pushes fixes, not left in git config after the checkout. The repository's code, such as the plugins its Biome config names, runs earlier in the same job, so run fix mode only on refs whose code you trust. Defaults to the workflow token. | ❌       | -                           |
 | `username`      | GitHub username for commits (fix mode only)                                                                                                                                                                                                                                                  | ❌       | `github-actions`            |
 

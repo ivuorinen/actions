@@ -236,6 +236,10 @@ All actions can be used independently in your workflows:
 
 All actions in this repository can be used in your workflows like any other GitHub Action.
 
+An optional input given as an empty string takes its default, as if it were left out, so a reusable workflow can pass
+an input of its own that is unset. A true or false input, a number of retries and a report format refuse an empty
+string instead, and every input refuses a value of only whitespace.
+
 **⚠️ Security Best Practice**: Pin actions to a full commit SHA instead of `@main` to ensure:
 
 - **Reproducibility**: Workflows behave consistently over time

@@ -18,12 +18,17 @@ inputs:
     required: true
 
   queries:
-    description: 'Comma-separated list of additional queries to run'
+    description: >-
+      Comma-separated list of additional queries to run: a suite such as security-extended, a path in the workspace
+      such as ./queries, with no .., or owner/repo/path@ref. A leading + adds them to the config file's queries.
     required: false
     default: ''
 
   packs:
-    description: 'Comma-separated list of CodeQL query packs to run'
+    description: >-
+      Comma-separated list of CodeQL query packs to run: scope/name, each in lowercase letters, digits and inner dashes,
+      optionally followed by @ and a version, which may start with ~ or ^, and by : and a path in the pack (relative,
+      no ..). A leading + adds them to the config file's packs.
     required: false
     default: ''
 
@@ -89,9 +94,9 @@ inputs:
 
   output:
     description: >-
-      Workspace-relative directory for the SARIF results. Absolute paths, .. and paths through a symlink,
-      committed or made by the build, are rejected. The analysis deletes and recreates this directory,
-      so it must not hold tracked files.
+      Workspace-relative directory for the SARIF results. Absolute paths, .. and paths through a symlink, committed or
+      made by the build, are rejected. The analysis deletes and recreates this directory, so it must not hold tracked
+      files.
     required: false
     default: 'codeql-results'
 
@@ -228,7 +233,7 @@ runs:
         config-file: ${{ inputs.config-file }}
         config: ${{ inputs.config }}
         build-mode: ${{ steps.set-build-mode.outputs.build-mode }}
-        source-root: ${{ inputs.source-root || inputs.working-directory }}
+        source-root: ${{ inputs.source-root || inputs.working-directory || '.' }}
         ram: ${{ inputs.ram }}
         threads: ${{ inputs.threads }}
 
@@ -249,7 +254,9 @@ runs:
       id: output-path
       shell: sh
       env:
-        OUTPUT: ${{ inputs.output }}
+        # codeql-action's analyze fails on an empty output, so an empty input is the default in
+        # this step, Perform CodeQL Analysis and Summary.
+        OUTPUT: ${{ inputs.output || 'codeql-results' }}
       run: |
         set -eu
         path="$GITHUB_WORKSPACE"
@@ -271,7 +278,7 @@ runs:
       with:
         category: ${{ steps.set-category.outputs.category }}
         upload: ${{ inputs.upload-results == 'true' && 'always' || 'never' }}
-        output: ${{ inputs.output }}
+        output: ${{ inputs.output || 'codeql-results' }}
         ram: ${{ inputs.ram }}
         threads: ${{ inputs.threads }}
         skip-queries: ${{ inputs.skip-queries }}
@@ -285,7 +292,7 @@ runs:
         QUERIES: ${{ inputs.queries }}
         PACKS: ${{ inputs.packs }}
         UPLOAD_RESULTS: ${{ inputs.upload-results }}
-        OUTPUT: ${{ inputs.output }}
+        OUTPUT: ${{ inputs.output || 'codeql-results' }}
       run: |
         set -eu
         echo "✅ CodeQL analysis completed for language: $LANGUAGE"

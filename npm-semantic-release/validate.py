@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _npm_tarball(item: str) -> bool:
     """Whether npm reads a package spec as a tarball on disk rather than a registry package.
 
@@ -179,11 +184,6 @@ REQUIRED = {"npm_token"}
 
 
 MASKED_INPUTS: list[str] = ["github_token", "npm_token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

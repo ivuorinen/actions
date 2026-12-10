@@ -40,13 +40,13 @@ inputs:
 outputs:
   registry-url:
     description: 'Registry URL for publishing.'
-    value: ${{ inputs.registry-url }}
+    value: ${{ inputs.registry-url || 'https://registry.npmjs.org/' }}
   scope:
     description: 'Package scope to use.'
-    value: ${{ inputs.scope }}
+    value: ${{ inputs.scope || '@ivuorinen' }}
   package-version:
     description: 'The version to publish.'
-    value: ${{ inputs.package-version }}
+    value: ${{ inputs.package-version || github.event.release.tag_name }}
 
 runs:
   using: composite
@@ -56,7 +56,9 @@ runs:
       working-directory: ${{ github.action_path }}
       env:
         INPUT_NPM_TOKEN: ${{ inputs.npm_token }}
-        INPUT_PACKAGE_VERSION: ${{ inputs.package-version }}
+        # The release tag the default names is checked as a version, whether the input is left
+        # out or empty.
+        INPUT_PACKAGE_VERSION: ${{ inputs.package-version || github.event.release.tag_name }}
         INPUT_REGISTRY_URL: ${{ inputs.registry-url }}
         INPUT_SCOPE: ${{ inputs.scope }}
         INPUT_TOKEN: ${{ inputs.token }}
@@ -252,9 +254,9 @@ runs:
       id: publish
       shell: sh
       env:
-        REGISTRY_URL: ${{ inputs.registry-url }}
-        PACKAGE_SCOPE: ${{ inputs.scope }}
-        PACKAGE_VERSION: ${{ inputs.package-version }}
+        REGISTRY_URL: ${{ inputs.registry-url || 'https://registry.npmjs.org/' }}
+        PACKAGE_SCOPE: ${{ inputs.scope || '@ivuorinen' }}
+        PACKAGE_VERSION: ${{ inputs.package-version || github.event.release.tag_name }}
         NODE_AUTH_TOKEN: ${{ inputs.npm_token }}
       run: |-
         set -eu

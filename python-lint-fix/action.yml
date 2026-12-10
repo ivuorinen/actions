@@ -219,7 +219,7 @@ runs:
       id: check-files
       shell: sh
       env:
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
       run: |
         set -eu
 
@@ -279,7 +279,7 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         WORK_DIR: ${{ steps.install.outputs.work_dir }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
       run: |
         set -eu
@@ -331,7 +331,7 @@ runs:
       shell: sh
       env:
         WORK_DIR: ${{ steps.install.outputs.work_dir }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
       run: |
         set -eu
 
@@ -380,8 +380,8 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: apply python lint fixes'
-        commit_user_name: ${{ inputs.username }}
-        commit_user_email: ${{ inputs.email }}
+        commit_user_name: ${{ inputs.username || 'github-actions' }}
+        commit_user_email: ${{ inputs.email || 'github-actions@github.com' }}
         file_pattern: '*.py'
 
     - name: Upload SARIF Report

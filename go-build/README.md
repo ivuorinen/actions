@@ -30,7 +30,7 @@ jobs:
 
 | Parameter     | Description                                                                                                | Required | Default |
 | ------------- | ---------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `destination` | Build destination directory (empty: ./bin).                                                                | ❌       | `./bin` |
+| `destination` | Build destination directory                                                                                | ❌       | `./bin` |
 | `go-version`  | Go version to use when the repository states none, such as 1.27 (empty: the version pinned in this action) | ❌       | -       |
 | `max-retries` | Maximum number of retry attempts for each of go mod download and go mod verify (1-10, must not be empty)   | ❌       | `3`     |
 | `token`       | GitHub token for authentication. Defaults to the workflow token.                                           | ❌       | -       |

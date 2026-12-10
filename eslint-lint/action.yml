@@ -14,7 +14,7 @@ branding:
 
 inputs:
   mode:
-    description: 'Mode to run: check or fix (empty: check)'
+    description: 'Mode to run: check or fix'
     required: false
     default: 'check'
   working-directory:
@@ -279,10 +279,10 @@ runs:
     - name: Ensure ESLint
       id: ensure-eslint
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         ACTION_PATH: ${{ github.action_path }}
-        CONFIG_FILE: ${{ inputs.config-file }}
+        CONFIG_FILE: ${{ inputs.config-file || '.eslintrc' }}
         COREPACK_ENV_FILE: '0'
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         REPORT_FORMAT: ${{ inputs.report-format }}
@@ -299,7 +299,7 @@ runs:
 
         # A config file other than the default must be there, for check and fix mode alike,
         # rather than ESLint linting with whatever configuration it finds instead.
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".eslintrc" ] && [ ! -f "$CONFIG_FILE" ]; then
+        if [ "$CONFIG_FILE" != ".eslintrc" ] && [ ! -f "$CONFIG_FILE" ]; then
           echo "::error::config-file $CONFIG_FILE does not exist"
           exit 1
         fi
@@ -466,18 +466,18 @@ runs:
       if: (inputs.mode || 'check') == 'check'
       id: check
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         COREPACK_ENV_FILE: '0'
         ESLINT_BIN: ${{ steps.ensure-eslint.outputs.bin }}
         ESLINT_COMMAND: ${{ steps.ensure-eslint.outputs.command }}
         SARIF_FORMATTER: ${{ steps.ensure-eslint.outputs.formatter }}
-        CONFIG_FILE: ${{ inputs.config-file }}
+        CONFIG_FILE: ${{ inputs.config-file || '.eslintrc' }}
         CACHE: ${{ inputs.cache }}
-        MAX_WARNINGS: ${{ inputs.max-warnings }}
+        MAX_WARNINGS: ${{ inputs.max-warnings || '0' }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
         REPORT_FORMAT: ${{ inputs.report-format }}
-        FILE_EXTENSIONS: ${{ inputs.file-extensions }}
+        FILE_EXTENSIONS: ${{ inputs.file-extensions || '.js,.jsx,.ts,.tsx' }}
       run: |
         set -eu
 
@@ -502,7 +502,7 @@ runs:
 
         # A config file other than the default is passed on; the ensure step has made sure it is
         # there.
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".eslintrc" ]; then
+        if [ "$CONFIG_FILE" != ".eslintrc" ]; then
           set -- "$@" --config "$CONFIG_FILE"
         fi
 
@@ -579,19 +579,19 @@ runs:
       if: always() && (inputs.mode || 'check') == 'check' && inputs.report-format == 'sarif' && steps.check.outputs.sarif_file != ''
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
-        sarif_file: ${{ inputs.working-directory }}/eslint-results.sarif
+        sarif_file: ${{ inputs.working-directory || '.' }}/eslint-results.sarif
 
     - name: Run ESLint Fix
-      if: inputs.mode == 'fix'
+      if: (inputs.mode || 'check') == 'fix'
       id: fix
       shell: sh
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ inputs.working-directory || '.' }}
       env:
         COREPACK_ENV_FILE: '0'
         ESLINT_BIN: ${{ steps.ensure-eslint.outputs.bin }}
         ESLINT_COMMAND: ${{ steps.ensure-eslint.outputs.command }}
-        CONFIG_FILE: ${{ inputs.config-file }}
-        FILE_EXTENSIONS: ${{ inputs.file-extensions }}
+        CONFIG_FILE: ${{ inputs.config-file || '.eslintrc' }}
+        FILE_EXTENSIONS: ${{ inputs.file-extensions || '.js,.jsx,.ts,.tsx' }}
       run: |
         set -eu
 
@@ -611,7 +611,7 @@ runs:
         else
           set -- $ESLINT_COMMAND . --ext "$FILE_EXTENSIONS" --fix
         fi
-        if [ -n "$CONFIG_FILE" ] && [ "$CONFIG_FILE" != ".eslintrc" ]; then
+        if [ "$CONFIG_FILE" != ".eslintrc" ]; then
           set -- "$@" --config "$CONFIG_FILE"
         fi
 
@@ -641,7 +641,7 @@ runs:
         echo "✅ ESLint fix completed. Files changed: $files_changed, Errors fixed: $errors_fixed"
 
     - name: Commit and Push Fixes
-      if: inputs.mode == 'fix' && success()
+      if: (inputs.mode || 'check') == 'fix' && success()
       uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
       env:
         GH_TOKEN: ${{ inputs.token || github.token }}
@@ -655,6 +655,6 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: autofix ESLint violations'
-        commit_user_name: ${{ inputs.username }}
-        commit_user_email: ${{ inputs.email }}
+        commit_user_name: ${{ inputs.username || 'github-actions' }}
+        commit_user_email: ${{ inputs.email || 'github-actions@github.com' }}
         add_options: '-u'

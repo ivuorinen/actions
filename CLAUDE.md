@@ -247,7 +247,7 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 
 - `_validation/kit/` — canonical check functions (`CHECKS[type](value) -> error|None`), one module per domain; the single place every regex/enum/range is defined.
 - `_validation/spec.py` — per-action `{required, checks: {input: type}}` map (hand-edited source of truth).
-- `_validation/generate.py` — inlines only the needed checks into each `<action>/validate.py` (generated; do not hand-edit).
+- `_validation/generate.py` — inlines only the needed checks, and the kit helpers a step after checkout imports `from validate`, into each `<action>/validate.py` (generated; do not hand-edit).
 
 **Conventions** (in `spec.py`): `token`→GitHub token, `*-version`→SemVer/CalVer, `email`→format, `*-file`→path, `dry-run`/`push`→bool, `architectures`→Docker, `*-retries`→range
 

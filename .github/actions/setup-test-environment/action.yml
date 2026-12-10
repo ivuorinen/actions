@@ -99,7 +99,7 @@ runs:
         shfmt --version
 
     - name: Install kcov from source
-      if: inputs.install-kcov == 'true'
+      if: (inputs.install-kcov || 'false') == 'true'
       shell: sh
       run: |
         set -eu
@@ -183,7 +183,7 @@ runs:
         sudo ln -s ~/.local/lib/shellspec/shellspec /usr/local/bin/shellspec
 
     - name: Install act
-      if: inputs.install-act == 'true'
+      if: (inputs.install-act || 'false') == 'true'
       shell: sh
       env:
         # Update the SHA-256 values below with each version.
@@ -234,7 +234,7 @@ runs:
         act --version
 
     - name: Check Docker for act
-      if: inputs.install-act == 'true'
+      if: (inputs.install-act || 'false') == 'true'
       shell: sh
       run: |
         set -eu
@@ -245,7 +245,7 @@ runs:
     - name: Verify tools
       shell: sh
       env:
-        INSTALL_ACT: ${{ inputs.install-act }}
+        INSTALL_ACT: ${{ inputs.install-act || 'false' }}
       run: |
         set -eu
         command -v shellspec >/dev/null 2>&1 || { echo "::error::shellspec is not on PATH"; exit 1; }

@@ -368,6 +368,25 @@ lines() {
   printf '%s\n' "$@"
 }
 
+# Whether the tests run as root, whom no file mode stops: a spec that needs a directory it cannot
+# list or search skips there.
+running_as_root() {
+  [ "$(id -u)" -eq 0 ]
+}
+
+# with_mode MODE DIR COMMAND...: run COMMAND with DIR at MODE, such as a directory it cannot
+# search, and give DIR mode 0700 back after, so the test's directories can still be removed.
+# COMMAND's status is the status.
+with_mode() {
+  local dir="$2" status=0
+  chmod "$1" "$dir"
+  shift 2
+  # || captures a failing status without tripping set -e, so the mode is always given back.
+  "$@" || status=$?
+  chmod 0700 "$dir"
+  return "$status"
+}
+
 # The paths filters (paths, paths-ignore) on one trigger of a workflow, as a sorted list,
 # "[]" when it has none. A required check that a filter skips never reports, so the pull
 # request it skipped could never merge. PyYAML reads the `on:` key as True.

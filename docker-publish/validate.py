@@ -44,6 +44,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -139,6 +144,25 @@ def _docker_local_path_error(value: str, *, spaces: bool = False) -> str | None:
     return _file_path_error(value, spaces=spaces)
 
 
+def _docker_context_runner_path(source: str) -> str | None:
+    """Return the path buildx reads from the runner for a ``--build-context`` value, or None.
+
+    Only a local directory and the path in ``oci-layout://<path>[:tag][@digest]`` are read
+    from the runner. buildx hands remote sources, ``docker-image://`` and ``target:`` to the
+    builder, so those hold no runner path. _named_build_paths reads each build context's path
+    with this.
+    """
+    if source.startswith("oci-layout://"):
+        # The tag and digest in the ASCII grammar of the reference package buildx parses them
+        # with: Python's \w would also take letters Go's does not.
+        tag = r"(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?"
+        digest = r"(@[A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*:[0-9a-fA-F]{32,})?"
+        return re.sub(tag + digest + "$", "", source[len("oci-layout://") :])
+    if source.startswith(("docker-image://", "target:")) or _is_docker_remote_source(source):
+        return None
+    return source
+
+
 def _docker_platforms() -> tuple[str, ...]:
     """The build platforms that architectures and platform-build-args accept.
 
@@ -154,6 +178,121 @@ def _docker_platforms() -> tuple[str, ...]:
         "linux/ppc64le",
         "linux/s390x",
     )
+
+
+def _cache_local_paths(spec: str) -> list[str]:
+    """Return the runner paths a ``type=local`` cache spec reads or writes: its src and dest.
+
+    Every other backend reads and writes no runner path. _build_paths_error calls this after
+    validate.py accepted the spec, and takes each path only where it resolves inside the
+    workspace or RUNNER_TEMP.
+    """
+    fields = _trim(spec).split(",")
+    if fields[0] != "type=local":
+        return []
+    pairs = (field.partition("=") for field in fields[1:])
+    return [path for key, _, path in pairs if key in ("src", "dest")]
+
+
+def _resolves_inside(path: str, roots: list[str]) -> bool:
+    """Return whether ``path``, its symlinks followed, lies inside one of ``roots``.
+
+    Each root is a real path, as ``os.path.realpath`` gives it.
+    """
+    real = os.path.realpath(path)
+    return any(os.path.commonpath([root, real]) == root for root in roots)
+
+
+def _buildx_directory_error(label: str, path: str) -> str | None:
+    """Return why buildx may not read the directory at ``path``, named by ``label``, or None.
+
+    Buildx opens fixed names, such as ``index.json``, inside an OCI layout and a local cache,
+    and follows a symlink there; neither ever needs one. A path that does not exist yet, such
+    as a new cache-export dest, holds nothing. A directory that cannot be listed, or searched
+    to tell what each name in it is, could hide a symlink buildx opens by name: ``lstat``
+    fails there, where ``os.path.islink`` answers False. ``os.walk`` lists a symlinked
+    directory without entering it.
+    """
+    from pathlib import Path
+    import stat
+
+    try:
+        directory = stat.S_ISDIR(Path(path).stat().st_mode)
+    except OSError:
+        directory = False
+    if os.path.lexists(path) and not directory:
+        return f"{label} is not a directory"
+
+    def unlistable(error: OSError) -> None:
+        # Only the path itself may be missing.
+        if error.filename != path or not isinstance(error, FileNotFoundError):
+            raise error
+
+    try:
+        for top, dirs, files in os.walk(path, onerror=unlistable):
+            if any(stat.S_ISLNK((Path(top) / name).lstat().st_mode) for name in dirs + files):
+                return f"{label} holds a symlink"
+    except OSError:
+        return f"{label} could not be read to check it for symlinks"
+    return None
+
+
+def _named_build_paths() -> tuple[list[tuple[str, str | None]], list[tuple[str, str]]]:
+    """Return the runner paths the context, Dockerfile, secrets and build contexts name.
+
+    Each path comes with the label an error names it by; a remote build context holds no runner
+    path, so its path is None. The second list holds the OCI layouts among the build contexts,
+    which _build_paths_error checks as it checks a local cache.
+    """
+    paths: list[tuple[str, str | None]] = [
+        ("Context", os.environ[_variable("context")]),
+        ("Dockerfile", os.environ[_variable("dockerfile")]),
+    ]
+    layouts: list[tuple[str, str]] = []
+    for entry in os.environ[_variable("secrets")].split(","):
+        name, _, path = _trim(entry).partition("=")
+        paths.append((f"Secret {name}", path))
+    for entry in os.environ[_variable("build-contexts")].split(","):
+        name, _, value = _trim(entry).partition("=")
+        path = _docker_context_runner_path(value)
+        paths.append((f"Build context {name}", path))
+        if path is not None and value.startswith("oci-layout://"):
+            layouts.append((f"Build context {name}", path))
+    return paths, layouts
+
+
+def _build_paths_error() -> str | None:
+    """Return why a build may not read a path its inputs name, or None.
+
+    The Check Build Paths steps of docker-build and docker-publish call this through their
+    generated validate.py after checkout, as validate.py runs before it: buildx reads through a
+    symlink that leaves the workspace, which the text of a path cannot show. Each input is read
+    from its INPUT_* variable, which the step sets in its env, empty for an input the action does
+    not have: a variable the step left unset could come from the job's environment.
+
+    Every path _named_build_paths gives must resolve inside the workspace, the working
+    directory. A local cache may also resolve inside RUNNER_TEMP, the job's scratch directory,
+    which keeps it out of the build context; a workflow cannot set RUNNER_TEMP, the runner
+    keeps it. Each local cache and OCI layout must then pass _buildx_directory_error.
+    """
+    workspace = os.path.realpath(".")
+    paths, layouts = _named_build_paths()
+    for label, path in paths:
+        if path and not _resolves_inside(path, [workspace]):
+            return f"{label} resolves outside the workspace"
+    roots = [workspace]
+    if os.environ.get("RUNNER_TEMP"):
+        roots.append(os.path.realpath(os.environ["RUNNER_TEMP"]))
+    for name in ("cache-from", "cache-import", "cache-export"):
+        label = f"The local cache path in {name}"
+        for path in _cache_local_paths(os.environ[_variable(name)]):
+            if not _resolves_inside(path, roots):
+                return f"{label} resolves outside the workspace and RUNNER_TEMP"
+            layouts.append((label, path))
+    for label, path in layouts:
+        if error := _buildx_directory_error(label, path):
+            return error
+    return None
 
 
 def check_boolean(value: str) -> str | None:
@@ -319,11 +458,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["dockerhub-token", "token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

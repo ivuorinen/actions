@@ -1,6 +1,6 @@
 r"""Name each path under the current directory that biome-lint refuses, and fail if there is one.
 
-biome-lint runs this before Biome, and refuses three kinds of path.
+biome-lint runs this before Biome, and refuses the paths below.
 
 A symlink that could lead out of the checkout. Biome follows symlinks: a link the repository
 commits could hand it a file elsewhere on the runner, which check mode would quote in its
@@ -40,6 +40,11 @@ keeps what a configuration loads inside the project, so biome-lint checks it. A 
 is the repository's own code, and can read any file the runner can and put it in a diagnostic;
 this check does not confine it.
 
+A directory the walk cannot read: one it cannot list, or one it can list but not search, which
+hides what each name in it is. Biome opens a configuration by its name in each directory it
+visits, which needs only the right to search the directory, so one the walk could not list could
+hold a configuration it never checked.
+
 Each path refused is named in an ::error:: command, its name, and the value of any entry of its
 own, JSON-quoted with % escaped, so they stay that command's data whatever they hold. Run with
 python3 -I from the directory Biome reads, which this walks without following any link; it reads
@@ -52,6 +57,7 @@ import json
 import os
 from pathlib import Path, PurePath, PureWindowsPath
 import re
+import stat
 import sys
 from typing import TypeGuard
 
@@ -205,6 +211,18 @@ def within(top: str, path: Path) -> bool:
     return Path(os.path.realpath(path)).is_relative_to(top)
 
 
+def is_directory(path: Path) -> bool:
+    """True when PATH, its links followed, is a directory; False when that cannot be told.
+
+    On some Pythons, such as 3.12, Path.is_dir raises for a link into a directory that cannot be
+    searched, which would end the run with the path printed outside the quoting.
+    """
+    try:
+        return stat.S_ISDIR(path.stat().st_mode)
+    except OSError:
+        return False
+
+
 def refused_configurations(top: Path, found: list[Path]) -> list[tuple[str, str | None]]:
     """Each configuration refused, with each entry refused, or None when it cannot be checked.
 
@@ -241,36 +259,58 @@ def refused_configurations(top: Path, found: list[Path]) -> list[tuple[str, str 
     return sorted(dict.fromkeys(refused), key=lambda refusal: refusal[0])
 
 
-def refused_paths(top: Path) -> tuple[list[str], list[str], list[tuple[str, str | None]]]:
+def configurations_in(directory: Path, real_top: str) -> list[Path]:
+    """The configurations Biome would open in DIRECTORY, those whose real paths lie under REAL_TOP.
+
+    Biome opens each of these names in a directory, so the file system decides which file it gets:
+    on a volume that ignores case, Biome.json is biome.json.
+    """
+    paths = (directory / name for name in sorted(CONFIGURATION_NAMES))
+    return [
+        path
+        for path in paths
+        if os.path.lexists(path) and not is_directory(path) and within(real_top, path)
+    ]
+
+
+def refused_paths(
+    top: Path,
+) -> tuple[list[str], list[str], list[tuple[str, str | None]], list[str]]:
     """The paths under TOP that biome-lint refuses, as paths relative to TOP.
 
     The first list holds the symlinks that could lead out of TOP, the second the paths whose names
-    could start a workflow command, and the third each configuration that biome-lint refuses with
-    each of its entries refused, or with None when it cannot be checked.
+    could start a workflow command, the third each configuration that biome-lint refuses with
+    each of its entries refused, or with None when it cannot be checked, and the fourth each
+    directory the walk could not read.
     """
     real_top = os.path.realpath(top)
     links = []
     names = []
     configurations = []
-    for directory, dirnames, filenames in os.walk(top):
+    unread: set[str] = set()
+    walk = os.walk(top, onerror=lambda error: unread.add(str(Path(error.filename))))
+    for directory, dirnames, filenames in walk:
         for name in dirnames + filenames:
             path = Path(directory) / name
-            if path.is_symlink() and climbs(PurePath(path.readlink())):
-                links.append(str(path))
             if could_start_command(name, at_top=Path(directory) == top):
                 names.append(str(path))
-        # Biome opens each of these names in a directory, so the file system decides which file
-        # it gets: on a volume that ignores case, Biome.json is biome.json.
-        for name in sorted(CONFIGURATION_NAMES):
-            path = Path(directory) / name
-            if os.path.lexists(path) and not path.is_dir() and within(real_top, path):
-                configurations.append(path)
-    return sorted(links), sorted(names), refused_configurations(top, configurations)
+            # In a directory that can be listed but not searched, lstat fails on every Python,
+            # where Path.is_symlink fails on some and answers False on others.
+            try:
+                link = stat.S_ISLNK(path.lstat().st_mode) and climbs(PurePath(path.readlink()))
+            except OSError:
+                unread.add(str(Path(directory)))
+                continue
+            if link:
+                links.append(str(path))
+        configurations += configurations_in(Path(directory), real_top)
+    refused = refused_configurations(top, configurations)
+    return sorted(links), sorted(names), refused, sorted(unread)
 
 
 def main() -> int:
     """Print an error for each path refused under the current directory; 1 if there was one."""
-    links, names, configurations = refused_paths(Path())
+    links, names, configurations, unread = refused_paths(Path())
     errors = (
         [
             f"Biome could follow the symlink {quoted(path)} out of the checkout: "
@@ -290,6 +330,10 @@ def main() -> int:
             else f"The Biome configuration {quoted(path)} could load a file outside the checkout: "
             f"{entry}"
             for path, entry in configurations
+        ]
+        + [
+            f"biome-lint could not read the directory {quoted(path)} to check the paths in it"
+            for path in unread
         ]
     )
     for error in errors:

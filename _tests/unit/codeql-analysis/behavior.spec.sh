@@ -142,6 +142,15 @@ When call run_step "${ACTION_DIR}" "output-path"
 The status should be success
 End
 
+# codeql-action's analyze fails on an empty output, so an empty input is the default.
+It "checks the default directory for an empty output"
+ln -s "$PWD/shared" codeql-results
+export INPUT_OUTPUT=""
+When call run_step "${ACTION_DIR}" "output-path"
+The status should be failure
+The stdout should include "codeql-results is one"
+End
+
 step_names() {
   yq -r '.runs.steps[].name' "${ACTION_DIR}/action.yml"
 }

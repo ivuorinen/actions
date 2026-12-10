@@ -244,6 +244,8 @@ Parameters
 "cache-from" "type=registry,ref=ghcr.io/user/app:cache"
 "cache-from" "type=registry,ref=ghcr.io/user/app:1.0.0-rc.1"
 "cache-from" "type=registry,ref=ghcr.io/user/app:1.0.0+build"
+# validate.py takes an absolute local cache path; Check Build Paths then refuses one outside
+# the workspace and RUNNER_TEMP, which only the runner knows.
 "cache-import" "type=local,src=/tmp/cache"
 "cache-import" "type=gha,scope=my-image"
 "cache-export" "type=local,dest=/tmp/cache,mode=max"
@@ -277,6 +279,9 @@ Parameters
 "cache-export" "type=gha,mode=max --flag"
 "cache-export" "$(printf 'type=gha\ninjected=1')"
 "cache-export" "type=registry,ref=x,src=/tmp/cache"
+"cache-from" "type=local,src=../cache"
+"cache-import" "type=local,src=~/cache"
+"cache-export" "type=local,dest=/tmp/../etc,mode=max"
 End
 
 It "rejects $1 '$2'"

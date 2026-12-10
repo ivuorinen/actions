@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -68,6 +73,13 @@ def _enum_list(value: str, allowed: tuple[str, ...], *, fold: bool = False) -> l
     if fold:
         items = [item.lower() for item in items]
     return [item for item in items if item and item not in allowed]
+
+
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
 
 
 def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
@@ -165,10 +177,12 @@ def check_opaque_token(value: str) -> str | None:
 def check_scanner_list(value: str) -> str | None:
     """Comma-separated Trivy scanners.
 
-    ``config`` is Trivy's older, deprecated name for ``misconfig``.
+    ``config`` is Trivy's older, deprecated name for ``misconfig``. Trivy refuses an empty entry.
     """
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "scanner"):
+        return error
     allowed = ("vuln", "misconfig", "config", "secret", "license")
     bad = _enum_list(value, allowed)
     if bad:
@@ -177,9 +191,11 @@ def check_scanner_list(value: str) -> str | None:
 
 
 def check_severity_enum(value: str) -> str | None:
-    """Comma-separated Trivy severities."""
+    """Comma-separated Trivy severities. Trivy refuses an empty entry."""
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "severity"):
+        return error
     allowed = ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
     bad = _enum_list(value, allowed)
     if bad:
@@ -214,11 +230,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["gitleaks-license", "token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

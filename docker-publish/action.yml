@@ -12,9 +12,11 @@
 # Input Validation: The action validates `context` and `dockerfile` inputs to prevent code injection attacks:
 #
 # - `context`: Must be a relative path (e.g., `.`, `./app`, `subdir/`). Absolute paths, URLs and
-#   `user@host:path` or `github.com/...` Git references are rejected.
+#   `user@host:path` or `github.com/...` Git references are rejected. An empty one builds the
+#   workspace, as `.` does, never build-push-action's default, the repository's remote Git context.
 # - `dockerfile`: Must be a relative path (e.g., `Dockerfile`, `./docker/Dockerfile`). Absolute paths,
-#   URLs and Git references are rejected.
+#   URLs and Git references are rejected. An empty one is `Dockerfile` in the workspace, the input's
+#   default, as in docker-build.
 #
 # These validations help prevent malicious actors from:
 # - Building Docker images from arbitrary file system locations
@@ -54,11 +56,11 @@ inputs:
     required: false
     default: 'linux/amd64,linux/arm64'
   context:
-    description: 'Build context path, relative to the workspace. Remote sources are rejected.'
+    description: 'Docker build context path, relative to the workspace. Remote sources are rejected.'
     required: false
     default: '.'
   dockerfile:
-    description: 'Path to Dockerfile, relative to the workspace. Remote sources are rejected.'
+    description: 'Path to the Dockerfile, relative to the workspace. Remote sources are rejected.'
     required: false
     default: 'Dockerfile'
   build-args:
@@ -128,23 +130,32 @@ runs:
       id: build-paths
       shell: sh
       env:
-        INPUT_CONTEXT: ${{ inputs.context }}
-        INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_CONTEXT: ${{ inputs.context || '.' }}
+        INPUT_DOCKERFILE: ${{ inputs.dockerfile || 'Dockerfile' }}
+        # The check also reads secrets, build contexts and caches, which docker-publish does not
+        # have: set empty here, none of them comes from the job's environment.
+        INPUT_SECRETS: ''
+        INPUT_BUILD_CONTEXTS: ''
+        INPUT_CACHE_FROM: ''
+        INPUT_CACHE_IMPORT: ''
+        INPUT_CACHE_EXPORT: ''
       run: |
         set -eu
-        # docker-build's step of this name does the same and adds its secrets and build contexts.
-        # Buildx reads through a symlink that leaves the workspace, which validate.py cannot see.
+        # Buildx reads through a symlink that leaves the workspace, which validate.py cannot see
+        # in the text of a path: this step runs the kit's check for it from validate.py, as
+        # docker-build's step of this name does with its secrets, build contexts and caches too.
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to check the build paths"; exit 1; }
         python3 -I -B - <<'PY'
         import os
         import sys
 
-        workspace = os.path.realpath(".")
-        for label, name in (("Context", "INPUT_CONTEXT"), ("Dockerfile", "INPUT_DOCKERFILE")):
-            path = os.environ[name]
-            if path and os.path.commonpath([workspace, os.path.realpath(path)]) != workspace:
-                print(f"::error::{label} resolves outside the workspace")
-                sys.exit(1)
+        sys.path.insert(0, os.environ["ACTION_PATH"])
+        from validate import _build_paths_error
+
+        if error := _build_paths_error():
+            print(f"::error::{error}")
+            sys.exit(1)
         PY
 
     - name: Check for Buildx
@@ -190,9 +201,9 @@ runs:
       id: meta
       shell: sh
       env:
-        INPUT_REGISTRY: ${{ inputs.registry }}
+        INPUT_REGISTRY: ${{ inputs.registry || 'both' }}
         INPUT_IMAGE_NAME: ${{ inputs.image-name }}
-        INPUT_TAGS: ${{ inputs.tags }}
+        INPUT_TAGS: ${{ inputs.tags || 'latest' }}
         GITHUB_REPOSITORY: ${{ github.repository }}
       run: |
         set -eu
@@ -260,14 +271,14 @@ runs:
         printf '%s\n' "$tags"
 
     - name: Login to Docker Hub
-      if: inputs.registry == 'dockerhub' || inputs.registry == 'both'
+      if: contains(fromJSON('["dockerhub", "both"]'), inputs.registry || 'both')
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         username: ${{ inputs.dockerhub-username }}
         password: ${{ inputs.dockerhub-token }}
 
     - name: Login to GitHub Container Registry
-      if: inputs.registry == 'github' || inputs.registry == 'both'
+      if: contains(fromJSON('["github", "both"]'), inputs.registry || 'both')
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         registry: ghcr.io
@@ -292,9 +303,12 @@ runs:
         # setup-buildx makes its builder the current one, which another job sharing this user's
         # Docker configuration can change; naming it keeps the build on this builder.
         builder: ${{ steps.buildx.outputs.name }}
-        context: ${{ inputs.context }}
-        file: ${{ inputs.dockerfile }}
-        platforms: ${{ inputs.platforms }}
+        # build-push-action builds the repository's remote Git context, not the checkout, when
+        # context is empty, and reads the Dockerfile in the context when file is, so an empty
+        # input is its default here.
+        context: ${{ inputs.context || '.' }}
+        file: ${{ inputs.dockerfile || 'Dockerfile' }}
+        platforms: ${{ inputs.platforms || 'linux/amd64,linux/arm64' }}
         push: ${{ inputs.push }}
         tags: ${{ steps.meta.outputs.tags }}
         build-args: ${{ inputs.build-args }}

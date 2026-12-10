@@ -222,6 +222,169 @@ When call run_step "${ACTION_DIR}" "build-paths"
 The status should be success
 The output should equal ""
 End
+
+# The workspace is ${SHELLSPEC_TEST_TEMP_DIR}/workspace, so a sibling directory is outside it.
+It "rejects a local cache path outside the workspace and RUNNER_TEMP"
+export INPUT_CACHE_EXPORT="type=local,dest=${SHELLSPEC_TEST_TEMP_DIR}/buildx-cache,mode=max"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-export resolves outside the workspace and RUNNER_TEMP"
+End
+
+It "accepts local cache paths in the workspace and in RUNNER_TEMP before they exist"
+export INPUT_CACHE_FROM="type=local,src=cache"
+export INPUT_CACHE_IMPORT="type=local,src=${RUNNER_TEMP}/buildx cache"
+export INPUT_CACHE_EXPORT="type=local,dest=${RUNNER_TEMP}/buildx cache-new,mode=max"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be success
+The output should equal ""
+End
+
+It "rejects a cache-import path that a symlink takes out of RUNNER_TEMP"
+ln -s /etc "${RUNNER_TEMP}/linked"
+export INPUT_CACHE_IMPORT="type=local,src=${RUNNER_TEMP}/linked/cache"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import resolves outside the workspace and RUNNER_TEMP"
+End
+
+# A path in the RUNNER_TEMP spec_helper.sh sets, which is outside the workspace.
+It "takes a cache-from path only in the workspace when RUNNER_TEMP is unset"
+export INPUT_CACHE_FROM="type=local,src=${RUNNER_TEMP}/cache"
+unset RUNNER_TEMP
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-from resolves outside the workspace and RUNNER_TEMP"
+End
+
+It "reads no path from a cache spec of another backend"
+ln -s /etc linked
+export INPUT_CACHE_FROM="type=registry,ref=linked/app:cache"
+export INPUT_CACHE_EXPORT="type=gha,scope=linked,mode=max"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be success
+The output should equal ""
+End
+
+# Buildx opens index.json, oci-layout and blobs/ inside a local cache and follows a symlink there.
+It "rejects a local cache that holds a symlink"
+mkdir cache
+ln -s /etc/hostname cache/index.json
+export INPUT_CACHE_EXPORT="type=local,dest=cache,mode=max"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-export holds a symlink"
+End
+
+It "rejects a symlinked directory deep inside a local cache in RUNNER_TEMP"
+mkdir -p "${RUNNER_TEMP}/cache/blobs"
+ln -s /etc "${RUNNER_TEMP}/cache/blobs/sha256"
+export INPUT_CACHE_FROM="type=local,src=${RUNNER_TEMP}/cache"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-from holds a symlink"
+End
+
+It "accepts a local cache of plain files and directories"
+mkdir -p cache/blobs/sha256
+: >cache/index.json
+: >cache/blobs/sha256/0123
+export INPUT_CACHE_IMPORT="type=local,src=cache"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be success
+The output should equal ""
+End
+
+It "rejects an oci-layout build context that holds a symlink"
+mkdir layout
+ln -s /etc/hostname layout/index.json
+export INPUT_BUILD_CONTEXTS="base=oci-layout://layout:v1"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::Build context base holds a symlink"
+End
+
+# os.walk skips a directory it cannot list, which could hide a symlink buildx opens by name.
+It "rejects a local cache holding a directory it cannot list"
+Skip if "root lists any directory" running_as_root
+mkdir -p cache/blobs
+chmod 0311 cache/blobs
+export INPUT_CACHE_IMPORT="type=local,src=cache"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
+End
+
+# A directory that cannot be searched hides whether a path below it exists.
+It "rejects a local cache below a directory it cannot search"
+Skip if "root searches any directory" running_as_root
+mkdir -p blocked/cache
+export INPUT_CACHE_IMPORT="type=local,src=blocked/cache"
+
+When call with_mode 0600 blocked run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
+End
+
+# A directory that can be listed but not searched hides what each name in it is, where
+# os.path.islink answers False for a symlink buildx opens by name, such as index.json.
+It "rejects a local cache it can list but not search"
+Skip if "root searches any directory" running_as_root
+mkdir cache
+ln -s /etc/passwd cache/index.json
+export INPUT_CACHE_IMPORT="type=local,src=cache"
+
+When call with_mode 0400 cache run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-import could not be read to check it for symlinks"
+End
+
+It "rejects a local cache path that is a file"
+: >cache
+export INPUT_CACHE_FROM="type=local,src=cache"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::The local cache path in cache-from is not a directory"
+End
+
+It "rejects an oci-layout build context that is a symlink to a file"
+: >layout-file
+ln -s layout-file layout
+export INPUT_BUILD_CONTEXTS="base=oci-layout://layout"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be failure
+The output should equal "::error::Build context base is not a directory"
+End
+
+It "accepts a cache-export dest that does not exist yet"
+export INPUT_CACHE_EXPORT="type=local,dest=new-cache,mode=max"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be success
+The output should equal ""
+End
+
+It "does not walk a local directory build context, which buildx sends without following links"
+mkdir shared
+ln -s /etc/hostname shared/link
+export INPUT_BUILD_CONTEXTS="shared=shared"
+
+When call run_step "${ACTION_DIR}" "build-paths"
+The status should be success
+The output should equal ""
+End
 End
 
 Describe "cache inputs"
@@ -288,12 +451,12 @@ Assert argv_lacks --cache-to
 End
 
 It "keeps a local cache path with spaces in one argv entry"
-export INPUT_CACHE_EXPORT="type=local,dest=/tmp/my cache"
+export INPUT_CACHE_EXPORT="type=local,dest=${RUNNER_TEMP}/my cache"
 
 When call run_step "${ACTION_DIR}" "build"
 The status should be success
 The output should include "Build attempt 1 of 1"
-Assert expect_argv docker --cache-to "type=local,dest=/tmp/my cache"
+Assert expect_argv docker --cache-to "type=local,dest=${RUNNER_TEMP}/my cache"
 End
 End
 
@@ -1022,12 +1185,14 @@ The output should include "Build attempt 1 of 1"
 The contents of file "${GITHUB_OUTPUT}" should not include "injected"
 End
 
-# The validator takes an empty dockerfile as unset; each step that reads the file takes the default.
-It "reads an empty dockerfile as the default in every step that uses the file"
-When call yq -r '.runs.steps[] | (.env.DOCKERFILE, (select(.name == "Check Build Paths") | .env.INPUT_DOCKERFILE)) | select(. != null)' "${ACTION_DIR}/action.yml"
-The lines of output should equal 3
-The line 1 of output should equal "\${{ inputs.dockerfile || 'Dockerfile' }}"
-The line 2 of output should equal "\${{ inputs.dockerfile || 'Dockerfile' }}"
-The line 3 of output should equal "\${{ inputs.dockerfile || 'Dockerfile' }}"
+# Buildx refuses an empty context, so an empty one is the input's default. That every step
+# reading an input falls back to its default is _tests/unit/empty-inputs's check.
+It "builds the workspace for an empty context"
+export INPUT_CONTEXT=""
+
+When call run_step "${ACTION_DIR}" "build"
+The status should be success
+The output should include "Build attempt 1 of 1"
+Assert expect_argv docker -- .
 End
 End

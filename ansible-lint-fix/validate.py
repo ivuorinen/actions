@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _int_in_range(value: str, low: int, high: int) -> str | None:
     """Accept ``value`` iff it is plain digits within ``[low, high]``.
 
@@ -116,11 +121,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

@@ -9,6 +9,7 @@ asserted explicitly so a regression cannot pass silently.
 from __future__ import annotations
 
 import inspect
+import os
 import pkgutil
 import time
 
@@ -391,11 +392,15 @@ CASES: dict[str, dict[str, list[str]]] = {
             "type=registry,ref=registry.local:5000/app:c,registry.insecure=true",
             "type=registry,ref=ghcr.io/user/app@sha256:abc123",
             "type=registry,ref=[::1]:5000/app:cache",
+            # an absolute local path passes here; Check Build Paths takes it only in RUNNER_TEMP
             "type=local,src=/tmp/cache",
             "type=local,src=/tmp/my cache",
             "type=local,dest=/tmp/my cache,mode=max",
             "type=local,dest=/tmp/cache,mode=max,tag=latest,reset=true",
+            "type=local,dest=/home/runner/work/_temp/buildx-cache,mode=max",
             "type=local,src=path/to/dir,digest=sha256:abc123",
+            "type=local,src=cache",
+            "type=local,src=/-cache",
             "type=s3,region=eu-west-1,bucket=my_bucket,name=main;abc123",
             "type=s3,region=auto,bucket=b,endpoint_url=http://minio:9000,use_path_style=true",
             "type=s3,region=r,bucket=b,access_key_id=AK,secret_access_key=ab+c/d==,session_token=t",
@@ -434,6 +439,15 @@ CASES: dict[str, dict[str, list[str]]] = {
             "type=registry,ref=x,src=/tmp/cache",
             "type=local,src=/tmp/cache,ref=x",
             "type=inline,ref=x",
+            # a local path holds no .., ~ or leading -, and only path characters
+            "type=local,src=../cache",
+            "type=local,dest=/tmp/../etc,mode=max",
+            "type=local,dest=cache/%2e%2e/%2e%2e/etc",
+            "type=local,src=~/cache",
+            "type=local,src=-cache",
+            "type=local,src=cache?x",
+            "type=local,dest=cache;x",
+            "type=local,src= cache",
             "type=azblob,bucket=b",
             # malformed specs
             "type=gha,",
@@ -457,12 +471,71 @@ CASES: dict[str, dict[str, list[str]]] = {
     },
     "codeql_build_mode": {"valid": ["none", "manual", "autobuild"], "invalid": ["auto"]},
     "codeql_queries": {
-        "valid": ["security-extended", "security-and-quality,default", "my/pack"],
-        "invalid": ["a,,b", "bad query"],
+        "valid": [
+            "security-extended",
+            "security-and-quality,default",
+            "my/pack",
+            "./queries/my-query.ql",
+            "./query-suites/my-security-queries.qls",
+            # a leading + adds the queries to the config file's, as codeql-action documents
+            "+security-and-quality,octo-org/python-qlpack/show_ifs.ql@main",
+            " + default",
+            # pre-release and build-metadata versions are distinct SemVer constructs
+            "octo-org/queries@v1.0.0-rc.1",
+            "octo-org/queries@v1.0.0+build",
+        ],
+        "invalid": [
+            "a,,b",
+            "bad query",
+            "+",
+            "default,+security-extended",
+            # a path stays in the workspace
+            "../queries",
+            "./queries/../../etc",
+            "/etc/queries",
+            "octo-org/queries/../x@main",
+            "-queries",
+        ],
     },
     "codeql_packs": {
-        "valid": ["scope/name", "scope/name@1.0.0", "a/b,c/d"],
-        "invalid": ["a,,b", "bad pack"],
+        "valid": [
+            "scope/name",
+            "scope/name@1.0.0",
+            "a/b,c/d",
+            # codeql-action's documented example
+            "+scope/pack1,scope/pack2@1.2.3,scope/pack3@~3.2.1,scope/pack4@4.5.6:path/to/queries",
+            "scope/pack@^1.0.0",
+            "scope/pack:path/to/single/query.ql",
+            # Node's path.normalize keeps a trailing / and gives . back as it is
+            "scope/pack:queries/",
+            "scope/pack:.",
+            # pre-release and build-metadata versions are distinct SemVer constructs
+            "scope/pack@1.0.0-rc.1",
+            "scope/pack@1.0.0+build",
+        ],
+        "invalid": [
+            "a,,b",
+            "bad pack",
+            "+",
+            "a/b,+c/d",
+            "scope/pack@~",
+            "scope/pack:",
+            # codeql-action refuses a path that path.normalize changes
+            "scope/pack:./queries",
+            "scope/pack:queries//a.ql",
+            "scope/pack:queries/./a.ql",
+            "scope/pack:queries/.",
+            # the path in the pack is relative and holds no ..
+            "scope/pack:../queries",
+            "scope/pack@1.0.0:/etc/queries",
+            "scope/pack:path/../../x",
+            # the scope and name follow codeql-action's pattern
+            "Scope/Pack",
+            "../scope/pack",
+            "scope/-pack",
+            "scope/pack-",
+            "scope/pack/extra",
+        ],
     },
     "codeql_config": {
         "valid": ["name: my-config", "paths:\n  - src"],
@@ -595,10 +668,8 @@ CASES: dict[str, dict[str, list[str]]] = {
             "layout=oci-layout://layout:1.3",
             "layout=oci-layout://a:1.3",
             "layout=oci-layout://layout:1.0.0-rc.1",
-            "layout=oci-layout://layout:1.0.0+build",
             "layout=oci-layout://layout@sha256:" + "b" * 64,
             "layout=oci-layout://layout:1.3@sha256:" + "b" * 64,
-            "layout=oci-layout://@scope/layout@sha256:" + "b" * 64,
             "shared=releases/1.0.0-rc.1",
             "shared=releases/1.0.0+build",
             # the action passes one entry as one argument, so a path may hold spaces
@@ -637,6 +708,18 @@ CASES: dict[str, dict[str, list[str]]] = {
             "layout=oci-layout://",
             "layout=oci-layout://:1.3",
             "layout=oci-layout://https://example.com/layout",
+            # buildx cuts the path at a : or @ the tag and digest strip leaves, so buildx and the
+            # check would read other directories; + is no tag character, so a build-metadata tag
+            # is one such case
+            "layout=oci-layout://layout:1.0.0+build",
+            "layout=oci-layout://lay:t/u",
+            "layout=oci-layout://lay:.x",
+            "layout=oci-layout://@scope/layout@sha256:" + "b" * 64,
+            # a tag of letters Go's \w does not take, a digest algorithm the reference grammar
+            # refuses, and an @ older buildx cut at
+            "layout=oci-layout://dir:été",
+            "layout=oci-layout://dir@1abc:" + "b" * 64,
+            "layout=oci-layout://x@a/b:" + "c" * 32,
             # an image reference, build target or URL never holds whitespace
             "alpine=docker-image://alpine --allow network.host",
             "project=https://example.com/project.git --secret",
@@ -931,12 +1014,13 @@ CASES: dict[str, dict[str, list[str]]] = {
     "framework_mode": {"valid": ["auto", "laravel", "generic"], "invalid": ["symfony"]},
     "language_enum": {"valid": ["php", "python", "go", "dotnet"], "invalid": ["ruby"]},
     "severity_enum": {
-        "valid": ["HIGH", "HIGH,CRITICAL", "LOW,MEDIUM,HIGH"],
-        "invalid": ["high", "HIGH,BOGUS"],
+        "valid": ["HIGH", "HIGH,CRITICAL", "LOW,MEDIUM,HIGH", "HIGH , CRITICAL"],
+        # Trivy refuses an empty entry.
+        "invalid": ["high", "HIGH,BOGUS", "HIGH,,CRITICAL", ",", "HIGH,"],
     },
     "scanner_list": {
-        "valid": ["vuln", "vuln,secret,config", "vuln,misconfig,secret"],
-        "invalid": ["vuln,bogus", "misconfigs"],
+        "valid": ["vuln", "vuln,secret,config", "vuln,misconfig,secret", "vuln , secret"],
+        "invalid": ["vuln,bogus", "misconfigs", "vuln,,secret", ",", ",vuln"],
     },
     "linter_list": {
         "valid": ["gosec", "gosec,govet", "errcheck", "gosec,\tgovet"],
@@ -1300,9 +1384,12 @@ MULTILINE = {
     "repository_list",
 }
 # The action trims each item, so a block scalar's final newline is harmless. One inside is not.
-OUTER_NEWLINE_OK = {"comma_key_value_list", "docker_build_contexts", "docker_secrets"}
-# Validates only its leading `type=<backend>`, so what follows it is not inspected yet.
-PREFIX_ONLY = {"cache_config"}
+OUTER_NEWLINE_OK = {
+    "cache_config",
+    "comma_key_value_list",
+    "docker_build_contexts",
+    "docker_secrets",
+}
 SCALAR_CHECKS = [
     "boolean",
     "calver_version",
@@ -1380,6 +1467,13 @@ def test_the_public_blank_rule_is_the_one_the_checks_use():
     assert kit.common.is_blank is kit.common._skip
 
 
+def test_an_input_is_read_from_the_variable_the_runner_names():
+    # The runner upper-cases the name and turns each - into _; the empty-inputs scanner imports
+    # input_variable, and the generated validators inline _variable.
+    assert kit.common.input_variable("cache-from") == "INPUT_CACHE_FROM"
+    assert kit.common.input_variable is kit.common._variable
+
+
 def test_every_kit_module_is_gathered():
     # A module left out of MODULES would leave its checks out of CHECKS and its helpers out of
     # the validators, with nothing failing to say so.
@@ -1418,9 +1512,7 @@ def test_literal_expression_is_rejected(check, value):
     assert kit.CHECKS[check](value) is not None
 
 
-@pytest.mark.parametrize(
-    "check", sorted(set(kit.CHECKS) - MULTILINE - PREFIX_ONLY - OUTER_NEWLINE_OK)
-)
+@pytest.mark.parametrize("check", sorted(set(kit.CHECKS) - MULTILINE - OUTER_NEWLINE_OK))
 def test_single_line_checks_reject_newlines(check):
     fn = kit.CHECKS[check]
     value = CASES[check]["valid"][0]
@@ -1573,6 +1665,146 @@ def test_docker_tag_list_prerelease_and_build_metadata():
     assert kit.docker.check_docker_tag_list("latest,v2025.04.05-rc.1") is None
     assert kit.docker.check_docker_tag_list("1.0.0+build") is not None
     assert kit.docker.check_docker_tag_list("latest,2025.4.5+sha.abc1234") is not None
+
+
+@pytest.mark.parametrize(
+    ("spec", "paths"),
+    [
+        ("type=local,src=cache", ["cache"]),
+        (
+            "type=local,dest=/home/runner/work/_temp/my cache,mode=max",
+            ["/home/runner/work/_temp/my cache"],
+        ),
+        ("type=local,src=a,dest=b", ["a", "b"]),
+        ("type=local,src=cache,digest=sha256:abc123\n", ["cache"]),
+        ("type=local,mode=max", []),
+        ("type=registry,ref=ghcr.io/user/app:cache", []),
+        ("type=gha,scope=src=x", []),
+        ("", []),
+    ],
+)
+def test_cache_local_paths(spec, paths):
+    # _build_paths_error confines exactly these paths
+    assert kit.docker._cache_local_paths(spec) == paths
+
+
+ROOT_READS_ANY_DIRECTORY = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root lists and searches any directory"
+)
+
+
+def test_buildx_directory_error_passes_a_missing_path_and_a_directory_with_no_symlink(tmp_path):
+    (tmp_path / "cache" / "blobs").mkdir(parents=True)
+    (tmp_path / "cache" / "blobs" / "a").write_text("x")
+    # os.walk enters a directory given as a symlink, but no symlink below it
+    (tmp_path / "linked").symlink_to(tmp_path / "cache")
+    for path in ("missing", "missing/below", "cache", "linked"):
+        assert kit.docker._buildx_directory_error("L", str(tmp_path / path)) is None
+
+
+def test_buildx_directory_error_refuses_a_path_that_is_no_directory_or_holds_a_symlink(tmp_path):
+    (tmp_path / "file").write_text("x")
+    (tmp_path / "dangling").symlink_to(tmp_path / "nowhere")
+    (tmp_path / "cache" / "blobs").mkdir(parents=True)
+    (tmp_path / "cache" / "blobs" / "index.json").symlink_to("/etc/passwd")
+    error = kit.docker._buildx_directory_error
+    assert error("L", str(tmp_path / "file")) == "L is not a directory"
+    assert error("L", str(tmp_path / "dangling")) == "L is not a directory"
+    assert error("L", str(tmp_path / "cache")) == "L holds a symlink"
+
+
+# A directory that can be listed but not searched hides what each name in it is, where
+# os.path.islink answers False for a symlink buildx opens by name, such as index.json.
+@ROOT_READS_ANY_DIRECTORY
+@pytest.mark.parametrize(
+    ("locked", "mode", "path"),
+    [
+        ("cache", 0o000, "cache"),
+        ("cache", 0o400, "cache"),
+        ("parent", 0o600, "parent/cache"),
+    ],
+    ids=["cannot list", "can list but not search", "below a directory it cannot search"],
+)
+def test_buildx_directory_error_refuses_a_directory_it_cannot_read(tmp_path, locked, mode, path):
+    (tmp_path / "parent" / "cache").mkdir(parents=True)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "index.json").symlink_to("/etc/passwd")
+    (tmp_path / locked).chmod(mode)
+    try:
+        error = kit.docker._buildx_directory_error("L", str(tmp_path / path))
+    finally:
+        (tmp_path / locked).chmod(0o700)
+    assert error == "L could not be read to check it for symlinks"
+
+
+@pytest.fixture
+def build_workspace(tmp_path, monkeypatch):
+    """A workspace to call _build_paths_error in, every path input empty, RUNNER_TEMP beside it.
+
+    ``out`` leaves the workspace, and ``layout`` and ``cache`` each hold a symlink.
+    """
+    workspace = tmp_path / "workspace"
+    (tmp_path / "temp" / "cache").mkdir(parents=True)
+    (tmp_path / "elsewhere").mkdir()
+    (workspace / "layout").mkdir(parents=True)
+    (workspace / "layout" / "index.json").symlink_to("/etc/passwd")
+    (workspace / "cache").mkdir()
+    (workspace / "cache" / "index.json").symlink_to("/etc/passwd")
+    (workspace / "out").symlink_to("/etc")
+    (workspace / "plain").write_text("x")
+    monkeypatch.chdir(workspace)
+    for name in (
+        "context",
+        "dockerfile",
+        "secrets",
+        "build-contexts",
+        "cache-from",
+        "cache-import",
+        "cache-export",
+    ):
+        monkeypatch.setenv(kit.common.input_variable(name), "")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "temp"))
+    return workspace
+
+
+# A variable the step leaves unset could come from the job's environment, so it fails the step
+# rather than reading as empty: docker-publish's step sets the inputs it lacks to ''.
+@pytest.mark.usefixtures("build_workspace")
+def test_build_paths_error_fails_on_a_variable_the_step_leaves_unset(monkeypatch):
+    monkeypatch.delenv(kit.common.input_variable("secrets"))
+    with pytest.raises(KeyError, match="INPUT_SECRETS"):
+        kit.docker._build_paths_error()
+
+
+@pytest.mark.parametrize(
+    ("inputs", "error"),
+    [
+        # docker-publish names no secret, build context or cache
+        ({"context": ".", "dockerfile": "Dockerfile"}, None),
+        ({"build-contexts": "base=docker-image://alpine, src=."}, None),
+        ({"cache-from": "type=local,src=TEMP/cache"}, None),
+        ({"cache-export": "type=local,dest=TEMP/new"}, None),
+        ({"context": "out"}, "Context resolves outside the workspace"),
+        ({"dockerfile": "out/Dockerfile"}, "Dockerfile resolves outside the workspace"),
+        ({"secrets": "ok=plain, bad=out/hostname"}, "Secret bad resolves outside the workspace"),
+        ({"build-contexts": "a=out"}, "Build context a resolves outside the workspace"),
+        ({"build-contexts": "a=oci-layout://layout:1.0"}, "Build context a holds a symlink"),
+        (
+            {"cache-import": "type=local,src=TEMP/../elsewhere"},
+            "The local cache path in cache-import resolves outside the workspace and RUNNER_TEMP",
+        ),
+        (
+            {"cache-from": "type=local,src=cache"},
+            "The local cache path in cache-from holds a symlink",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("build_workspace")
+def test_build_paths_error(monkeypatch, inputs, error):
+    temp = os.environ["RUNNER_TEMP"]
+    for name, value in inputs.items():
+        monkeypatch.setenv(kit.common.input_variable(name), value.replace("TEMP", temp))
+    assert kit.docker._build_paths_error() == error
 
 
 def test_opaque_token_refuses_line_breaks_behind_an_expression():

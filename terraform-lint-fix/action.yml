@@ -122,7 +122,7 @@ runs:
       # action on invalid input before this step runs; passing them through an
       # env: block (never inline in run:) keeps the values injection-safe.
       env:
-        VALIDATED_WORKING_DIR: ${{ inputs.working-directory }}
+        VALIDATED_WORKING_DIR: ${{ inputs.working-directory || '.' }}
       run: |
         set -eu
         # Use validated environment variable
@@ -202,7 +202,7 @@ runs:
       if: steps.check-files.outputs.found == 'true'
       shell: sh
       env:
-        VALIDATED_WORKING_DIR: ${{ inputs.working-directory }}
+        VALIDATED_WORKING_DIR: ${{ inputs.working-directory || '.' }}
       run: |
         set -eu
         cd -- "$VALIDATED_WORKING_DIR"
@@ -275,8 +275,7 @@ runs:
       id: init
       shell: sh
       env:
-        VALIDATED_WORKING_DIR: ${{ inputs.working-directory }}
-        # An empty config-file is the default, as the input's own default.
+        VALIDATED_WORKING_DIR: ${{ inputs.working-directory || '.' }}
         VALIDATED_CONFIG: ${{ inputs.config-file || '.tflint.hcl' }}
         TFLINT_PLUGIN_DIR: ${{ steps.plugin-dir.outputs.dir }}
       run: |
@@ -302,7 +301,7 @@ runs:
       id: lint
       shell: sh
       env:
-        VALIDATED_WORKING_DIR: ${{ inputs.working-directory }}
+        VALIDATED_WORKING_DIR: ${{ inputs.working-directory || '.' }}
         VALIDATED_CONFIG: ${{ inputs.config-file || '.tflint.hcl' }}
         VALIDATED_FORMAT: ${{ inputs.format }}
         TFLINT_PLUGIN_DIR: ${{ steps.plugin-dir.outputs.dir }}
@@ -369,7 +368,7 @@ runs:
       id: fix
       shell: sh
       env:
-        VALIDATED_WORKING_DIR: ${{ inputs.working-directory }}
+        VALIDATED_WORKING_DIR: ${{ inputs.working-directory || '.' }}
       run: |
         set -eu
         # Use validated environment variable
@@ -419,8 +418,8 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style: apply terraform formatting fixes'
-        commit_user_name: ${{ inputs.username }}
-        commit_user_email: ${{ inputs.email }}
+        commit_user_name: ${{ inputs.username || 'github-actions' }}
+        commit_user_email: ${{ inputs.email || 'github-actions@github.com' }}
         file_pattern: '*.tf *.tfvars'
 
     # Also after a formatting or commit step failed. Run TFLint names a report only after a run

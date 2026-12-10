@@ -10,6 +10,7 @@ import re
 
 from .common import (
     _comma_key_value_error,
+    _empty_entry_error,
     _enum,
     _enum_list,
     _has_control,
@@ -125,9 +126,11 @@ def check_language_enum(value: str) -> str | None:
 
 
 def check_severity_enum(value: str) -> str | None:
-    """Comma-separated Trivy severities."""
+    """Comma-separated Trivy severities. Trivy refuses an empty entry."""
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "severity"):
+        return error
     allowed = ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
     bad = _enum_list(value, allowed)
     if bad:
@@ -138,10 +141,12 @@ def check_severity_enum(value: str) -> str | None:
 def check_scanner_list(value: str) -> str | None:
     """Comma-separated Trivy scanners.
 
-    ``config`` is Trivy's older, deprecated name for ``misconfig``.
+    ``config`` is Trivy's older, deprecated name for ``misconfig``. Trivy refuses an empty entry.
     """
     if _skip(value):
         return None
+    if error := _empty_entry_error(_split_items(value), "scanner"):
+        return error
     allowed = ("vuln", "misconfig", "config", "secret", "license")
     bad = _enum_list(value, allowed)
     if bad:
@@ -155,9 +160,10 @@ def check_linter_list(value: str) -> str | None:
         return None
     if meta := _shell_meta_error(value):
         return meta
-    for item in _split_items(value):
-        if not item:
-            return "linter list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "linter"):
+        return error
+    for item in items:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", item):
             return f"invalid linter name: {item}"
     return None
@@ -178,9 +184,10 @@ def check_plugin_list(value: str) -> str | None:
     """
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "plugin list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "plugin"):
+        return error
+    for item in items:
         if not re.fullmatch(r"(@[a-zA-Z0-9][\w.-]*/)?[a-zA-Z0-9][\w.-]*(@[\w.^~*+-]+)?", item):
             return f"invalid plugin spec: {item}"
         if _npm_tarball(item):
@@ -242,9 +249,10 @@ def check_php_extensions(value: str) -> str | None:
     """Comma-separated PHP extension names."""
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "extension list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "extension"):
+        return error
+    for item in items:
         if not re.fullmatch(r"[a-zA-Z0-9_ ]+", item):
             return f"invalid PHP extension: {item}"
     return None

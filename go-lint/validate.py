@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _split_items(value: str, separators: str = ",", *, globs: bool = False) -> list[str]:
     """Split a list input, allowing spaces or tabs around items but not newlines.
 
@@ -80,6 +85,13 @@ def _is_semver(core: str) -> bool:
         or re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", core)
         or re.fullmatch(r"(0|[1-9][0-9]*)", core)
     )
+
+
+def _empty_entry_error(items: list[str], noun: str) -> str | None:
+    """Refuse a list with an empty entry, such as ``a,,b``, which its consumer would not skip."""
+    if "" in items:
+        return f"{noun} list must not contain empty entries"
+    return None
 
 
 def _shell_meta_error(value: str) -> str | None:
@@ -232,9 +244,10 @@ def check_linter_list(value: str) -> str | None:
         return None
     if meta := _shell_meta_error(value):
         return meta
-    for item in _split_items(value):
-        if not item:
-            return "linter list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "linter"):
+        return error
+    for item in items:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", item):
             return f"invalid linter name: {item}"
     return None
@@ -280,11 +293,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:

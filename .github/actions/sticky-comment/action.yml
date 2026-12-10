@@ -27,7 +27,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         MARKER: ${{ inputs.marker }}
         BODY_FILE: ${{ inputs.body-file }}
-        CREATE: ${{ inputs.create }}
+        CREATE: ${{ inputs.create || 'true' }}
       with:
         script: |-
           const { join } = await import('node:path');

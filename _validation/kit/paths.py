@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .common import _file_path_error, _shell_meta_error, _skip, _split_items
+from .common import _empty_entry_error, _file_path_error, _shell_meta_error, _skip, _split_items
 
 
 def check_file_path(value: str) -> str | None:
@@ -41,9 +41,10 @@ def check_file_extensions(value: str) -> str | None:
     """Comma-separated file extensions, each starting with a dot (e.g. ``.js,.ts``)."""
     if _skip(value):
         return None
-    for item in _split_items(value):
-        if not item:
-            return "extension list must not contain empty entries"
+    items = _split_items(value)
+    if error := _empty_entry_error(items, "extension"):
+        return error
+    for item in items:
         if not re.fullmatch(r"\.[a-zA-Z0-9]+", item):
             return f"invalid extension: {item} (expected a leading dot, e.g. .ts)"
     return None

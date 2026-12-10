@@ -16,7 +16,7 @@ inputs:
     required: false
     default: ''
   destination:
-    description: 'Build destination directory (empty: ./bin).'
+    description: 'Build destination directory'
     required: false
     default: './bin'
   max-retries:

@@ -36,6 +36,11 @@ def _skip(value: str) -> bool:
     return _trim(value) == ""
 
 
+def _variable(name: str) -> str:
+    """Return the name of the INPUT_* env var that carries an input."""
+    return "INPUT_" + name.upper().replace("-", "_")
+
+
 def _enum(value: str, *allowed: str) -> str | None:
     """Accept ``value`` iff it is exactly one of ``allowed`` (case-sensitive)."""
     if _skip(value) or value in allowed:
@@ -224,11 +229,6 @@ REQUIRED: set[str] = set()
 
 
 MASKED_INPUTS: list[str] = ["token"]
-
-
-def _variable(name: str) -> str:
-    """Return the name of the INPUT_* env var that carries an input."""
-    return "INPUT_" + name.upper().replace("-", "_")
 
 
 def _input(name: str) -> str:
