@@ -5,7 +5,9 @@
 #   - actions: read  # Required by upload-sarif in private repositories
 ---
 name: Python Lint and Fix
-description: 'Lints and fixes Python files, commits changes, and uploads SARIF report.'
+description: >-
+  Lints and fixes Python files, commits changes, and uploads SARIF report. The linters run on the repository's Python
+  version, or on the oldest one the action's lock supports when that is older.
 author: 'Ismo Vuorinen'
 
 branding:
@@ -14,7 +16,9 @@ branding:
 
 inputs:
   python-version:
-    description: 'Python version to use when the repository states none, such as 3.14 (empty: the version pinned in this action)'
+    description: >-
+      Python version to use when the repository states none, such as 3.14 (empty: the version pinned in this action).
+      A version older than the oldest one the action's lock supports is lifted to that one.
     required: false
     default: ''
   flake8-version:
@@ -203,6 +207,39 @@ runs:
         printf 'detected-version=%s\n' "$detected_version" >> "$GITHUB_OUTPUT"
         echo "Final detected Python version: $detected_version" >&2
 
+    # requirements.lock.txt holds flake8 and autopep8 for the Python version its header's
+    # --python-version names and later ones. A repository that names an older Python, such as the
+    # lower bound of requires-python = ">=3.9", is linted on the lock's version instead, which
+    # parses the older code; a notice says so.
+    - name: Apply the Lock's Python Floor
+      id: python-floor
+      shell: sh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DETECTED_VERSION: ${{ steps.python-version.outputs.detected-version }}
+      run: |
+        set -eu
+
+        floor=$(sed -n -E 's/^#.* --python-version[=]([0-9]+\.[0-9]+) .*/\1/p' "$ACTION_PATH/requirements.lock.txt")
+        case "$floor" in
+          [0-9]*.[0-9]*) ;;
+          *) echo "::error::requirements.lock.txt names no --python-version in its header"; exit 1 ;;
+        esac
+
+        # validate.py has accepted the version, so it starts with digits and a dot: 3.13-dev and
+        # 3.14t-dev compare as 3 and 13 or 14. An x-range such as 3.x resolves to the newest
+        # release, so a minor that is no number keeps the version as it is.
+        major=${DETECTED_VERSION%%.*}
+        minor=$(printf '%s\n' "${DETECTED_VERSION#*.}" | sed -E 's/^([0-9]*).*/\1/')
+        version="$DETECTED_VERSION"
+        if [ -n "$minor" ]; then
+          if [ "$major" -lt "${floor%%.*}" ] || { [ "$major" -eq "${floor%%.*}" ] && [ "$minor" -lt "${floor#*.}" ]; }; then
+            echo "::notice::Python $DETECTED_VERSION is older than $floor, the oldest the locked flake8 and autopep8 install on; linting on Python $floor"
+            version="$floor"
+          fi
+        fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
     # No setup-python dependency cache: it fails the step when the checked-out repo has no
     # file matching its dependency glob, and this action installs only its own lint tools.
     # setup-python downloads Python without checking it against a digest, and has no option to, so
@@ -213,7 +250,7 @@ runs:
     - name: Setup Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: ${{ steps.python-version.outputs.detected-version }}
+        python-version: ${{ steps.python-floor.outputs.version }}
 
     - name: Check for Python Files
       id: check-files
