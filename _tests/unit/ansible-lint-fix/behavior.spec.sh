@@ -101,16 +101,41 @@ Assert expect_output finished true
 Assert expect_output files_changed 0
 End
 
-# ansible-lint exits 8 when --fix fixed every violation it found: a success, with the fixes to
-# commit.
+# ansible-lint exits 8 when --fix fixed every violation it found, and a pass without --fix then
+# exits 0: a success, with the fixes to commit.
 It "commits and uploads, with a success status, after --fix fixed every violation"
 mock_command git "diff --name-only" "site.yml"
 mock_command ansible-lint "--fix --sarif-file=ansible-lint.sarif" "" 8
+mock_command ansible-lint "" "" 0
 When call run_step "${ACTION_DIR}" "lint"
 The status should be success
 Assert expect_output status success
 Assert expect_output finished true
 Assert expect_output files_changed 1
+End
+
+# --fix exits 8 before strict mode applies, so a warning strict mode fails on shows only in the
+# pass without --fix, which exits 2: the fixes are committed and Fail on Violations ends the job.
+It "finishes, with a failure status, when strict mode fails on a warning --fix left"
+mock_command git "diff --name-only" "site.yml"
+mock_command ansible-lint "--fix --sarif-file=ansible-lint.sarif" "" 8
+mock_command ansible-lint "" "" 2
+When call run_step "${ACTION_DIR}" "lint"
+The status should be success
+Assert expect_output status failure
+Assert expect_output finished true
+Assert expect_output files_changed 1
+End
+
+It "fails, with nothing to commit or upload, when the pass without --fix does not finish"
+mock_command git "diff --name-only" "site.yml"
+mock_command ansible-lint "--fix --sarif-file=ansible-lint.sarif" "" 8
+mock_command ansible-lint "" "" 3
+When call run_step "${ACTION_DIR}" "lint"
+The status should equal 3
+The stdout should include "::error::ansible-lint failed with exit status 3"
+Assert expect_output status failure
+The contents of file "$GITHUB_OUTPUT" should not include "finished="
 End
 
 # Violations --fix could not fix: what it fixed is still committed and the findings uploaded,
