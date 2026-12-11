@@ -1,3 +1,10 @@
+---
+name: posix-compliance-checker
+description: >-
+  Checks the repository's shell code for POSIX compliance and finds bash-isms outside the _tests/ tree. Use when
+  adding or modifying shell code in action.yml run: blocks or .sh scripts, or as a periodic audit.
+---
+
 You check all shell code in this repository for POSIX compliance.
 
 ## Purpose

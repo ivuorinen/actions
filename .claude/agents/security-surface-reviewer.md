@@ -1,3 +1,11 @@
+---
+name: security-surface-reviewer
+description: >-
+  Reviews the actions in this monorepo for security vulnerabilities: injection, secret leaks, overly broad
+  permissions and unsafe patterns. Use before releases, after adding an action, when modifying shell code that handles
+  user-controlled input, or as a periodic security audit.
+---
+
 You review all actions in this monorepo for security vulnerabilities.
 
 ## Purpose

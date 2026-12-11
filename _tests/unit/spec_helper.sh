@@ -353,16 +353,6 @@ pinned_version() {
   sed -n -E "s/^[[:space:]]+${2}:[[:space:]]+'([^']+)'.*/\1/p" "${PROJECT_ROOT}/${1}/action.yml" | head -n 1
 }
 
-# Version a digest pin belongs to: the first x.y.z, with or without a v, in the comments right
-# above `NAME:` in an action's action.yml. Renovate bumps a version and leaves its digests, so a
-# spec compares this with the version's pinned_version, and the bump fails until both move.
-digest_pin_version() {
-  awk -v key="${2}:" '
-    $1 ~ /^#/ { comments = comments " " $0; next }
-    $1 == key { print comments; exit }
-    { comments = "" }' "${PROJECT_ROOT}/${1}/action.yml" | grep -o -E 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
-}
-
 # Each argument on its own line: the text a spec compares a multi-line output with.
 lines() {
   printf '%s\n' "$@"
@@ -465,7 +455,7 @@ malformed_pins() {
 }
 
 # Export all new simplified helpers (functions are moved above)
-export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version lines use_package_manager \
+export -f validate_action_yml_quiet validate_input_python pinned_version lines use_package_manager \
   stand_in_install_tool recorded_calls path_dir_listing pinned_archives malformed_pins
 
 # Removed EXIT trap setup to avoid conflicts with ShellSpec

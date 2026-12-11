@@ -624,7 +624,6 @@ Context "when scoping the Composer token"
 # step structure, where a token can reach, rather than on line positions.
 composer_token_fact() {
   uv run --locked python - "$ACTION_FILE" "$@" <<'PY'
-import importlib.util
 import json
 from pathlib import Path
 import re
@@ -637,10 +636,8 @@ with open(action_file, encoding="utf-8") as handle:
     steps = yaml.safe_load(handle)["runs"]["steps"]
 
 # The shared shell reader finds the commands a script runs, in sh -c, eval and here-documents too.
-shared_path = Path(action_file).resolve().parents[1] / "_tests" / "shared" / "shell_scripts.py"
-shared_spec = importlib.util.spec_from_file_location("shell_scripts", shared_path)
-sh = importlib.util.module_from_spec(shared_spec)
-shared_spec.loader.exec_module(sh)
+sys.path.insert(0, str(Path(action_file).resolve().parents[1] / "_tests" / "shared"))
+import shell_scripts as sh
 
 
 def find(name):

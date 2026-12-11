@@ -18,7 +18,9 @@ runs:
       id: install
       shell: sh
       env:
-        # Update the SHA-256 value below with each version.
+        # The SHA-256 below is of the TruffleHog 3.99.9 archive. _tools/update-tool-digests.py
+        # updates it, and the version this comment names, with TRUFFLEHOG_VERSION; the tests fail
+        # until that version is TRUFFLEHOG_VERSION's.
         # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
         TRUFFLEHOG_VERSION: '3.99.9'
       run: |

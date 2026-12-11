@@ -125,7 +125,11 @@ action needs and why, one line per permission, such as `#   - contents: write  #
 - terraform-lint-fix runs its pinned Terraform from the release archive. A version named in its `terraform-version`
   input comes through setup-terraform, which checks it against no digest, as the input's description says.
 - An archive is installed only when its SHA-256 matches the digest pinned in the action's `tools.sha256`. A checksums
-  file from the same release would be replaced along with the archive, so it is not used.
+  file from the same release would be replaced along with the archive, so no run reads it. `_tools/update-tool-digests.py`
+  reads it when it updates the pins, writes a new digest only after the downloaded archive hashes to it, and refuses a
+  new digest while the version its pin records stays the same: the pin keeps the digests the release had when the
+  pins last moved to that version. The tests fail while a pin records a version other than the one pinned, so digests
+  moved by hand cannot leave a record that lets the next run take a replaced archive for a new version's.
 - docker-build and docker-publish use the runner's Docker Buildx and fail when it has none, because setup-buildx would
   otherwise download a release with no digest or signature check. A Buildx version named in docker-build's
   `buildx-version` input is downloaded that way, as its description says. Both run BuildKit from an image pinned by
