@@ -81,7 +81,7 @@ in hook commands
 **Testing**: `_tests/README.md` (ShellSpec framework, test patterns, running tests)
 
 **Helper scripts**: `_tools/` (`fix-generated-readme.py`, `fix-local-action-refs.py`, `release.sh`, `release-undo.sh`,
-`shared.sh`)
+`shared.sh`, `update-tool-digests.py`, and `digest_pins.py`, the table of pinned tools it reads)
 
 ## Repository Structure
 
@@ -195,7 +195,13 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
   the Bun of the actions that install with Bun, or terraform-lint-fix's pinned Terraform, has its version in a
   `*_VERSION` env entry with a Renovate comment. The action's `install_tool.py`, the same file in each action, installs
   it only when the archive matches the digest in the action's `tools.sha256`, so a version bump fails the tests until
-  that file holds the new release's digests
+  that file holds the new release's digests. On a Renovate branch that bumps such a version, or any version whose
+  digests the repository pins, run `python3 _tools/update-tool-digests.py`; what it writes belongs on that branch: it takes each
+  digest from the release's checksums file, or GitHub's record of the asset where there is none, once the download
+  hashes to it. It refuses a new digest while the version its pin records stays the same: a `tools.sha256` line
+  records it in the file name, and a digest elsewhere in a comment in its file that names the version.
+  ShellSpec's digest is updated by hand, in setup-test-environment's `SHELLSPEC_SHA256`, which `_tests/run-tests.sh`
+  reads too
 - A version an action sets up or falls back to, such as the Node.js or Python it runs its tools on or a language's
   default, is an exact release in a `*_VERSION` env entry with a Renovate comment, or major.minor for setup-php, which
   takes nothing finer. Python's comment reads the `python/cpython` tags, since the `python-version` datasource has no

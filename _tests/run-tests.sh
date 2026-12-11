@@ -238,8 +238,18 @@ check_dependencies() {
 install_shellspec() {
   log_info "Installing ShellSpec testing framework..."
 
-  local shellspec_version="0.28.1"
   local install_dir="${HOME}/.local"
+
+  # The version and SHA-256 that CI's setup-test-environment pins, read from there, so a ShellSpec
+  # bump moves one place and a local install takes the same archive as CI.
+  local setup="${TEST_ROOT}/../.github/actions/setup-test-environment/action.yml"
+  local shellspec_version checksum
+  shellspec_version="$(sed -n -E "s/^[[:space:]]*SHELLSPEC_VERSION: '([^']+)'\$/\\1/p" "$setup")"
+  checksum="$(sed -n -E "s/^[[:space:]]*SHELLSPEC_SHA256: '([0-9a-f]{64})'\$/\\1/p" "$setup")"
+  if [[ -z "$shellspec_version" || -z "$checksum" ]]; then
+    log_error "No ShellSpec version and SHA-256 pinned in ${setup}"
+    exit 1
+  fi
 
   # Download and install ShellSpec (download -> verify SHA256 -> extract -> install), all in
   # a new directory of this run's own: at a fixed path in /tmp another user of the machine
@@ -254,10 +264,6 @@ install_shellspec() {
   done
   _shellspec_work="$(mktemp -d "${TMPDIR:-/tmp}/shellspec.XXXXXX")"
   local tarball="${_shellspec_work}/shellspec.tar.gz"
-
-  # Pinned SHA256 checksum for ShellSpec 0.28.1
-  # Source: https://github.com/shellspec/shellspec/archive/refs/tags/0.28.1.tar.gz
-  local checksum="400d835466429a5fe6c77a62775a9173729d61dd43e05dfa893e8cf6cb511783"
 
   # Ensure cleanup of the work directory
   # Use ${_shellspec_work:-} to handle an unset variable when the trap fires

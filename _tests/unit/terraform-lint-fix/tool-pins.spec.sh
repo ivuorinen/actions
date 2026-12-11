@@ -21,7 +21,7 @@ AfterEach 'after'
 # nothing is downloaded.
 Describe "Install Terraform"
 STEP="Install Terraform"
-PLATFORMS="Linux/X64 Linux/ARM64 macOS/X64 macOS/ARM64 Windows/X64 Windows/ARM64"
+PLATFORMS="Linux/X64 Linux/ARM64 macOS/X64 macOS/ARM64 Windows/X64"
 BeforeEach 'stand_in_install_tool'
 
 pinned_terraform() {
@@ -76,7 +76,6 @@ Parameters
 "" macOS X64 darwin_amd64 terraform
 "" macOS ARM64 darwin_arm64 terraform
 "" Windows X64 windows_amd64 terraform.exe
-"" Windows ARM64 windows_arm64 terraform.exe
 "pinned" Linux X64 linux_amd64 terraform
 "v-pinned" Linux X64 linux_amd64 terraform
 End
@@ -121,6 +120,23 @@ Assert test ! -s "$CALLS"
 Assert test ! -s "$GITHUB_PATH"
 End
 
+# setup-tflint would fetch tflint_windows_arm64.zip, which no TFLint release publishes.
+Describe "on ARM64 Windows"
+Parameters
+""
+1.9.0
+End
+
+It "fails for the terraform-version '$1' before installing anything, as TFLint has no build there"
+When call run_install Windows ARM64 "$1"
+The status should be failure
+The output should equal "::error::terraform-lint-fix does not run on ARM64 Windows, which TFLint publishes no build for"
+Assert test ! -s "$CALLS"
+Assert test ! -s "$GITHUB_PATH"
+The contents of file "$GITHUB_OUTPUT" should equal ""
+End
+End
+
 Describe "when install_tool.py fails"
 Parameters
 download
@@ -160,7 +176,7 @@ When call step_value "$ACTION_DIR" "Setup TFLint" with.checksums
 The output should equal "\${{ ($pinned) && env.DEFAULT_TFLINT_SHA256 || '' }}"
 End
 
-# TFLint v0.65.0 publishes eight zips: macOS on x64 and arm64, Linux on x86, x64, arm and
+# The pinned TFLint release publishes eight zips: macOS on x64 and arm64, Linux on x86, x64, arm and
 # arm64, Windows on x86 and x64. A runner whose zip has no digest here could not install TFLint.
 It "pins a different SHA-256 for each of the release's zips"
 digests() {
@@ -168,11 +184,6 @@ digests() {
 }
 When call digests
 The output should equal "8"
-End
-
-It "pins the digests of the version it sets up"
-When call digest_pin_version terraform-lint-fix DEFAULT_TFLINT_SHA256
-The output should equal "$(pinned_version terraform-lint-fix DEFAULT_TFLINT_VERSION)"
 End
 
 Describe "Run TFLint"

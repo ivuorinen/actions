@@ -206,7 +206,7 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        # Update this action's tools.sha256 with each version.
+        # _tools/update-tool-digests.py updates this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
         BUN_VERSION: '1.4.4'
       run: |
@@ -292,13 +292,16 @@ runs:
         # renovate: datasource=github-releases depName=composer/composer
         COMPOSER_TOOL_VERSION: '2.11.3'
         # The SHA-256 of composer.phar 2.11.3, as its GitHub release and getcomposer.org give it
-        # and as the phar hashes. setup-php refuses a download that does not match. Update it with
-        # the version; the tests fail until the version named here is that one.
+        # and as the phar hashes. setup-php refuses a download that does not match.
+        # _tools/update-tool-digests.py updates it, and the version this comment names, with
+        # COMPOSER_TOOL_VERSION; the tests fail until that version is COMPOSER_TOOL_VERSION's.
         COMPOSER_TOOL_SHA256: '04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec'
         # Composer 2.3 and later need PHP 7.2.5; the 2.2 LTS line still runs on older PHP.
         # renovate: datasource=github-releases depName=composer/composer versioning=regex:^(?<major>2)\.(?<minor>2)\.(?<patch>\d+)$
         COMPOSER_LTS_VERSION: '2.2.33'
         # The SHA-256 of composer.phar 2.2.33, found and checked as the one above.
+        # _tools/update-tool-digests.py updates it, and the version this comment names, with
+        # COMPOSER_LTS_VERSION; the tests fail until that version is COMPOSER_LTS_VERSION's.
         COMPOSER_LTS_SHA256: '3f0f2015a715f39cf0d8f9fd14ff5f9c675d965bd042301ea18b20b95f565423'
       run: |
         set -eu

@@ -141,7 +141,9 @@ runs:
 
     # The pinned Terraform's release zip, installed once its SHA-256 matches the digest
     # tools.sha256 pins, rather than the checksums file from the same release. A version the
-    # caller names, or latest, has no digest here: this step leaves it to the next one.
+    # caller names, or latest, has no digest here: this step leaves it to the next one. On ARM64
+    # Windows it fails first, whatever the version: setup-tflint fetches the TFLint zip for the
+    # runner's platform, and TFLint publishes none for that one.
     - name: Install Terraform
       id: install-terraform
       if: steps.check-files.outputs.found == 'true'
@@ -149,11 +151,15 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         REQUESTED_VERSION: ${{ inputs.terraform-version }}
-        # Update terraform-lint-fix/tools.sha256 with each version.
+        # _tools/update-tool-digests.py updates this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
         DEFAULT_TERRAFORM_VERSION: '1.17.1'
       run: |
         set -eu
+        if [ "${RUNNER_OS}/${RUNNER_ARCH}" = Windows/ARM64 ]; then
+          echo "::error::terraform-lint-fix does not run on ARM64 Windows, which TFLint publishes no build for"
+          exit 1
+        fi
         # The pinned version, with or without its v, as setup-terraform would read it.
         case "$REQUESTED_VERSION" in
           '' | "$DEFAULT_TERRAFORM_VERSION" | "v${DEFAULT_TERRAFORM_VERSION}") ;;
@@ -172,7 +178,6 @@ runs:
           macOS/X64) platform=darwin_amd64 exe='' ;;
           macOS/ARM64) platform=darwin_arm64 exe='' ;;
           Windows/X64) platform=windows_amd64 exe=.exe ;;
-          Windows/ARM64) platform=windows_arm64 exe=.exe ;;
           *)
             printf '::error::terraform-lint-fix pins no Terraform binary for %s on %s\n' "$RUNNER_ARCH" "$RUNNER_OS"
             exit 1
@@ -226,8 +231,9 @@ runs:
         # renovate: datasource=github-releases depName=terraform-linters/tflint
         DEFAULT_TFLINT_VERSION: 'v0.65.0'
         # The SHA-256 of every v0.65.0 release zip, in the order of that release's checksums.txt
-        # (macOS, Linux and Windows), checked against the zips. Update them with
-        # DEFAULT_TFLINT_VERSION; the tests fail until the version named here is that one.
+        # (macOS, Linux and Windows), checked against the zips. _tools/update-tool-digests.py
+        # updates them, and the version this comment names, with DEFAULT_TFLINT_VERSION; the
+        # tests fail until that version is DEFAULT_TFLINT_VERSION's.
         DEFAULT_TFLINT_SHA256: |
           27696ea23ed77c1918945147ebfe6485a74f58560b9557ccecc77379205702c5
           5a71c63481ba56760864298011fdb7317a9ae80a0bbaeceefa35883c7f62ac71

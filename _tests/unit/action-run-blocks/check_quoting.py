@@ -14,7 +14,6 @@ Usage: check_quoting.py <root>. Exits 1 and prints each finding when any are fou
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 import re
@@ -22,7 +21,11 @@ import shutil
 import subprocess
 import sys
 
-SHARED = Path(__file__).resolve().parents[2] / "shared" / "shell_scripts.py"
+# The shared modules are in _tests/shared, which a script run from its own directory does not
+# have on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
+
+import shell_scripts as sh
 
 # Unquoted variable, the same for a value shellcheck infers is safe, and ${x#$y}.
 CODES = {2086, 2248, 2295}
@@ -34,19 +37,6 @@ NOGLOB_TOGGLE = re.compile(r"^(?:[^#]*[;&|])?\s*set ([-+])f\b")
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 # shellcheck's dialect for each language shell_scripts names.
 DIALECTS = {"posix": "sh", "bash": "bash"}
-
-
-def load_shared():
-    """Import _tests/shared/shell_scripts.py, which is not on sys.path."""
-    spec = importlib.util.spec_from_file_location("shell_scripts", SHARED)
-    if spec is None or spec.loader is None:
-        sys.exit(f"{SHARED}: cannot be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-sh = load_shared()
 
 
 def in_deliberate_split(lines: list[str], line_number: int) -> bool:

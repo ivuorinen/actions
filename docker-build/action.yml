@@ -805,7 +805,7 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        # Update docker-build/tools.sha256 with each version.
+        # _tools/update-tool-digests.py updates this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=aquasecurity/trivy extractVersion=^v(?<version>.+)$
         TRIVY_VERSION: '0.70.0'
       run: |

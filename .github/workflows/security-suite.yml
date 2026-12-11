@@ -100,8 +100,11 @@ jobs:
         # keeps the pin-everything trust root (a release tag is mutable; the
         # digest is not). 'p/default' is the public registry ruleset resolvable
         # without an account token. It is fetched on each run, so its rules move
-        # with the registry: coverage can change without a change here. Update
-        # OPENGREP_SHA256 with OPENGREP_VERSION.
+        # with the registry: coverage can change without a change here.
+        # OPENGREP_SHA256 is the SHA-256 of the opengrep v1.22.0 binary.
+        # _tools/update-tool-digests.py updates it, and the version this
+        # comment names, with OPENGREP_VERSION; the tests fail until that
+        # version is OPENGREP_VERSION's.
         # The binary goes in a new directory of this step's own, so nothing else
         # on the runner can swap it between the checksum and the run, as it could
         # at a fixed path in /tmp.

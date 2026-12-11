@@ -62,7 +62,9 @@ runs:
     - name: Install shfmt
       shell: sh
       env:
-        # Update the SHA-256 values below with each version.
+        # The SHA-256 values below are of the shfmt 3.14.1 binaries. _tools/update-tool-digests.py
+        # updates them, and the version this comment names, with SHFMT_VERSION; the tests fail
+        # until that version is SHFMT_VERSION's.
         # renovate: datasource=github-releases depName=mvdan/sh extractVersion=^v(?<version>.+)$
         SHFMT_VERSION: '3.14.1'
       run: |
@@ -143,15 +145,17 @@ runs:
     - name: Install ShellSpec
       shell: sh
       env:
-        # Update EXPECTED_CHECKSUM below with each version.
+        # Update SHELLSPEC_SHA256 by hand with each version: it is the digest of the archive
+        # GitHub generates from the tag's source, which no one publishes, so
+        # _tools/update-tool-digests.py cannot take it from a release. _tests/run-tests.sh reads
+        # both entries from here, so a bump moves this one place.
         # renovate: datasource=github-tags depName=shellspec/shellspec
         SHELLSPEC_VERSION: '0.28.1'
+        SHELLSPEC_SHA256: '400d835466429a5fe6c77a62775a9173729d61dd43e05dfa893e8cf6cb511783'
       run: |
         set -eu
 
         SHELLSPEC_URL="https://github.com/shellspec/shellspec/archive/refs/tags/${SHELLSPEC_VERSION}.tar.gz"
-        # SHA-256 of the 0.28.1 source archive at SHELLSPEC_URL.
-        EXPECTED_CHECKSUM="400d835466429a5fe6c77a62775a9173729d61dd43e05dfa893e8cf6cb511783"
 
         command -v curl >/dev/null 2>&1 || { echo "::error::curl is required to download ShellSpec"; exit 1; }
         command -v sha256sum >/dev/null 2>&1 || { echo "::error::sha256sum is required to verify ShellSpec"; exit 1; }
@@ -167,8 +171,8 @@ runs:
 
         echo "Verifying checksum..."
         ACTUAL_CHECKSUM="$(sha256sum "${work}/shellspec.tar.gz" | awk '{print $1}')"
-        if [ "${ACTUAL_CHECKSUM}" != "${EXPECTED_CHECKSUM}" ]; then
-          echo "::error::Checksum mismatch for ShellSpec ${SHELLSPEC_VERSION}: expected ${EXPECTED_CHECKSUM}, got ${ACTUAL_CHECKSUM}"
+        if [ "${ACTUAL_CHECKSUM}" != "${SHELLSPEC_SHA256}" ]; then
+          echo "::error::Checksum mismatch for ShellSpec ${SHELLSPEC_VERSION}: expected ${SHELLSPEC_SHA256}, got ${ACTUAL_CHECKSUM}"
           rm -rf "$work"
           exit 1
         fi
@@ -186,7 +190,9 @@ runs:
       if: (inputs.install-act || 'false') == 'true'
       shell: sh
       env:
-        # Update the SHA-256 values below with each version.
+        # The SHA-256 values below are of the act 0.2.82 archives. _tools/update-tool-digests.py
+        # updates them, and the version this comment names, with ACT_VERSION; the tests fail until
+        # that version is ACT_VERSION's.
         # renovate: datasource=github-releases depName=nektos/act extractVersion=^v(?<version>.+)$
         ACT_VERSION: '0.2.82'
       run: |
