@@ -41,8 +41,10 @@ Describe "the push step's git config"
 # with_push_config ACTION COMMAND...: run COMMAND with ACTION's push step's GIT_CONFIG_* entries
 # and a GH_TOKEN.
 with_push_config() {
-  local -a config
-  mapfile -t config < <(push_env "$1" |
+  local -a config=()
+  local entry
+  # A loop, not mapfile, which the Bash 3.2 macOS ships lacks.
+  while IFS= read -r entry; do config+=("$entry"); done < <(push_env "$1" |
     jq -r 'to_entries[] | select(.key | startswith("GIT_CONFIG_")) | "\(.key)=\(.value)"' |
     sed -e 's|\${{ github.server_url }}|https://github.com|')
   shift

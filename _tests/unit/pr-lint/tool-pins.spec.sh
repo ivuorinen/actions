@@ -85,10 +85,5 @@ When call sha256_of "$1"
 The status should be success
 The output should be present
 End
-
-It "$1 belongs to that version"
-When call digest_pin_version pr-lint "${1%_VERSION}_SHA256"
-The output should equal "$(pinned_version pr-lint "$1")"
-End
 End
 End

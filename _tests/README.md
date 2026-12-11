@@ -26,6 +26,9 @@ action's `run:` scripts with it); nektos/act is optional, for integration tests.
 `.github/actions/setup-test-environment/action.yml` pins the version of ShellSpec, shfmt and act and the SHA-256 of
 each download (ShellSpec's source archive, shfmt's binary, act's archive), and installs each in CI only when the
 download matches.
+The temporary directory, `TMPDIR` or `/tmp`, has to let files made there run: the specs put stand-ins for tools first on
+`PATH` there, and on a filesystem mounted `noexec` a lookup would pass each one over for the real tool. The spec
+helper's precheck stops the run before any spec runs when a file `mktemp` makes cannot be run.
 
 ```bash
 # macOS: Homebrew checks each download against the checksum in its formula, but installs the

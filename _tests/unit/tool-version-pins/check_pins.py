@@ -9,29 +9,18 @@ it checked, and a tree with none of them fails, so the check cannot pass by find
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import re
 import sys
 
 import yaml
 
-SHARED = Path(__file__).resolve().parents[2] / "shared"
+# The shared modules are in _tests/shared, which a script run from its own directory does not
+# have on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
 
-
-def load_shared(name: str):
-    """Import _tests/shared/<name>.py, which is not on sys.path."""
-    path = SHARED / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        sys.exit(f"{path}: cannot be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-sh = load_shared("shell_scripts")
-renovate = load_shared("renovate_managers")
+import renovate_managers as renovate
+import shell_scripts as sh
 
 # customManagers:githubActionsVersions, from renovatebot/renovate's
 # lib/config/presets/internal/custom-managers.preset.ts. A comment outside this shape is never

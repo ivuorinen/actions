@@ -1,9 +1,10 @@
 # SHA-256 of each release archive install_tool.py accepts, in sha256sum format.
-# Update these lines with DEFAULT_TERRAFORM_VERSION in action.yml: take each digest from that
-# release's terraform_<version>_SHA256SUMS, and check it against the downloaded zip.
+# _tools/update-tool-digests.py rewrites these lines for the DEFAULT_TERRAFORM_VERSION in
+# action.yml: it takes each digest from that release's terraform_<version>_SHA256SUMS, and writes
+# one that changed only once the downloaded zip hashes to it. These are the platforms the action
+# runs on, and the script checks that TFLint's release has a zip for each.
 c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  terraform_1.17.3_linux_amd64.zip
 f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db  terraform_1.17.3_linux_arm64.zip
 f5dc415ff9368b0856f3c97c90191bf4715f9f9cfcbd6e9c9926515cd1f9f2c4  terraform_1.17.3_darwin_amd64.zip
 1ec818694f4905a016f34daf131ea6e8a058d1c8fb031eca3b63a19d1f22d184  terraform_1.17.3_darwin_arm64.zip
 21755094fca331f6e29c07f8cb43fbf2827416ed35798eea32fcf6dade10b1b9  terraform_1.17.3_windows_amd64.zip
-c0479d8ce1292f3b49c44461ebf0e161cd0f5552518212be3dd02ab6be754e1f  terraform_1.17.3_windows_arm64.zip

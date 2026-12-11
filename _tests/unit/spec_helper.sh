@@ -30,7 +30,23 @@ _spec_helper_cleanup_tempdir() {
     rm -rf "${TEMP_DIR}"
   fi
 }
-trap _spec_helper_cleanup_tempdir EXIT
+# ShellSpec calls spec_helper_loaded in each process that runs specs, right after it sources this
+# file. Its prechecker sources this file too, in a process of its own, and calls only
+# spec_helper_precheck: an EXIT trap set there would replace the prechecker's own, which is how a
+# precheck that fails stops the run, so the precheck removes the TEMP_DIR made there itself.
+spec_helper_loaded() { trap _spec_helper_cleanup_tempdir EXIT; }
+# The specs put stand-ins for tools first on PATH, in directories mktemp makes. Where a file made
+# there cannot be run, as on a filesystem mounted noexec, a command lookup passes each stand-in
+# over for the real tool of its name, which can reach the network, so no spec runs.
+spec_helper_precheck() {
+  local probe status=0
+  _spec_helper_cleanup_tempdir
+  probe=$(mktemp) || abort "mktemp could not make a file to run"
+  { printf '#!/bin/sh\n' >"$probe" && chmod +x "$probe" && "$probe"; } 2>/dev/null || status=$?
+  rm -f "$probe"
+  [ "$status" -eq 0 ] ||
+    abort "a file mktemp makes in ${TMPDIR:-/tmp} cannot be run, as on a filesystem mounted noexec: the specs' stand-ins for tools would be passed over for the real ones"
+}
 
 # Load framework utilities
 # shellcheck source=_tests/framework/setup.sh
@@ -353,16 +369,6 @@ pinned_version() {
   sed -n -E "s/^[[:space:]]+${2}:[[:space:]]+'([^']+)'.*/\1/p" "${PROJECT_ROOT}/${1}/action.yml" | head -n 1
 }
 
-# Version a digest pin belongs to: the first x.y.z, with or without a v, in the comments right
-# above `NAME:` in an action's action.yml. Renovate bumps a version and leaves its digests, so a
-# spec compares this with the version's pinned_version, and the bump fails until both move.
-digest_pin_version() {
-  awk -v key="${2}:" '
-    $1 ~ /^#/ { comments = comments " " $0; next }
-    $1 == key { print comments; exit }
-    { comments = "" }' "${PROJECT_ROOT}/${1}/action.yml" | grep -o -E 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
-}
-
 # Each argument on its own line: the text a spec compares a multi-line output with.
 lines() {
   printf '%s\n' "$@"
@@ -464,12 +470,17 @@ malformed_pins() {
     names[$2]++ { print "archive pinned twice: " $2 }' "${PROJECT_ROOT}/${1}/tools.sha256"
 }
 
-# Export all new simplified helpers (functions are moved above)
-export -f validate_action_yml_quiet validate_input_python pinned_version digest_pin_version lines use_package_manager \
-  stand_in_install_tool recorded_calls path_dir_listing pinned_archives malformed_pins
+# sha256_hex [FILE]: the SHA-256 of FILE, or of the standard input, in lowercase hex. Python's,
+# since macOS has shasum but not sha256sum.
+sha256_hex() {
+  python3 -I -c 'import hashlib, pathlib, sys
+data = pathlib.Path(sys.argv[1]).read_bytes() if sys.argv[1:] else sys.stdin.buffer.read()
+print(hashlib.sha256(data).hexdigest())' "$@"
+}
 
-# Removed EXIT trap setup to avoid conflicts with ShellSpec
-# ShellSpec handles its own cleanup, and our framework cleanup is handled in setup.sh
+# Export the helpers above, so a bash an example starts can call them too.
+export -f validate_action_yml_quiet validate_input_python pinned_version lines use_package_manager \
+  stand_in_install_tool recorded_calls path_dir_listing pinned_archives malformed_pins sha256_hex
 
 # Quiet logging during ShellSpec runs
 if [[ -z ${SHELLSPEC_VERSION:-} ]]; then

@@ -1,6 +1,7 @@
 # SHA-256 of each release archive install_tool.py accepts, in sha256sum format.
-# Update these lines with GITLEAKS_VERSION, TRIVY_VERSION or JACTIONLINT_VERSION in action.yml: take
-# each digest from that release's checksums file, and check it against the downloaded archive.
+# _tools/update-tool-digests.py rewrites these lines for the GITLEAKS_VERSION, TRIVY_VERSION and
+# JACTIONLINT_VERSION in action.yml: it takes each digest from that release's checksums file, and
+# writes one that changed only once the downloaded archive hashes to it.
 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz
 e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080  gitleaks_8.30.1_linux_arm64.tar.gz
 dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709  gitleaks_8.30.1_darwin_x64.tar.gz

@@ -38,6 +38,9 @@ UNAME_S := $(shell uname -s)
 # version below. Each platform's archive digest is pinned here rather than read
 # from the release's checksums.txt, which would be replaced along with an
 # archive, so a bump fails the download until these digests are updated.
+# The digests below are of the gh-action-readme v1.1.0 archives.
+# _tools/update-tool-digests.py updates them, and the version this comment
+# names, with GAR_VERSION; the tests fail until that version is GAR_VERSION's.
 # renovate: datasource=github-releases depName=ivuorinen/gh-action-readme
 GAR_VERSION := v1.1.0
 GAR_BASE_URL := https://github.com/ivuorinen/gh-action-readme/releases/download/$(GAR_VERSION)
