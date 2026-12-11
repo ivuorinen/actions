@@ -321,7 +321,7 @@ runs:
         # renovate: datasource=github-releases depName=aquasecurity/trivy extractVersion=^v(?<version>.+)$
         TRIVY_VERSION: '0.70.0'
         # renovate: datasource=github-releases depName=jdx/jactionlint extractVersion=^v(?<version>.+)$
-        JACTIONLINT_VERSION: '2.6.0'
+        JACTIONLINT_VERSION: '2.7.0'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install the scanners"; exit 1; }

@@ -143,7 +143,7 @@ runs:
         REQUESTED_VERSION: ${{ inputs.php-version }}
         # setup-php takes major.minor, so that is the finest pin it can hold.
         # renovate: datasource=github-tags depName=php/php-src extractVersion=^php-(?<version>\d+\.\d+)\.\d+$
-        DEFAULT_VERSION: '8.5'
+        DEFAULT_VERSION: '8.6'
         # renovate: datasource=github-releases depName=composer/composer
         COMPOSER_TOOL_VERSION: '2.11.3'
         # The SHA-256 of composer.phar 2.11.3, as its GitHub release and getcomposer.org give it

@@ -151,7 +151,7 @@ runs:
         REQUESTED_VERSION: ${{ inputs.terraform-version }}
         # Update terraform-lint-fix/tools.sha256 with each version.
         # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
-        DEFAULT_TERRAFORM_VERSION: '1.17.1'
+        DEFAULT_TERRAFORM_VERSION: '1.17.3'
       run: |
         set -eu
         # The pinned version, with or without its v, as setup-terraform would read it.
@@ -224,19 +224,19 @@ runs:
       uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
       env:
         # renovate: datasource=github-releases depName=terraform-linters/tflint
-        DEFAULT_TFLINT_VERSION: 'v0.65.0'
-        # The SHA-256 of every v0.65.0 release zip, in the order of that release's checksums.txt
+        DEFAULT_TFLINT_VERSION: 'v0.66.0'
+        # The SHA-256 of every v0.66.0 release zip, in the order of that release's checksums.txt
         # (macOS, Linux and Windows), checked against the zips. Update them with
         # DEFAULT_TFLINT_VERSION; the tests fail until the version named here is that one.
         DEFAULT_TFLINT_SHA256: |
-          27696ea23ed77c1918945147ebfe6485a74f58560b9557ccecc77379205702c5
-          5a71c63481ba56760864298011fdb7317a9ae80a0bbaeceefa35883c7f62ac71
-          0b98a2ba6251d7bdb910df675f5da7ad01b5f68f754847df79fc696eff1d7c0f
-          d4c545ed2e29d6338604b586f34f544f380f70f243aa72f7b484713835eaec61
-          6349cefa253b938a9c468f3fa88cb6dece7a2532961e96edf4c48f7170d972d2
-          843017c47a98be1de4d88fa038daa293770fe25cd01656c4f08b2e30d1d3b3a0
-          7fa68d755de67547016a6a04ee9fef8d2aaea66ec434a0140a59a1a419e5269e
-          292e760adf0e9c7e0f10ddeb0f6add67fd6d2c68b5449fdf766ff6ffddce465c
+          e2d98b60adb2602a252ee9efb036e237edf13c8fda91f4d513d3357e1a01a889
+          859b26af07ead7e65cee7eec9d050b2e2571dc28395b7a39191cae088cd67803
+          342387a1368b168794eacdaac586446764586f775a00eae7ffc5ee3304ca09c1
+          22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e
+          c5b8fd360df5c5e3804fd86a072a2c02ee12e9998c7aa3cbffbc8e1b5bc42883
+          1105a0a5ddee7cdac7957a3475571a946b839192ea1bc0c722c6c4686001067e
+          0ffffe98b8ff1b093822f724617abc30be247f205ecb38f94e6799f829518727
+          e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7
       with:
         tflint_version: ${{ inputs.tflint-version || env.DEFAULT_TFLINT_VERSION }}
         # setup-tflint refuses a downloaded zip whose SHA-256 is none of these, for the pinned
