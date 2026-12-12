@@ -807,7 +807,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         # Update docker-build/tools.sha256 with each version.
         # renovate: datasource=github-releases depName=aquasecurity/trivy extractVersion=^v(?<version>.+)$
-        TRIVY_VERSION: '0.70.0'
+        TRIVY_VERSION: '0.77.0'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install Trivy"; exit 1; }
