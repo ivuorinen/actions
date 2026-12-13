@@ -2,7 +2,7 @@
 
 ![code](https://img.shields.io/badge/icon-code-yellow) ![GitHub](https://img.shields.io/badge/GitHub%20Action-%20-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-> Lints and fixes Python files, commits changes, and uploads SARIF report.
+> Lints and fixes Python files, commits changes, and uploads SARIF report. The linters run on the repository's Python version, or on the oldest one the action's lock supports when that is older.
 
 ## 🚀 Quick Start
 
@@ -40,7 +40,7 @@ jobs:
 | `fail-on-error`     | Fail the workflow when issues are found; a run that could not lint fails either way (lowercase true or false)                                                                                                                                                                                         | ❌       | `true`                      |
 | `flake8-version`    | Deprecated: has no effect, because the action installs the flake8 version locked in its requirements.lock.txt. A value set here must still be a version number.                                                                                                                                       | ❌       | -                           |
 | `max-retries`       | Maximum number of retries for the connections pip makes while installing the lint tools (1-10, must not be empty)                                                                                                                                                                                     | ❌       | `3`                         |
-| `python-version`    | Python version to use when the repository states none, such as 3.14 (empty: the version pinned in this action)                                                                                                                                                                                        | ❌       | -                           |
+| `python-version`    | Python version to use when the repository states none, such as 3.14 (empty: the version pinned in this action). A version older than the oldest one the action's lock supports is lifted to that one.                                                                                                 | ❌       | -                           |
 | `token`             | GitHub token for the checkout and the step that pushes fixes, not left in git config after the checkout. The repository's code, such as the local plugins its flake8 config names, runs earlier in the same job, so run the action only on refs whose code you trust. Defaults to the workflow token. | ❌       | -                           |
 | `username`          | GitHub username for commits                                                                                                                                                                                                                                                                           | ❌       | `github-actions`            |
 | `working-directory` | Directory containing Python files to lint                                                                                                                                                                                                                                                             | ❌       | `.`                         |
