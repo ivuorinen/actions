@@ -121,7 +121,7 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       env:
         # renovate: datasource=golang-version depName=go
-        DEFAULT_GO_VERSION: '1.27.3'
+        DEFAULT_GO_VERSION: '1.27.4'
       with:
         go-version: ${{ inputs.go-version || env.DEFAULT_GO_VERSION }}
         # setup-go saves its cache from any event; the build cache is restored and saved below.

@@ -101,16 +101,22 @@ jobs:
         # digest is not). 'p/default' is the public registry ruleset resolvable
         # without an account token. It is fetched on each run, so its rules move
         # with the registry: coverage can change without a change here. Update
-        # OPENGREP_SHA256 with OPENGREP_VERSION.
+        # OPENGREP_SHA256 with OPENGREP_VERSION. An Opengrep release has no
+        # checksums file: take the SHA-256 of its opengrep_manylinux_x86 once
+        # `cosign verify-blob` accepts the file with the release's .sig and .cert,
+        # whose certificate must name opengrep/opengrep's release workflow.
         # The binary goes in a new directory of this step's own, so nothing else
         # on the runner can swap it between the checksum and the run, as it could
         # at a fixed path in /tmp.
         env:
           # renovate: datasource=github-releases depName=opengrep/opengrep
-          OPENGREP_VERSION: v1.22.0
-          OPENGREP_SHA256: 45bcd58440e397ed52c50e953ccf5948909ea77087c9186fc7d277216f62e319
+          OPENGREP_VERSION: v1.33.1
+          OPENGREP_SHA256: 46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
         run: |
           set -eu
+          command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to make a directory for Opengrep"; exit 1; }
+          command -v curl >/dev/null 2>&1 || { echo "::error::curl is required to download Opengrep"; exit 1; }
+          command -v sha256sum >/dev/null 2>&1 || { echo "::error::sha256sum is required to verify Opengrep"; exit 1; }
           tools=$(mktemp -d "${RUNNER_TEMP:?}/opengrep.XXXXXX")
           curl --proto '=https' --tlsv1.2 -fsSL -o "${tools}/opengrep" \
             "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_manylinux_x86"
