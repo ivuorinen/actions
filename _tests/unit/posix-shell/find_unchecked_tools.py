@@ -23,15 +23,19 @@ substitution covers nothing outside it.
 """
 
 from functools import reduce
-import importlib.util
 from pathlib import Path
 import re
 import sys
 
 import yaml
 
+# The shared modules are in _tests/shared, which a script run from its own directory does not
+# have on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
+
+import shell_scripts as sh
+
 RULE = Path(__file__).resolve().parents[3] / ".claude" / "rules" / "posix-shell.md"
-SHARED = Path(__file__).resolve().parents[2] / "shared" / "shell_scripts.py"
 # The paragraph of the rule that lists the tools needing the check, up to its closing period.
 # The rule wraps its lines anywhere, so any whitespace separates the words.
 TOOL_LIST = re.compile(
@@ -39,19 +43,6 @@ TOOL_LIST = re.compile(
     re.DOTALL,
 )
 TERMINATORS = {"exit", "return"}
-
-
-def load_shared():
-    """Import _tests/shared/shell_scripts.py, which is not on sys.path."""
-    spec = importlib.util.spec_from_file_location("shell_scripts", SHARED)
-    if spec is None or spec.loader is None:
-        sys.exit(f"{SHARED}: cannot be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-sh = load_shared()
 
 
 def rule_tools(rule_text):

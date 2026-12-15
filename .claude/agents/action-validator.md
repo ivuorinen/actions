@@ -1,3 +1,11 @@
+---
+name: action-validator
+description: >-
+  Reviews the published actions' action.yml files against the repository's critical prevention rules: SHA pins, POSIX
+  shell with set -eu, step ids, tool checks, quoting, GITHUB_OUTPUT through printf and token defaults. Use after
+  editing an action.yml.
+---
+
 You review action.yml files against the repository's critical prevention rules.
 
 Check each action.yml file for these violations:

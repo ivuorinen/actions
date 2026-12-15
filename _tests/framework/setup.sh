@@ -88,8 +88,9 @@ cleanup_test_env() {
     # Check if current directory is inside TEST_TEMP_DIR
     local current_dir
     current_dir="$(pwd)"
+    # GITHUB_WORKSPACE may be unset, which set -u would fail on before the fallback ran.
     if [[ "$current_dir" == "$TEST_TEMP_DIR"* ]]; then
-      cd "$GITHUB_WORKSPACE" || cd /tmp || true
+      cd "${GITHUB_WORKSPACE:-/tmp}" || cd /tmp || true
     fi
 
     rm -rf "$TEST_TEMP_DIR"
@@ -103,8 +104,9 @@ cleanup_framework_temp() {
     # Check if current directory is inside TEMP_DIR
     local current_dir
     current_dir="$(pwd)"
+    # GITHUB_WORKSPACE may be unset, which set -u would fail on before the fallback ran.
     if [[ "$current_dir" == "$TEMP_DIR"* ]]; then
-      cd "$GITHUB_WORKSPACE" || cd /tmp || true
+      cd "${GITHUB_WORKSPACE:-/tmp}" || cd /tmp || true
     fi
 
     rm -rf "$TEMP_DIR"

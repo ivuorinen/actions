@@ -96,6 +96,38 @@ The result of function json_integration_tests should equal "0"
 End
 End
 
+# The runner's temporary files go to a TMPDIR of the example's own, so whatever it leaves there
+# is the runner's.
+Describe "the SARIF report"
+sarif_tmp() {
+  export TMPDIR="${REPORTS_TMP}/tmp"
+  mkdir -p "$TMPDIR"
+}
+BeforeEach 'sarif_tmp'
+left_in_tmp() { find "$TMPDIR" -mindepth 1; }
+
+It "is written, and leaves no temporary file"
+When call run_integration docker-build --format sarif
+The status should be success
+The output should include "SARIF report generated"
+The path "${REPORTS_TMP}/test-results.sarif" should be file
+Assert test -z "$(left_in_tmp)"
+End
+
+# A jq that fails the merge, the last step, after every temporary file is made.
+It "fails when the merge fails, and leaves no temporary file"
+mkdir -p "${REPORTS_TMP}/bin"
+printf '#!/bin/sh\ncase " $* " in *" --slurpfile "*) exit 5 ;; esac\nexec "%s" "$@"\n' "$(command -v jq)" >"${REPORTS_TMP}/bin/jq"
+chmod +x "${REPORTS_TMP}/bin/jq"
+export PATH="${REPORTS_TMP}/bin:${PATH}"
+When call run_integration docker-build --format sarif
+The status should be failure
+The output should include "Failed to merge results into SARIF report"
+The output should not include "unbound variable"
+Assert test -z "$(left_in_tmp)"
+End
+End
+
 # The link stands in for TEST_REPORTS_DIR=_tests. Should the guard ever fail, rm -rf
 # removes only the link, never the specs it points at.
 It "refuses to clean a reports directory that leads to the test sources"

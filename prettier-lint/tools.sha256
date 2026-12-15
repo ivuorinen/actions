@@ -1,7 +1,8 @@
 # SHA-256 of each release archive install_tool.py accepts, in sha256sum format.
-# Update these lines with BUN_VERSION in action.yml: take each digest from that release's
-# SHASUMS256.txt, and check it against the downloaded zip. Bun's zip names carry no version, so
-# each name here adds it after "bun-", as the install step names the zip it saves.
+# _tools/update-tool-digests.py rewrites these lines for the BUN_VERSION in action.yml: it takes
+# each digest from that release's SHASUMS256.txt, and writes one that changed only once the
+# downloaded zip hashes to it. Bun's zip names carry no version, so each name here adds it after
+# "bun-", as the install step names the zip it saves.
 dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463  bun-v1.4.5-linux-x64-baseline.zip
 18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84  bun-v1.4.5-linux-aarch64.zip
 fb0121739a7e80e7511b6bfe4d2116422b48ba18a013acadef0c425348e95891  bun-v1.4.5-darwin-x64-baseline.zip

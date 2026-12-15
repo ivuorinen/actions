@@ -53,7 +53,7 @@ PY
 
 # pin FILE [NAME]: add FILE's SHA-256 to sums under NAME, FILE by default.
 pin() {
-  printf '%s  %s\n' "$(sha256sum "$1" | cut -d' ' -f1)" "${2:-$1}" >>sums
+  printf '%s  %s\n' "$(sha256_hex "$1")" "${2:-$1}" >>sums
 }
 
 dest_is_empty() {
@@ -171,7 +171,7 @@ End
 
 It "takes no pin from a comment"
 make_archive tool.tar.gz tool
-printf '# %s  tool.tar.gz\n' "$(sha256sum tool.tar.gz | cut -d' ' -f1)" >>sums
+printf '# %s  tool.tar.gz\n' "$(sha256_hex tool.tar.gz)" >>sums
 When call install_tool install sums tool.tar.gz tool dest
 The status should be failure
 The output should include "pins no SHA-256 for tool.tar.gz"

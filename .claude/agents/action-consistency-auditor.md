@@ -1,3 +1,11 @@
+---
+name: action-consistency-auditor
+description: >-
+  Audits every action in this monorepo for consistency with the others: SHA pins, shell conventions, output handling,
+  branding and validation. Use after adding an action, after updating pins across the repo, after a large multi-file
+  change, or as a periodic audit.
+---
+
 You audit all actions in this monorepo for consistency with each other.
 
 ## Purpose
