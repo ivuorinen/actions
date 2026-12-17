@@ -66,7 +66,7 @@ runs:
         # updates them, and the version this comment names, with SHFMT_VERSION; the tests fail
         # until that version is SHFMT_VERSION's.
         # renovate: datasource=github-releases depName=mvdan/sh extractVersion=^v(?<version>.+)$
-        SHFMT_VERSION: '3.14.1'
+        SHFMT_VERSION: '3.15.0'
       run: |
         set -eu
 
