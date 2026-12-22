@@ -124,3 +124,13 @@ vulnerabilities:
     purls: *bundled-tar
     statement: *bundled-tar-statement
     expired_at: *bundled-tar-review
+  # promzard 3.0.1 is bundled in the same npm, whose init-package-json reads it for `npm init`, so
+  # npm-semantic-release does not run this copy either; no promzard release fixes this.
+  - id: CVE-2026-127109
+    paths: *npm-semantic-release-lock
+    purls:
+      - pkg:npm/promzard@3.0.1
+    statement: >-
+      promzard bundled in the npm CLI, which @semantic-release/npm depends on but does not run: it runs the released
+      repository's npm or the npm on PATH; no promzard release fixes this
+    expired_at: 2027-03-08
