@@ -30,7 +30,7 @@ from renovate_managers import managers_of, patterns_of
 DIGEST = re.compile(r"(?<![0-9a-f])(?<!@sha256:)[0-9a-f]{64}(?![0-9a-f])")
 VERSION = re.compile(
     r"# renovate: datasource=github-releases depName=(\S+)(?: versioning=(\S+))?.*\n"
-    r"\s*\w+_VERSION\s*:?[:=]\s*'?([^'\s]+)"
+    r"\s*\w+_VERSION\s*:?[:=]\s*[\"']?([^\"'\s]+)"
 )
 FILES = (
     "*/action.yml",

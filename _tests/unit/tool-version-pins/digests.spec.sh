@@ -45,6 +45,15 @@ When call check_digests "$TREE"
 The output should equal "digests: 1"
 End
 
+It "reads a version in double quotes"
+write_action 3.0.0
+sed "s/'3.0.0'/\"3.0.0\"/" "${TREE}/sample/action.yml" >"${TREE}/double.yml"
+mv "${TREE}/double.yml" "${TREE}/sample/action.yml"
+When call check_digests "$TREE"
+The status should be success
+The output should equal "digests: 1"
+End
+
 It "finds a digest of another release than the version pinned"
 write_action 2.9.0
 When call check_digests "$TREE"
