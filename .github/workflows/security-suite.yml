@@ -85,7 +85,7 @@ jobs:
         # digest. On its schedule, Renovate raises a reviewable pull request that moves the
         # digest to the newest rebuild; .github/renovate.json lets that update through.
         if: github.event_name == 'pull_request'
-        uses: docker://owasp/dependency-check-action:latest@sha256:dda68c99698090afe2e97247e7040b043ad82b3f5b467d74e4a64c1f310cde0b
+        uses: docker://owasp/dependency-check-action:latest@sha256:23b20b59f3b82a4ca8188940693cd6a63478d245baa0ce5348d0fd50322ca578
         with:
           args: >-
             --project "PR Security Analysis" --scan . --format JSON --out /github/workspace/reports --noupdate
