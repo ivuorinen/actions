@@ -54,21 +54,35 @@ The output should equal "$(sed -n -E "s/^$1 = \"(.*)\"\$/\1/p" "${ACTION_DIR}/mi
 End
 End
 
-It "gives setup-tflint one SHA-256 for each platform the action runs on"
+It "gives setup-tflint a SHA-256 of its own for each platform the action runs on"
 digests() {
-  pins_output tflint-digests | grep -E -x -c '[0-9a-f]{64}'
+  pins_output tflint-digests | grep -E -x '[0-9a-f]{64}' | sort -u | wc -l
 }
 When call digests
 The output should equal 5
 End
 
+# setup-tflint takes the zip for the runner from the release, so each one has to be in mise.lock.
+It "pins the TFLint zip of each platform the action runs on"
+tflint_zips() {
+  sed -n -E 's|^url = ".*/(tflint_.*)"$|\1|p' "${ACTION_DIR}/mise.lock" | sort
+}
+When call tflint_zips
+The output should equal "tflint_darwin_amd64.zip
+tflint_darwin_arm64.zip
+tflint_linux_amd64.zip
+tflint_linux_arm64.zip
+tflint_windows_amd64.zip"
+End
+
 # setup-tflint installs unverified when it gets no digest, so a file without one has to end the job.
+# Each change below names a table or a field, never a value: Renovate updates the values.
 Describe "fails before writing an output"
 Parameters
 "a tool's table is missing" 's/^\[\[tools\.tflint\]\]$/[[tools.other]]/' tflint
-"a zip has no checksum" '/^checksum = "sha256:c020/d' terraform
-"a checksum is not a SHA-256" 's/^checksum = "sha256:c020/checksum = "blake3:c020/' terraform
-"a version is not a release" 's/^version = "1\..*"$/version = "latest"/' terraform
+"a zip has no checksum" '/^\[tools\.terraform\."platforms\.linux-x64"\]$/,/^url/{/^checksum/d;}' terraform
+"a checksum is not a SHA-256" '/^\[tools\.terraform\."platforms\.linux-x64"\]$/,/^url/s/"sha256:/"blake3:/' terraform
+"a version is not a release" 's/^version = ".*"$/version = "latest"/' terraform
 End
 
 It "when $1"

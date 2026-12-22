@@ -420,6 +420,10 @@ check-digests: ## Check each pinned digest against its release on GitHub (needs 
 		echo "$(RED)❌ gh not found. Install the GitHub CLI before checking digests$(RESET)"; \
 		exit 1; \
 	fi
+	@if ! command -v python3 >/dev/null 2>&1; then \
+		echo "$(RED)❌ python3 not found. Install Python before checking digests$(RESET)"; \
+		exit 1; \
+	fi
 	@if python3 _tests/unit/tool-version-pins/check_digests.py . --published; then \
 		echo "$(GREEN)✅ Each pinned digest is of an asset of its release$(RESET)"; \
 	else \

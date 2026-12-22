@@ -4,7 +4,8 @@ Renovate moves a digest only when a manager in .github/renovate.json reads it, a
 file name beside it has to name the release its file pins the version of. Both are checked in the
 files alone.
 
-With --published it also asks GitHub, through gh, whether an asset of that release has the digest.
+With --published it also asks GitHub, through gh, whether an asset of that release has the digest:
+the asset the line names, in a tools.sha256, and any of them where the line names none.
 Renovate keeps the old digest beside the new version when it cannot find that digest in the old
 release, as after an asset there was replaced, and it copies a digest out of a release's checksums
 file without hashing the asset. GitHub hashes each asset as it is uploaded, so neither gets past it.
@@ -41,10 +42,14 @@ FILES = (
 
 
 class Pin(NamedTuple):
-    """A digest Renovate reads: the release it is of, and the release its file pins."""
+    """A digest Renovate reads: the release it is of, and the release its file pins.
+
+    ASSET is the release asset a tools.sha256 names, or empty where the pin's line names none.
+    """
 
     where: str
     digest: str
+    asset: str
     repo: str
     tag: str
     pinned: set[str]
@@ -53,6 +58,14 @@ class Pin(NamedTuple):
 def release_number(tag: str) -> str:
     """Return the version in a release's tag, as v1.2.3 or bun-v1.2.3 has it."""
     return re.sub(r"^(?:[a-z]+-)?v?", "", tag)
+
+
+def asset_name(line: str, tag: str) -> str:
+    """Return the release asset a tools.sha256 line names.
+
+    The names there carry the version. Bun's zips do not, so theirs have it added after "bun-".
+    """
+    return line.split("  ", 1)[1].replace(tag, tag.partition("-v")[0])
 
 
 def managed_digests(config: Path, name: str, text: str) -> dict[int, tuple[str, str, str]]:
@@ -93,19 +106,20 @@ def read_pins(root: Path) -> tuple[list[Pin], list[str]]:
                 continue
             repo, versioning, tag = managed[found.start()]
             pinned = versions.get((repo, versioning), set())
-            pins.append(Pin(f"{name}: {line}", found.group(0), repo, tag, pinned))
+            asset = asset_name(line, tag) if path.name == "tools.sha256" else ""
+            pins.append(Pin(f"{name}: {line}", found.group(0), asset, repo, tag, pinned))
     return pins, problems
 
 
-def published_digests(gh: str, repo: str, tag: str) -> set[str]:
-    """Return the SHA-256 GitHub records for each asset of a release."""
+def published_digests(gh: str, repo: str, tag: str) -> dict[str, str]:
+    """Return the SHA-256 GitHub records for each asset of a release, by its name."""
     answer = subprocess.run(
         [gh, "api", f"repos/{repo}/releases/tags/{tag}"],
         check=True,
         stdout=subprocess.PIPE,
     )
     assets = json.loads(answer.stdout)["assets"]
-    return {str(asset.get("digest")).removeprefix("sha256:") for asset in assets}
+    return {a["name"]: str(a.get("digest")).removeprefix("sha256:") for a in assets}
 
 
 def main() -> int:
@@ -119,13 +133,15 @@ def main() -> int:
         gh = shutil.which("gh")
         if gh is None:
             sys.exit("gh is required to read the releases")
-        for repo, tag in sorted({(pin.repo, pin.tag) for pin in pins}):
-            digests = published_digests(gh, repo, tag)
-            problems += [
-                f"no asset of {repo} {tag} has this digest: {pin.where}"
-                for pin in pins
-                if (pin.repo, pin.tag) == (repo, tag) and pin.digest not in digests
-            ]
+        releases = sorted({(pin.repo, pin.tag) for pin in pins})
+        published = {release: published_digests(gh, *release) for release in releases}
+        for pin in pins:
+            assets = published[pin.repo, pin.tag]
+            release = f"{pin.repo} {pin.tag}"
+            if pin.asset and assets.get(pin.asset) != pin.digest:
+                problems.append(f"not the digest of {pin.asset} in {release}: {pin.where}")
+            elif pin.digest not in assets.values():
+                problems.append(f"no asset of {release} has this digest: {pin.where}")
     print("\n".join([*problems, f"digests: {len(pins)}"]))
     return 1 if problems or not pins else 0
 

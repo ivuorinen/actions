@@ -81,13 +81,14 @@ The line 1 of output should start with "of aquasecurity/trivy v0.76.0, but the v
 The line 2 of output should equal "digests: 1"
 End
 
-# stand_in_gh DIGEST: a gh that knows one release, with one asset of that digest, so nothing is fetched.
+# stand_in_gh DIGEST [REPO TAG ASSET]: a gh that knows one release, with one asset of that digest, so
+# nothing is fetched.
 Describe "with --published"
 stand_in_gh() {
   mkdir -p "${RUNNER_TEMP}/bin"
   printf '%s\n' '#!/bin/sh' \
-    '[ "$*" = "api repos/mvdan/sh/releases/tags/v3.0.0" ] || exit 1' \
-    "printf '{\"assets\": [{\"digest\": \"sha256:%s\"}]}' '$1'" >"${RUNNER_TEMP}/bin/gh"
+    "[ \"\$*\" = 'api repos/${2:-mvdan/sh}/releases/tags/${3:-v3.0.0}' ] || exit 1" \
+    "printf '{\"assets\": [{\"name\": \"%s\", \"digest\": \"sha256:%s\"}]}' '${4:-shfmt}' '$1'" >"${RUNNER_TEMP}/bin/gh"
   chmod +x "${RUNNER_TEMP}/bin/gh"
 }
 
@@ -112,6 +113,31 @@ When call check_published
 The status should be failure
 The line 1 of output should equal \
   "no asset of mvdan/sh v3.0.0 has this digest: sample/action.yml: SHFMT_SHA256: '${digest}'"
+End
+
+# write_bun_sums NAME: an action that pins Bun 1.0.0 and the digest of the zip NAME.
+write_bun_sums() {
+  printf '%s\n' \
+    "        # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)\$" \
+    "        BUN_VERSION: '1.0.0'" >"${TREE}/sample/action.yml"
+  printf '%s\n' "${digest}  $1" >"${TREE}/sample/tools.sha256"
+}
+
+It "accepts the digest of the asset a tools.sha256 names, without the version Bun's names leave out"
+write_bun_sums bun-v1.0.0-linux-x64.zip
+stand_in_gh "$digest" oven-sh/bun bun-v1.0.0 bun-linux-x64.zip
+When call check_published
+The status should be success
+The output should equal "digests: 1"
+End
+
+It "finds the digest of another asset of the release than the one a tools.sha256 names"
+write_bun_sums bun-v1.0.0-darwin-x64.zip
+stand_in_gh "$digest" oven-sh/bun bun-v1.0.0 bun-linux-x64.zip
+When call check_published
+The status should be failure
+The line 1 of output should start with \
+  "not the digest of bun-darwin-x64.zip in oven-sh/bun bun-v1.0.0: sample/tools.sha256: "
 End
 
 It "fails when gh cannot read the release"

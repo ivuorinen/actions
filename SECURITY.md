@@ -122,8 +122,8 @@ action needs and why, one line per permission, such as `#   - contents: write  #
   from the registry without the lock, as the inputs' descriptions say. The plugins named in npm-semantic-release's
   `extra_plugins` install from the registry without the lock or their install scripts, into its install directory, as
   that input's description says.
-- terraform-lint-fix checks the archives of its pinned Terraform and TFLint against the digests in its `mise.lock`. A
-  version named in its `terraform-version` or `tflint-version` input is checked against no digest, as the inputs'
+- terraform-lint-fix checks the archives of its pinned Terraform and TFLint against the digests in its `mise.lock`. Any
+  other version named in its `terraform-version` or `tflint-version` input is checked against no digest, as the inputs'
   descriptions say, and neither is a TFLint already in the runner's tool cache, which only a self-hosted runner keeps
   from an earlier job.
 - An archive pinned in an action's `tools.sha256` is installed only when its SHA-256 matches the digest there. A
@@ -131,8 +131,8 @@ action needs and why, one line per permission, such as `#   - contents: write  #
   new digest from the release when it updates the version, and leaves the digest as it is while the version stays the
   same, so an archive replaced after its version was pinned fails to install.
 - `make check-digests` asks GitHub for the SHA-256 it recorded when each release asset was uploaded, and fails when a
-  pinned one is not among them. It runs on every pull request, in a job the required Test Summary check depends on. It
-  does not cover `mise.lock` or ShellSpec's digest.
+  pinned one is not among them, or not that of the asset `tools.sha256` names. It runs on every pull request, in a job
+  the required Test Summary check depends on. It does not cover `mise.lock` or ShellSpec's digest.
 - Opengrep, which the security suite runs, signs its release assets. The suite checks that signature on each run, with
   `cosign verify-blob`: it accepts only a binary signed by Opengrep's release workflow in a run of its own repository.
 - docker-build and docker-publish use the runner's Docker Buildx and fail when it has none, because setup-buildx would

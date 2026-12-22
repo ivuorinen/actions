@@ -113,7 +113,8 @@ pinned.
 Then run the checks that read the pins:
 
 - `make check-digests` fails when a digest is not one GitHub recorded for an asset of its
-  release. Renovate keeps the old digest when it does not find it in the old release, so
+  release, or not that of the asset `tools.sha256` names. It does not read `mise.lock`.
+  Renovate keeps the old digest when it does not find it in the old release, so
   read that release too: when none of its assets has the digest the base branch pins, an
   archive was replaced after it was pinned, and the PR is a REJECT.
 - `make test-action ACTION=tool-version-pins` fails when a digest names another release
@@ -144,6 +145,8 @@ report the value, which belongs on the PR's branch.
 - Each digest of a tool the PR updates moved with its version, and the tests that read
   the pins pass; for ShellSpec, which Renovate does not cover, `SHELLSPEC_SHA256` is the
   SHA-256 of the new version's archive (section 8)
+- For Opengrep, the security suite's Opengrep step on this PR logged cosign's
+  `Verified OK`: the digest checks do not cover the signature
 
 ### REVIEW-NEEDED
 
@@ -152,6 +155,8 @@ report the value, which belongs on the PR's branch.
 - Only some occurrences updated (inconsistent)
 - New permissions required
 - A pinned tool's version moved without its digests (section 8)
+- For Opengrep, the signature check did not run or did not finish, as when the release has
+  no `.sig` or `.cert`, or cosign did not install
 
 ### REJECT
 
