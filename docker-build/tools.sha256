@@ -1,7 +1,6 @@
 # SHA-256 of each release archive install_tool.py accepts, in sha256sum format.
-# _tools/update-tool-digests.py rewrites these lines for the TRIVY_VERSION in action.yml: it takes
-# each digest from that release's checksums file, and writes one that changed only once the
-# downloaded archive hashes to it.
+# Renovate updates these lines with the TRIVY_VERSION in action.yml, as .github/renovate.json has
+# it do.
 c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy_0.77.0_Linux-64bit.tar.gz
 fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595  trivy_0.77.0_Linux-ARM64.tar.gz
 80418b41b3371b2013a28d438f6051e0d430ba6619a71efb4bcb423b367fdfd7  trivy_0.77.0_macOS-64bit.tar.gz

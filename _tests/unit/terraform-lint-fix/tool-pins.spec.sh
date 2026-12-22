@@ -17,6 +17,84 @@ after() {
 }
 AfterEach 'after'
 
+# read_pins [LOCK]: run the Read Pinned Tools step on the action's mise.lock, or on the file LOCK.
+read_pins() {
+  mkdir -p "${RUNNER_TEMP}/lock"
+  cp "${1:-${ACTION_DIR}/mise.lock}" "${RUNNER_TEMP}/lock/mise.lock"
+  ACTION_PATH="${RUNNER_TEMP}/lock" sh -c "$(step_value "$ACTION_DIR" "Read Pinned Tools" run)"
+}
+
+# pins_output KEY: the step's output KEY for the action's mise.lock, each line of it.
+pins_output() {
+  (
+    GITHUB_OUTPUT="${RUNNER_TEMP}/pins-output"
+    export GITHUB_OUTPUT
+    : >"$GITHUB_OUTPUT"
+    read_pins || exit 1
+    awk -v key="$1" '
+      index($0, key "=") == 1 { print substr($0, length(key) + 2) }
+      $0 == key "<<PINS" { block = 1; next }
+      $0 == "PINS" { block = 0 }
+      block' "$GITHUB_OUTPUT"
+  )
+}
+
+Describe "Read Pinned Tools"
+# mise.toml is what Renovate reads the versions from, and mise writes mise.lock from it.
+Describe "reads the version mise.toml names"
+Parameters
+terraform
+tflint
+End
+
+It "for $1"
+When call pins_output "$1-version"
+The status should be success
+The output should equal "$(sed -n -E "s/^$1 = \"(.*)\"\$/\1/p" "${ACTION_DIR}/mise.toml")"
+End
+End
+
+It "gives setup-tflint a SHA-256 of its own for each platform the action runs on"
+digests() {
+  pins_output tflint-digests | grep -E -x '[0-9a-f]{64}' | sort -u | wc -l
+}
+When call digests
+The output should equal 5
+End
+
+# setup-tflint takes the zip for the runner from the release, so each one has to be in mise.lock.
+It "pins the TFLint zip of each platform the action runs on"
+tflint_zips() {
+  sed -n -E 's|^url = ".*/(tflint_.*)"$|\1|p' "${ACTION_DIR}/mise.lock" | sort
+}
+When call tflint_zips
+The output should equal "tflint_darwin_amd64.zip
+tflint_darwin_arm64.zip
+tflint_linux_amd64.zip
+tflint_linux_arm64.zip
+tflint_windows_amd64.zip"
+End
+
+# setup-tflint installs unverified when it gets no digest, so a file without one has to end the job.
+# Each change below names a table or a field, never a value: Renovate updates the values.
+Describe "fails before writing an output"
+Parameters
+"a tool's table is missing" 's/^\[\[tools\.tflint\]\]$/[[tools.other]]/' tflint
+"a zip has no checksum" '/^\[tools\.terraform\."platforms\.linux-x64"\]$/,/^url/{/^checksum/d;}' terraform
+"a checksum is not a SHA-256" '/^\[tools\.terraform\."platforms\.linux-x64"\]$/,/^url/s/"sha256:/"blake3:/' terraform
+"a version is not a release" 's/^version = ".*"$/version = "latest"/' terraform
+End
+
+It "when $1"
+sed -E "$2" "${ACTION_DIR}/mise.lock" >"${RUNNER_TEMP}/changed.lock"
+When call read_pins "${RUNNER_TEMP}/changed.lock"
+The status should be failure
+The output should equal "::error::mise.lock does not pin a version and a SHA-256 for each $3 zip"
+The contents of file "$GITHUB_OUTPUT" should equal ""
+End
+End
+End
+
 # The Install Terraform step is shell, run here with spec_helper.sh's stand-in install_tool.py, so
 # nothing is downloaded.
 Describe "Install Terraform"
@@ -25,14 +103,15 @@ PLATFORMS="Linux/X64 Linux/ARM64 macOS/X64 macOS/ARM64 Windows/X64"
 BeforeEach 'stand_in_install_tool'
 
 pinned_terraform() {
-  pinned_version terraform-lint-fix DEFAULT_TERRAFORM_VERSION
+  pins_output terraform-version
 }
 
 # run_install OS ARCH [REQUESTED]: run the step as a runner with RUNNER_OS OS and RUNNER_ARCH
 # ARCH would, for the terraform-version REQUESTED, empty by default.
 run_install() {
   RUNNER_OS="$1" RUNNER_ARCH="$2" ACTION_PATH="$STUB_DIR" REQUESTED_VERSION="${3:-}" \
-    DEFAULT_TERRAFORM_VERSION="$(pinned_terraform)" sh -c "$(step_value "$ACTION_DIR" "$STEP" run)"
+    PINNED_VERSION="$(pinned_terraform)" PINNED_SUMS="$(pins_output terraform-sums)" \
+    sh -c "$(step_value "$ACTION_DIR" "$STEP" run)"
 }
 
 # Each zip name the step fetches on some supported platform, sorted.
@@ -49,23 +128,15 @@ calls_on() {
   recorded_calls
 }
 
-It "pins in tools.sha256 exactly the zips the supported platforms fetch"
+# The zips mise.lock pins, sorted.
+pinned_zips() {
+  pins_output terraform-sums | awk '{ print $2 }' | sort -u
+}
+
+It "pins in mise.lock exactly the zips the supported platforms fetch"
 When call fetched_on_every_platform
 The status should be success
-The output should equal "$(pinned_archives terraform-lint-fix)"
-End
-
-It "pins each zip once, with its own 64-character SHA-256, in sha256sum format"
-When call malformed_pins terraform-lint-fix
-The output should equal ""
-End
-
-# Renovate bumps the version through its comment; the tools.sha256 example above then fails
-# until the new release's digests are pinned.
-It "lets Renovate bump the pinned version"
-When call pinned_terraform
-The output should match pattern "[0-9]*.[0-9]*.[0-9]*"
-The contents of file "${ACTION_DIR}/action.yml" should include "# renovate: datasource=github-releases depName=hashicorp/terraform"
+The output should equal "$(pinned_zips)"
 End
 
 Describe "for the pinned version"
@@ -85,7 +156,7 @@ version=$(pinned_terraform)
 case "$1" in pinned) requested="$version" ;; v-pinned) requested="v${version}" ;; *) requested="" ;; esac
 zip="terraform_${version}_$4.zip"
 download="download https://releases.hashicorp.com/terraform/${version}/${zip} TOOLS/${zip}"
-install="install ${STUB_DIR}/tools.sha256 TOOLS/${zip} $5 TOOLS"
+install="install TOOLS/tools.sha256 TOOLS/${zip} $5 TOOLS"
 When call calls_on "$2" "$3" "$requested"
 The status should be success
 The output should equal "$(printf '%s\n' "$download" "$install")"
@@ -163,17 +234,18 @@ End
 
 It "sets up the pinned TFLint unless the caller names one"
 The contents of file "${ACTION_DIR}/action.yml" should include \
-  'tflint_version: ${{ inputs.tflint-version || env.DEFAULT_TFLINT_VERSION }}'
+  "tflint_version: \${{ inputs.tflint-version || format('v{0}', steps.pins.outputs.tflint-version) }}"
 End
 
 # setup-tflint refuses a zip whose SHA-256 is none of the checksums it gets. Only the pinned
 # version has digests here, spelled with or without its v; a version the caller names gets none,
 # and installs unverified.
 It "checks the pinned TFLint's zip against the digests it pins, and only that version"
-pinned="inputs.tflint-version == '' || inputs.tflint-version == env.DEFAULT_TFLINT_VERSION"
-pinned="$pinned || format('v{0}', inputs.tflint-version) == env.DEFAULT_TFLINT_VERSION"
+version="steps.pins.outputs.tflint-version"
+pinned="inputs.tflint-version == '' || inputs.tflint-version == $version"
+pinned="$pinned || inputs.tflint-version == format('v{0}', $version)"
 When call step_value "$ACTION_DIR" "Setup TFLint" with.checksums
-The output should equal "\${{ ($pinned) && env.DEFAULT_TFLINT_SHA256 || '' }}"
+The output should equal "\${{ ($pinned) && steps.pins.outputs.tflint-digests || '' }}"
 End
 
 Describe "Run TFLint"

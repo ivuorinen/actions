@@ -62,18 +62,18 @@ runs:
     - name: Install shfmt
       shell: sh
       env:
-        # The SHA-256 values below are of the shfmt 3.14.1 binaries. _tools/update-tool-digests.py
-        # updates them, and the version this comment names, with SHFMT_VERSION; the tests fail
-        # until that version is SHFMT_VERSION's.
         # renovate: datasource=github-releases depName=mvdan/sh extractVersion=^v(?<version>.+)$
         SHFMT_VERSION: '3.14.1'
       run: |
         set -eu
 
         # The posix-shell tests parse each run: script with shfmt (_tests/unit/posix-shell/find_unchecked_tools.py).
-        # The release publishes no checksum file, so each binary's SHA-256 is pinned here.
+        # The release publishes no checksum file, so each binary's SHA-256 is pinned here. Renovate
+        # updates it, and the release its comment names, with SHFMT_VERSION.
         case "$(uname -m)" in
+          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.14.1
           x86_64) SHFMT_ARCH="amd64"; EXPECTED_CHECKSUM="76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf" ;;
+          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.14.1
           aarch64 | arm64) SHFMT_ARCH="arm64"; EXPECTED_CHECKSUM="5f2db09dae91fca848f7adbdd014632e921a383863a2ad7e0450ad3aba0c6489" ;;
           *) echo "::error::shfmt has no pinned binary for $(uname -m)"; exit 1 ;;
         esac
@@ -146,9 +146,9 @@ runs:
       shell: sh
       env:
         # Update SHELLSPEC_SHA256 by hand with each version: it is the digest of the archive
-        # GitHub generates from SHELLSPEC_VERSION's tag, which no one publishes, so
-        # _tools/update-tool-digests.py cannot take it from a release. _tests/run-tests.sh reads
-        # both entries from here, so a bump moves this one place.
+        # GitHub generates from SHELLSPEC_VERSION's tag, which no one publishes, so Renovate cannot
+        # take it from a release. _tests/run-tests.sh reads both entries from here, so a bump moves
+        # this one place.
         # renovate: datasource=github-tags depName=shellspec/shellspec
         SHELLSPEC_VERSION: '0.28.1'
         SHELLSPEC_SHA256: '400d835466429a5fe6c77a62775a9173729d61dd43e05dfa893e8cf6cb511783'
@@ -190,18 +190,18 @@ runs:
       if: (inputs.install-act || 'false') == 'true'
       shell: sh
       env:
-        # The SHA-256 values below are of the act 0.2.99 archives. _tools/update-tool-digests.py
-        # updates them, and the version this comment names, with ACT_VERSION; the tests fail until
-        # that version is ACT_VERSION's.
         # renovate: datasource=github-releases depName=nektos/act extractVersion=^v(?<version>.+)$
         ACT_VERSION: '0.2.99'
       run: |
         set -eu
 
         # The release's checksums.txt would be replaced along with an archive, so each archive's
-        # SHA-256 is pinned here.
+        # SHA-256 is pinned here. Renovate updates it, and the release its comment names, with
+        # ACT_VERSION.
         case "$(uname -m)" in
+          # renovate: datasource=github-release-attachments depName=nektos/act digestVersion=v0.2.99
           x86_64) ACT_ARCH="x86_64"; EXPECTED_CHECKSUM="244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd" ;;
+          # renovate: datasource=github-release-attachments depName=nektos/act digestVersion=v0.2.99
           aarch64 | arm64) ACT_ARCH="arm64"; EXPECTED_CHECKSUM="e7544abd0d74a06fd63a158a45c0f935c54a3f8759bf4c615034b1eb66d3a950" ;;
           *) echo "::error::act has no pinned archive for $(uname -m)"; exit 1 ;;
         esac

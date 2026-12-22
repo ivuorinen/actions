@@ -366,9 +366,13 @@ def check_action(action: Path, managers: list[re.Pattern[str]]) -> tuple[list[st
         if found is None:
             problems.append(f"{label}: outside the preset's shape: {comment.group(0).strip()}")
             continue
-        value = pinned_value(text, comment.end())
-        if found.groupdict().get("currentDigest"):
-            value = value.split("@", 1)[0]
+        if "digestVersion=" in comment.group(0):
+            # The line below holds a digest, and the comment the release it is of.
+            value = found.group("currentValue")
+        else:
+            value = pinned_value(text, comment.end())
+            if found.groupdict().get("currentDigest"):
+                value = value.split("@", 1)[0]
         major_minor = found.group("depName") in MAJOR_MINOR_DEPS and MAJOR_MINOR.match(value)
         if not (EXACT_VERSION.match(value) or major_minor):
             problems.append(f"{label}: not an exact version: {value}")

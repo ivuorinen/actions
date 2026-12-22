@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def match_strings(config: Path, path: str, index: int | None = None) -> list[re.Pattern[str]]:
-    """Return the compiled matchStrings of the managers in CONFIG that read PATH.
+def managers_of(config: Path, path: str, index: int | None = None) -> list[dict[str, Any]]:
+    """Return the managers in CONFIG that read PATH.
 
     PATH is relative to the repository root, as Renovate matches it. INDEX limits the answer
     to the manager at that position in customManagers. A repository without CONFIG has none.
@@ -28,12 +28,22 @@ def match_strings(config: Path, path: str, index: int | None = None) -> list[re.
     managers = json.loads(config.read_text(encoding="utf-8")).get("customManagers", [])
     if index is not None:
         managers = [managers[index]]
-    found: list[re.Pattern[str]] = []
+    found: list[dict[str, Any]] = []
     for manager in managers:
         files = manager.get("managerFilePatterns", [])
         if not files or not all(len(p) > 2 and p[0] == "/" and p[-1] == "/" for p in files):
             msg = f"{config}: managerFilePatterns must be /regex/ patterns, not {files}"
             raise ValueError(msg)
         if any(re.search(p[1:-1], path) for p in files):
-            found += [re.compile(s.replace("(?<", "(?P<")) for s in manager.get("matchStrings", [])]
+            found.append(manager)
     return found
+
+
+def patterns_of(manager: dict[str, Any]) -> list[re.Pattern[str]]:
+    """Return a manager's compiled matchStrings."""
+    return [re.compile(s.replace("(?<", "(?P<")) for s in manager.get("matchStrings", [])]
+
+
+def match_strings(config: Path, path: str, index: int | None = None) -> list[re.Pattern[str]]:
+    """Return the compiled matchStrings of the managers in CONFIG that read PATH."""
+    return [p for manager in managers_of(config, path, index) for p in patterns_of(manager)]
