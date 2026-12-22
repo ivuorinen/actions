@@ -139,8 +139,45 @@ runs:
 
         printf 'found=%s\n' "true" >> "$GITHUB_OUTPUT"
 
+    # The versions of Terraform and TFLint the action installs, and the SHA-256 of each release zip,
+    # are in the mise.lock beside this file. Renovate has mise write it when it updates mise.toml, so a
+    # version never comes without its digests. The action only reads the file: it does not run mise.
+    - name: Read Pinned Tools
+      id: pins
+      if: steps.check-files.outputs.found == 'true'
+      shell: sh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -eu
+        # pinned TOOL: each zip mise.lock pins for TOOL, as "VERSION SHA-256  FILE-NAME".
+        pinned() {
+          awk -F'"' -v table="[[tools.$1]]" '
+            /^\[\[/ { found = ($0 == table) }
+            !found { next }
+            /^version = / { version = $2 }
+            /^checksum = "sha256:/ { digest = substr($2, 8) }
+            /^url = / { name = $2; sub(/.*\//, "", name); print version " " digest "  " name; digest = "" }
+          ' "${ACTION_PATH}/mise.lock"
+        }
+        # setup-tflint checks nothing when it gets no digest, so a file this cannot read ends the job.
+        for tool in terraform tflint; do
+          if printf '%s\n' "$(pinned "$tool")" | grep -Evq '^[0-9]+\.[0-9]+\.[0-9]+ [0-9a-f]{64}  [^ ]+$'; then
+            echo "::error::mise.lock does not pin a version and a SHA-256 for each ${tool} zip"
+            exit 1
+          fi
+        done
+        terraform=$(pinned terraform)
+        tflint=$(pinned tflint)
+        printf 'terraform-version=%s\n' "${terraform%% *}" >> "$GITHUB_OUTPUT"
+        printf 'tflint-version=%s\n' "${tflint%% *}" >> "$GITHUB_OUTPUT"
+        {
+          printf 'terraform-sums<<PINS\n%s\nPINS\n' "$(pinned terraform | cut -d ' ' -f 2-)"
+          printf 'tflint-digests<<PINS\n%s\nPINS\n' "$(pinned tflint | cut -d ' ' -f 2)"
+        } >> "$GITHUB_OUTPUT"
+
     # The pinned Terraform's release zip, installed once its SHA-256 matches the digest
-    # tools.sha256 pins, rather than the checksums file from the same release. A version the
+    # mise.lock pins, rather than the checksums file from the same release. A version the
     # caller names, or latest, has no digest here: this step leaves it to the next one. On ARM64
     # Windows it fails first, whatever the version: setup-tflint fetches the TFLint zip for the
     # runner's platform, and TFLint publishes none for that one.
@@ -151,9 +188,8 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         REQUESTED_VERSION: ${{ inputs.terraform-version }}
-        # _tools/update-tool-digests.py updates this action's tools.sha256 with each version.
-        # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
-        DEFAULT_TERRAFORM_VERSION: '1.17.3'
+        PINNED_VERSION: ${{ steps.pins.outputs.terraform-version }}
+        PINNED_SUMS: ${{ steps.pins.outputs.terraform-sums }}
       run: |
         set -eu
         if [ "${RUNNER_OS}/${RUNNER_ARCH}" = Windows/ARM64 ]; then
@@ -162,7 +198,7 @@ runs:
         fi
         # The pinned version, with or without its v, as setup-terraform would read it.
         case "$REQUESTED_VERSION" in
-          '' | "$DEFAULT_TERRAFORM_VERSION" | "v${DEFAULT_TERRAFORM_VERSION}") ;;
+          '' | "$PINNED_VERSION" | "v${PINNED_VERSION}") ;;
           *)
             printf 'unpinned=%s\n' "$REQUESTED_VERSION" >> "$GITHUB_OUTPUT"
             exit 0
@@ -185,12 +221,13 @@ runs:
         esac
 
         tools=$(mktemp -d "${RUNNER_TEMP}/terraform-lint-fix-tools.XXXXXX")
-        archive="${tools}/terraform_${DEFAULT_TERRAFORM_VERSION}_${platform}.zip"
+        archive="${tools}/terraform_${PINNED_VERSION}_${platform}.zip"
+        printf '%s\n' "$PINNED_SUMS" > "${tools}/tools.sha256"
         python3 "${ACTION_PATH}/install_tool.py" download \
-          "https://releases.hashicorp.com/terraform/${DEFAULT_TERRAFORM_VERSION}/${archive##*/}" "$archive"
-        python3 "${ACTION_PATH}/install_tool.py" install "${ACTION_PATH}/tools.sha256" "$archive" "terraform${exe}" "$tools"
+          "https://releases.hashicorp.com/terraform/${PINNED_VERSION}/${archive##*/}" "$archive"
+        python3 "${ACTION_PATH}/install_tool.py" install "${tools}/tools.sha256" "$archive" "terraform${exe}" "$tools"
         # Only Terraform stays in the directory PATH gets.
-        rm -f -- "$archive"
+        rm -f -- "$archive" "${tools}/tools.sha256"
         printf '%s\n' "$tools" >> "$GITHUB_PATH"
 
     # setup-terraform downloads Terraform without checking it against a digest, and has no option
@@ -227,34 +264,16 @@ runs:
     - name: Setup TFLint
       if: steps.check-files.outputs.found == 'true'
       uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
-      env:
-        # renovate: datasource=github-releases depName=terraform-linters/tflint
-        DEFAULT_TFLINT_VERSION: 'v0.66.0'
-        # The SHA-256 of every v0.66.0 release zip, in the order of that release's checksums.txt
-        # (macOS, Linux and Windows), checked against the zips. _tools/update-tool-digests.py
-        # updates them, and the version and the count of zips this comment names, with
-        # DEFAULT_TFLINT_VERSION. The tests fail until that version is DEFAULT_TFLINT_VERSION's,
-        # and while the block holds a digest twice or a number of digests other than that count:
-        # it names no zip, so a digest deleted from it would otherwise go unseen.
-        # Zips in the release: 8
-        DEFAULT_TFLINT_SHA256: |
-          e2d98b60adb2602a252ee9efb036e237edf13c8fda91f4d513d3357e1a01a889
-          859b26af07ead7e65cee7eec9d050b2e2571dc28395b7a39191cae088cd67803
-          342387a1368b168794eacdaac586446764586f775a00eae7ffc5ee3304ca09c1
-          22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e
-          c5b8fd360df5c5e3804fd86a072a2c02ee12e9998c7aa3cbffbc8e1b5bc42883
-          1105a0a5ddee7cdac7957a3475571a946b839192ea1bc0c722c6c4686001067e
-          0ffffe98b8ff1b093822f724617abc30be247f205ecb38f94e6799f829518727
-          e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7
       with:
-        tflint_version: ${{ inputs.tflint-version || env.DEFAULT_TFLINT_VERSION }}
+        tflint_version: ${{ inputs.tflint-version || format('v{0}', steps.pins.outputs.tflint-version) }}
         # setup-tflint refuses a downloaded zip whose SHA-256 is none of these, for the pinned
         # version with or without its v. A tflint-version the caller names has no digests pinned
         # here, so it installs unverified, as the input says. A TFLint already in the runner's tool
         # cache is used unchecked, which only a self-hosted runner can keep from an earlier job.
         checksums: >-
-          ${{ (inputs.tflint-version == '' || inputs.tflint-version == env.DEFAULT_TFLINT_VERSION
-          || format('v{0}', inputs.tflint-version) == env.DEFAULT_TFLINT_VERSION) && env.DEFAULT_TFLINT_SHA256 || '' }}
+          ${{ (inputs.tflint-version == '' || inputs.tflint-version == steps.pins.outputs.tflint-version
+          || inputs.tflint-version == format('v{0}', steps.pins.outputs.tflint-version))
+          && steps.pins.outputs.tflint-digests || '' }}
         # Off by default, and off here in so many words, as every setup action's cache switch is.
         cache: false
 

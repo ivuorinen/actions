@@ -37,10 +37,8 @@ UNAME_S := $(shell uname -s)
 # upstream release turn that gate red on an unrelated PR. Renovate bumps the
 # version below. Each platform's archive digest is pinned here rather than read
 # from the release's checksums.txt, which would be replaced along with an
-# archive, so a bump fails the download until these digests are updated.
-# The digests below are of the gh-action-readme v1.1.0 archives.
-# _tools/update-tool-digests.py updates them, and the version this comment
-# names, with GAR_VERSION; the tests fail until that version is GAR_VERSION's.
+# archive. Renovate updates each digest, and the release its comment names,
+# with GAR_VERSION.
 # renovate: datasource=github-releases depName=ivuorinen/gh-action-readme
 GAR_VERSION := v1.1.0
 GAR_BASE_URL := https://github.com/ivuorinen/gh-action-readme/releases/download/$(GAR_VERSION)
@@ -48,9 +46,13 @@ GAR_BASE_URL := https://github.com/ivuorinen/gh-action-readme/releases/download/
 # arm64 on macOS but aarch64 on Linux.
 GAR_ARCH := $(subst aarch64,arm64,$(shell uname -m))
 GAR_ASSET := gh-action-readme_$(UNAME_S)_$(GAR_ARCH).tar.gz
+# renovate: datasource=github-release-attachments depName=ivuorinen/gh-action-readme digestVersion=v1.1.0
 GAR_SHA256_Linux_x86_64 := e1f6dfb546e896a2124c6f6bb4972e46358340120620c6608606d3728d35e96b
+# renovate: datasource=github-release-attachments depName=ivuorinen/gh-action-readme digestVersion=v1.1.0
 GAR_SHA256_Linux_arm64 := 20c6e55ad9d86b9f1cd8bfe3c9500dfcc93b717b9627e633e4cbed804583558b
+# renovate: datasource=github-release-attachments depName=ivuorinen/gh-action-readme digestVersion=v1.1.0
 GAR_SHA256_Darwin_x86_64 := c37987025d23d9b3077c51f0faad4c2847fbed20c2cfbd5d9995e9c5ad0ef093
+# renovate: datasource=github-release-attachments depName=ivuorinen/gh-action-readme digestVersion=v1.1.0
 GAR_SHA256_Darwin_arm64 := 0bf1e05de9b2db19bfc93ca49b555bd7cd3032bdc71d971e2f115bba0da61987
 GAR_SHA256 := $(GAR_SHA256_$(UNAME_S)_$(GAR_ARCH))
 GAR_DIR := .tools/gh-action-readme/$(GAR_VERSION)
@@ -411,6 +413,19 @@ check-tools: ## Check if required tools are available
 		fi; \
 	done
 	@echo "$(GREEN)✅ All required tools available$(RESET)"
+
+check-digests: ## Check each pinned digest against its release on GitHub (needs gh, signed in)
+	@echo "$(BLUE)🔍 Checking pinned digests against their releases...$(RESET)"
+	@if ! command -v gh >/dev/null 2>&1; then \
+		echo "$(RED)❌ gh not found. Install the GitHub CLI before checking digests$(RESET)"; \
+		exit 1; \
+	fi
+	@if python3 _tests/unit/tool-version-pins/check_digests.py . --published; then \
+		echo "$(GREEN)✅ Each pinned digest is of an asset of its release$(RESET)"; \
+	else \
+		echo "$(RED)❌ Pinned digests do not match their releases$(RESET)"; \
+		exit 1; \
+	fi
 
 check-syntax: ## Check syntax of shell scripts and YAML files
 	@echo "$(BLUE)🔍 Checking syntax...$(RESET)"

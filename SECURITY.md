@@ -122,17 +122,19 @@ action needs and why, one line per permission, such as `#   - contents: write  #
   from the registry without the lock, as the inputs' descriptions say. The plugins named in npm-semantic-release's
   `extra_plugins` install from the registry without the lock or their install scripts, into its install directory, as
   that input's description says.
-- terraform-lint-fix runs its pinned Terraform from the release archive. A version named in its `terraform-version`
-  input comes through setup-terraform, which checks it against no digest, as the input's description says.
-- An archive is installed only when its SHA-256 matches the digest pinned in the action's `tools.sha256`. A checksums
-  file from the same release would be replaced along with the archive, so no run reads it.
-  `_tools/update-tool-digests.py` reads it when it updates the pins, writes a new digest only after the downloaded
-  archive hashes to it, and refuses a new digest while the version its pin records stays the same: the pin keeps the
-  digests the release had when the pins last moved to that version. The tests fail while a pin records a version other
-  than the one pinned, so digests moved by hand cannot leave a record that lets the next run take a replaced archive
-  for a new version's. Where a release publishes no checksums file but signs its assets, as Opengrep's, which the
-  security suite runs, does, the script writes a new digest only once `cosign verify-blob` also accepts the download
-  as signed by the release's workflow in a run of the release's own repository; cosign runs without the GitHub token.
+- terraform-lint-fix checks the archives of its pinned Terraform and TFLint against the digests in its `mise.lock`. A
+  version named in its `terraform-version` or `tflint-version` input is checked against no digest, as the inputs'
+  descriptions say, and neither is a TFLint already in the runner's tool cache, which only a self-hosted runner keeps
+  from an earlier job.
+- An archive pinned in an action's `tools.sha256` is installed only when its SHA-256 matches the digest there. A
+  checksums file from the same release would be replaced along with the archive, so no run reads it. Renovate takes a
+  new digest from the release when it updates the version, and leaves the digest as it is while the version stays the
+  same, so an archive replaced after its version was pinned fails to install.
+- `make check-digests` asks GitHub for the SHA-256 it recorded when each release asset was uploaded, and fails when a
+  pinned one is not among them. It runs on every pull request, in a job the required Test Summary check depends on. It
+  does not cover `mise.lock` or ShellSpec's digest.
+- Opengrep, which the security suite runs, signs its release assets. The suite checks that signature on each run, with
+  `cosign verify-blob`: it accepts only a binary signed by Opengrep's release workflow in a run of its own repository.
 - docker-build and docker-publish use the runner's Docker Buildx and fail when it has none, because setup-buildx would
   otherwise download a release with no digest or signature check. A Buildx version named in docker-build's
   `buildx-version` input is downloaded that way, as its description says. Both run BuildKit from an image pinned by

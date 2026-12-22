@@ -93,6 +93,17 @@ jobs:
           set -eu
           make test-python
 
+      # Renovate can write a digest that is of no asset of the new release, and most actions'
+      # downloads run in no workflow here. The unit tests read the pins without the network; this
+      # asks GitHub for the digest it recorded of each asset.
+      - name: Check pinned digests against their releases
+        shell: sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          make check-digests
+
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest

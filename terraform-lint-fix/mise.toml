@@ -1,0 +1,7 @@
+# The Terraform and TFLint this action installs. It reads both versions, and the SHA-256 of each
+# release zip, from mise.lock, and does not run mise. Renovate updates the two files together. After a
+# change by hand, run this here:
+#   mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64
+[tools]
+terraform = "1.17.3"
+tflint = "0.66.0"

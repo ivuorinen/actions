@@ -172,7 +172,7 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        # _tools/update-tool-digests.py updates this action's tools.sha256 with each version.
+        # Renovate updates this action's tools.sha256 with each version.
         # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
         BUN_VERSION: '1.4.5'
       run: |
