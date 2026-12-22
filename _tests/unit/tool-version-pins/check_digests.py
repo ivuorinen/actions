@@ -27,15 +27,15 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
 from renovate_managers import managers_of, patterns_of
 
-DIGEST = re.compile(r"(?<![0-9a-f])(?<!@sha256:)[0-9a-f]{64}(?![0-9a-f])")
+DIGEST = re.compile(r"(?<![0-9a-f])(?<!@sha256:)[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
 VERSION = re.compile(
     r"# renovate: datasource=github-releases depName=(\S+)(?: versioning=(\S+))?.*\n"
     r"\s*\w+_VERSION\s*:?[:=]\s*[\"']?([^\"'\s]+)"
 )
 FILES = (
-    "*/action.yml",
-    ".github/actions/*/action.yml",
-    ".github/workflows/*.yml",
+    "*/action.y*ml",
+    ".github/actions/*/action.y*ml",
+    ".github/workflows/*.y*ml",
     "Makefile",
     "*/tools.sha256",
 )
@@ -92,7 +92,7 @@ def read_pins(root: Path) -> tuple[list[Pin], list[str]]:
     for path in sorted(p for pattern in FILES for p in root.glob(pattern)):
         name = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        source = path.with_name("action.yml") if path.name == "tools.sha256" else path
+        source = next(path.parent.glob("action.y*ml")) if path.name == "tools.sha256" else path
         versions: dict[tuple[str, str], set[str]] = {}
         for repo, versioning, version in VERSION.findall(source.read_text(encoding="utf-8")):
             versions.setdefault((repo, versioning), set()).add(release_number(version))

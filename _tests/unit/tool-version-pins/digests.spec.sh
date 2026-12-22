@@ -71,6 +71,42 @@ The line 1 of output should equal "sample/action.yml: Renovate does not read: SH
 The line 2 of output should equal "digests: 0"
 End
 
+# Renovate's managers read lower-case digests only.
+It "finds a digest in upper case, which Renovate does not read"
+write_action 3.0.0
+upper="$(printf 'A%.0s' $(seq 64))"
+sed "s/${digest}/${upper}/" "${TREE}/sample/action.yml" >"${TREE}/upper.yml"
+mv "${TREE}/upper.yml" "${TREE}/sample/action.yml"
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should equal "sample/action.yml: Renovate does not read: SHFMT_SHA256: '${upper}'"
+End
+
+Describe "with the extension .yaml,"
+Parameters
+"an action" sample/action.yaml
+"a workflow" .github/workflows/sample.yaml
+End
+
+It "reads $1"
+write_action 2.9.0
+mkdir -p "${TREE}/.github/workflows"
+mv "${TREE}/sample/action.yml" "${TREE}/$2"
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should start with "of mvdan/sh v2.9.0, but the version is 3.0.0: $2: "
+End
+End
+
+It "reads the versions for a tools.sha256 from an action.yaml beside it"
+write_action 3.0.0
+mv "${TREE}/sample/action.yml" "${TREE}/sample/action.yaml"
+printf '%s\n' "${digest}  trivy_0.76.0_Linux-64bit.tar.gz" >"${TREE}/sample/tools.sha256"
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should start with "of aquasecurity/trivy v0.76.0, but the version is not pinned: sample/tools.sha256: "
+End
+
 It "finds a tool in a tools.sha256 that no manager names"
 write_action 3.0.0
 printf '%s\n' "${digest}  othertool_3.0.0_linux.tar.gz" >"${TREE}/sample/tools.sha256"

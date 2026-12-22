@@ -45,7 +45,7 @@
       "customType": "regex",
       "description": "The digest of each gitleaks archive in a tools.sha256, whose name there has the version without the v of the release's tag.",
       "managerFilePatterns": [
-        "/(^|/)tools\\.sha256$/"
+        "/^[^/]+/tools\\.sha256$/"
       ],
       "matchStrings": [
         "(?<currentDigest>[a-f0-9]{64}) {2}gitleaks_(?<version>[0-9.]+)_"
@@ -59,7 +59,7 @@
       "customType": "regex",
       "description": "The digest of each jactionlint archive in a tools.sha256, whose name there has the version without the v of the release's tag.",
       "managerFilePatterns": [
-        "/(^|/)tools\\.sha256$/"
+        "/^[^/]+/tools\\.sha256$/"
       ],
       "matchStrings": [
         "(?<currentDigest>[a-f0-9]{64}) {2}jactionlint_(?<version>[0-9.]+)_"
@@ -73,7 +73,7 @@
       "customType": "regex",
       "description": "The digest of each trivy archive in a tools.sha256, whose name there has the version without the v of the release's tag.",
       "managerFilePatterns": [
-        "/(^|/)tools\\.sha256$/"
+        "/^[^/]+/tools\\.sha256$/"
       ],
       "matchStrings": [
         "(?<currentDigest>[a-f0-9]{64}) {2}trivy_(?<version>[0-9.]+)_"
@@ -87,7 +87,7 @@
       "customType": "regex",
       "description": "The digest of each Bun zip in a tools.sha256, whose name there starts with the release's tag.",
       "managerFilePatterns": [
-        "/(^|/)tools\\.sha256$/"
+        "/^[^/]+/tools\\.sha256$/"
       ],
       "matchStrings": [
         "(?<currentDigest>[a-f0-9]{64}) {2}(?<currentValue>bun-v[0-9.]+)-"
