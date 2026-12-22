@@ -55,20 +55,46 @@ The status should be success
 The output should equal ""
 End
 
-# .trivyignore.yaml leaves the scan's findings for tar 7.5.22 in this lock out, since that tar is
-# the copy the npm CLI bundles, which npm-semantic-release never runs. Trivy matches the package by
-# name and version, not by where the lock puts it, so a tar 7.5.22 anywhere else in the lock would
-# be left out too and fails here. So does a bump that moves the bundled tar off 7.5.22, after which
-# the exceptions cover nothing and come out of .trivyignore.yaml.
-bundled_tar() {
-  jq -r '.packages | to_entries[]
-    | select((.key | test("(^|/)node_modules/tar$")) and .value.version == "7.5.22")
+# .trivyignore.yaml leaves the scan's findings for these packages in this lock out, since each is the
+# copy the npm CLI bundles, which npm-semantic-release never runs. Trivy matches a package by name
+# and version, not by where the lock puts it, so the same version anywhere else in the lock would be
+# left out too and fails here. So does a bump that moves the bundled package off the version, after
+# which its exceptions cover nothing and come out of .trivyignore.yaml.
+locked_copies() {
+  jq -r --arg name "$1" --arg version "$2" '.packages | to_entries[]
+    | select((.key | test("(^|/)node_modules/" + $name + "$")) and .value.version == $version)
     | "\(.key) inBundle=\(.value.inBundle // false)"' "${ACTION_DIR}/package-lock.json"
 }
 
-It "holds tar 7.5.22 only inside the npm CLI, as the Trivy exceptions for this lock assume"
-When call bundled_tar
-The output should equal "node_modules/npm/node_modules/tar inBundle=true"
+# The packages .trivyignore.yaml has exceptions for in this lock, as NAME@VERSION.
+excepted_packages() {
+  _harness_python - "${PROJECT_ROOT}/.trivyignore.yaml" <<'PY'
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    entries = yaml.safe_load(file)["vulnerabilities"]
+lock = "npm-semantic-release/package-lock.json"
+print("\n".join(sorted({p.removeprefix("pkg:npm/") for e in entries if lock in e["paths"] for p in e["purls"]})))
+PY
+}
+
+It "has Trivy exceptions for only the packages checked below"
+When call excepted_packages
+The output should equal "promzard@3.0.1
+tar@7.5.22"
+End
+
+Describe "holds, as the Trivy exceptions for this lock assume,"
+Parameters
+promzard 3.0.1
+tar 7.5.22
+End
+
+It "$1 $2 only inside the npm CLI"
+When call locked_copies "$1" "$2"
+The output should equal "node_modules/npm/node_modules/$1 inBundle=true"
+End
 End
 
 # conventional-changelog-conventionalcommits 10 needs conventional-changelog-writer 9, and the
