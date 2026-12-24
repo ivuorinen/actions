@@ -108,6 +108,11 @@
   },
   "packageRules": [
     {
+      "description": "An input set to an expression is no version. One with a digit, such as format('v{0}', ...), can pass for one, and its update ends the whole Renovate run with a parse error.",
+      "matchCurrentValue": "/\\$\\{\\{/",
+      "enabled": false
+    },
+    {
       "matchUpdateTypes": [
         "minor",
         "patch"
