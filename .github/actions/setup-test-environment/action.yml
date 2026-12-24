@@ -63,7 +63,7 @@ runs:
       shell: sh
       env:
         # renovate: datasource=github-releases depName=mvdan/sh extractVersion=^v(?<version>.+)$
-        SHFMT_VERSION: '3.14.1'
+        SHFMT_VERSION: '3.15.0'
       run: |
         set -eu
 
@@ -71,10 +71,10 @@ runs:
         # The release publishes no checksum file, so each binary's SHA-256 is pinned here. Renovate
         # updates it, and the release its comment names, with SHFMT_VERSION.
         case "$(uname -m)" in
-          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.14.1
-          x86_64) SHFMT_ARCH="amd64"; EXPECTED_CHECKSUM="76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf" ;;
-          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.14.1
-          aarch64 | arm64) SHFMT_ARCH="arm64"; EXPECTED_CHECKSUM="5f2db09dae91fca848f7adbdd014632e921a383863a2ad7e0450ad3aba0c6489" ;;
+          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.15.0
+          x86_64) SHFMT_ARCH="amd64"; EXPECTED_CHECKSUM="f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41" ;;
+          # renovate: datasource=github-release-attachments depName=mvdan/sh digestVersion=v3.15.0
+          aarch64 | arm64) SHFMT_ARCH="arm64"; EXPECTED_CHECKSUM="80d76b688845a088c186a33842ab92678de473535e8c4a52a8777d0c69bd435a" ;;
           *) echo "::error::shfmt has no pinned binary for $(uname -m)"; exit 1 ;;
         esac
         SHFMT_URL="https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_${SHFMT_ARCH}"
