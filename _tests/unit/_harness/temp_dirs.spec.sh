@@ -14,6 +14,17 @@ after() { rm -rf "$PRIVATE_TMP"; }
 AfterEach 'after'
 
 left_in_tmp() { find "$TMPDIR" -mindepth 1; }
+# ShellSpec's runner removes its own work directory in the background as it exits (cleanup in
+# libexec/shellspec-runner.sh), so a run of shellspec can return before that directory is gone.
+# This waits up to five seconds for it, then prints what is still there.
+left_after_shellspec() {
+  local tries=50
+  while [ -n "$(left_in_tmp)" ] && [ "$tries" -gt 0 ]; do
+    sleep 0.1
+    tries=$((tries - 1))
+  done
+  left_in_tmp
+}
 run_runner() { bash "${PROJECT_ROOT}/_tests/run-tests.sh" -t integration docker-build 2>&1; }
 
 It "the runner removes the TEMP_DIR it made"
@@ -62,6 +73,6 @@ When call precheck_unrunnable
 The status should be failure
 The stderr should include "a file mktemp makes in ${TMPDIR} cannot be run, as on a filesystem mounted noexec"
 The output should not include "examples"
-Assert test -z "$(left_in_tmp)"
+Assert test -z "$(left_after_shellspec)"
 End
 End

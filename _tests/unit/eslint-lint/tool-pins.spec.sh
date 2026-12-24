@@ -77,6 +77,12 @@ mock_prefix() {
   mock_command mktemp "-d ${RUNNER_TEMP}/$1.XXXXXX" "${RUNNER_TEMP}/$1"
 }
 
+# The step runs the repository's copy for its version through the command it chose, so a copy
+# that cannot start fails there.
+runs_version() {
+  mock_command "$1" "$2 --version" "v9.39.1"
+}
+
 Describe "when the repository has its own copy and formatter"
 Parameters
 # package manager, command, its arguments
@@ -90,12 +96,27 @@ End
 It "runs it with $1 and installs nothing"
 use_package_manager "$1"
 mock_command yarn "--version" "4.18.1"
+runs_version "$2" "$3"
 mkdir -p node_modules/eslint "node_modules/${FORMATTER}"
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through $2 $3"
 Assert expect_output command "$2 $3"
 Assert expect_output bin ""
 Assert expect_output formatter "$FORMATTER"
+End
+
+# npx exits with status 1 when it cannot run a package, which the check and fix steps read as
+# problems found, so the step fails before them.
+It "fails when the copy does not run with $1"
+use_package_manager "$1"
+mock_command yarn "--version" "4.18.1"
+mock_command "$2" "$3 --version" "" 1
+mkdir -p node_modules/eslint "node_modules/${FORMATTER}"
+When call run_step "${ACTION_DIR}" "ensure-eslint"
+The status should be failure
+The stdout should include "::error::the repository's ESLint does not run: $2 $3"
+Assert expect_output status "failure"
 End
 End
 
@@ -104,9 +125,11 @@ End
 It "reads a Plug'n'Play repository's copy from package.json"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --binaries-only eslint"
 printf '%s\n' '{"devDependencies": {"eslint": "^9.0.0", "@microsoft/eslint-formatter-sarif": "^3.0.0"}}' >package.json
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through yarn run --binaries-only eslint"
 Assert expect_output command "yarn run --binaries-only eslint"
 Assert expect_output formatter "$FORMATTER"
 End
@@ -116,12 +139,14 @@ End
 It "runs the root workspace's Yarn copy from a child workspace that does not declare it"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --top-level --binaries-only eslint"
 printf '%s\n' '{"workspaces": ["packages/*"], "devDependencies": {"eslint": "^9.0.0", "@microsoft/eslint-formatter-sarif": "^3.0.0"}}' >package.json
 mkdir -p packages/app
 printf '%s\n' '{"name": "app"}' >packages/app/package.json
 cd packages/app || return 1
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through yarn run --top-level --binaries-only eslint"
 Assert expect_output command "yarn run --top-level --binaries-only eslint"
 Assert expect_output formatter "$FORMATTER"
 End
@@ -130,6 +155,7 @@ End
 It "runs a child workspace's own Yarn copy from a directory below it"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --binaries-only eslint"
 printf '%s\n' '{"workspaces": ["packages/*"]}' >package.json
 mkdir -p packages/app/src
 printf '%s\n' '{"name": "app", "devDependencies": {"eslint": "^9.0.0", "@microsoft/eslint-formatter-sarif": "^3.0.0"}}' \
@@ -137,6 +163,7 @@ printf '%s\n' '{"name": "app", "devDependencies": {"eslint": "^9.0.0", "@microso
 cd packages/app/src || return 1
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through yarn run --binaries-only eslint"
 Assert expect_output command "yarn run --binaries-only eslint"
 Assert expect_output formatter "$FORMATTER"
 End
@@ -145,30 +172,38 @@ End
 It "runs a Yarn 1 repository's copy through npx"
 use_package_manager yarn
 mock_command yarn "--version" "1.22.22"
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint "node_modules/${FORMATTER}"
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output command "npx --no-install eslint"
 End
 
 # Yarn 1 Plug'n'Play has no node_modules for npx, so it runs through Yarn, as before this
-# action pinned anything. Yarn 1 has no way to skip a script of the same name.
+# action pinned anything. Yarn 1 has no way to skip a script of the same name. Yarn 1 prints
+# lines of its own around ESLint's, and the step logs the version line alone.
 It "runs a Yarn 1 Plug'n'Play repository's copy through Yarn"
 use_package_manager yarn
 mock_command yarn "--version" "1.22.22"
+mock_command yarn "eslint --version" "$(printf '%s\n' 'yarn run v1.22.22' '$ /w/.yarn/eslint --version' v9.39.1 'Done in 0.05s.')"
 printf '%s\n' '{"devDependencies": {"eslint": "^8.0.0", "@microsoft/eslint-formatter-sarif": "^3.0.0"}}' >package.json
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through yarn eslint"
+The stdout should not include "Done in"
 Assert expect_output command "yarn eslint"
 End
 
 # Node resolves packages through parent directories, so linting a subdirectory still finds them.
 It "finds a copy installed at the repository root when the working directory is below it"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint "node_modules/${FORMATTER}" src
 cd src || return 1
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output command "npx --no-install eslint"
 Assert expect_output formatter "$FORMATTER"
 End
@@ -225,24 +260,28 @@ End
 
 It "still reads that working directory itself"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p checkout outside/app/node_modules/eslint "outside/app/node_modules/${FORMATTER}"
 ln -s ../outside/app checkout/app
 export GITHUB_WORKSPACE="$PWD/checkout"
 cd -P checkout/app || return 1
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output command "npx --no-install eslint"
 Assert expect_output formatter "$FORMATTER"
 End
 
 It "takes the SARIF formatter from the action's lockfile when the repository's own ESLint has none"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 path=$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")
 mock_prefix eslint-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output command "npx --no-install eslint"
 Assert expect_output bin ""
 Assert expect_output formatter "$path"
@@ -261,6 +300,7 @@ End
 
 It "takes the file a main $1 names"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 dir=$(dirname "$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")")
 printf '%s\n' "$2" >"$dir/package.json"
@@ -269,12 +309,14 @@ mock_prefix eslint-lint-tools
 mock_command npm "$(locked_install_args)" ""
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output formatter "$dir/$3"
 End
 End
 
 It "fails when the formatter's package.json names exports, which Node reads in place of its main"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 dir=$(dirname "$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")")
 printf '%s\n' '{"name": "@microsoft/eslint-formatter-sarif", "main": "sarif.js", "exports": "./other.js"}' >"$dir/package.json"
@@ -288,6 +330,7 @@ End
 
 It "fails when npm ci leaves no file at the formatter's main"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 path=$(installed_formatter "${RUNNER_TEMP}/eslint-lint-tools")
 rm "$path"
@@ -301,6 +344,7 @@ End
 
 It "fails when npm ci leaves no package.json for the formatter"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 mock_prefix eslint-lint-tools
 mock_command npm "$(locked_install_args)" ""
@@ -312,10 +356,12 @@ End
 
 It "installs no formatter for another report format"
 use_package_manager npm
+runs_version npx "--no-install eslint"
 mkdir -p node_modules/eslint
 export INPUT_REPORT_FORMAT="stylish"
 When call run_step "${ACTION_DIR}" "ensure-eslint"
 The status should be success
+The stdout should include "Running the repository's ESLint v9.39.1 through npx --no-install eslint"
 Assert expect_output command "npx --no-install eslint"
 End
 

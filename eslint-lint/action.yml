@@ -80,10 +80,10 @@ outputs:
     description: 'Overall status (success/failure)'
     value: ${{ steps.check.outputs.status || steps.fix.outputs.status || steps.ensure-eslint.outputs.status }}
   error-count:
-    description: 'Number of errors found (check mode only)'
+    description: 'Number of errors found (check mode only; counted from the sarif report, 0 with another report-format)'
     value: ${{ steps.check.outputs.error_count }}
   warning-count:
-    description: 'Number of warnings found (check mode only)'
+    description: 'Number of warnings found (check mode only; counted from the sarif report, 0 with another report-format)'
     value: ${{ steps.check.outputs.warning_count }}
   sarif-file:
     description: 'Path to SARIF report file (check mode only)'
@@ -382,6 +382,17 @@ runs:
               set -- npx --no-install eslint
               ;;
           esac
+          # A copy that is not installed, or that cannot start, fails here rather than in the
+          # check or fix step: npx exits with status 1 when it cannot run a package, which those
+          # steps read as problems found, so fix mode, and check mode with fail-on-error off, would
+          # pass a run that linted nothing. Where npx or pnpm finds a global install instead, as
+          # the comment on owns says they do, that copy runs, and its version is the one printed.
+          # Yarn 1 prints lines of its own around the output, so only the line that starts with
+          # the version is kept. This runs code the repository chose: its copy of ESLint, or under
+          # Yarn 1 Plug'n'Play its eslint script, and that code can print any workflow command.
+          version=$("$@" --version) || { echo "::error::the repository's ESLint does not run: $*"; exit 1; }
+          version=$(printf '%s\n' "$version" | grep -E '^v?[0-9]' | head -n 1)
+          printf "Running the repository's ESLint %s through %s\n" "$version" "$*"
         else
           set --
         fi
@@ -567,7 +578,11 @@ runs:
         printf 'files_checked=%s\n' "$files_checked" >> "$GITHUB_OUTPUT"
         printf 'sarif_file=%s\n' "$sarif_file" >> "$GITHUB_OUTPUT"
 
-        echo "✅ ESLint check completed: $error_count errors, $warning_count warnings"
+        if [ -n "$sarif_file" ]; then
+          echo "✅ ESLint check completed: $error_count errors, $warning_count warnings"
+        else
+          echo "✅ ESLint check completed; only the sarif report is counted, so ESLint's output above lists any problems"
+        fi
 
         if [ "$FAIL_ON_ERROR" = "true" ]; then
           exit "$eslint_exit_code"

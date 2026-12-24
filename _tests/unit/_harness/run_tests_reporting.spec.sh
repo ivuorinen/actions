@@ -74,6 +74,29 @@ The output should include "Integration Tests Run:       1"
 The contents of file "${REPORTS_TMP}/act-args" should match pattern "*ubuntu-latest=catthehacker/ubuntu:act-latest@sha256:????????????????????????????????????????????????????????????????*"
 End
 
+# act fills GITHUB_TOKEN from `gh auth token` when no secret names it, reads .env into every
+# job's environment and mounts the host's Docker socket into each job container, so the runner
+# names the token empty, the env file /dev/null and the socket -. Each argument is checked with
+# the value after it, one per line. Without --rm, a failed workflow leaves its containers running.
+It "passes act an empty token and env file, no Docker socket, the action cache that fetches only the pinned commit, and --rm"
+mkdir -p "${REPORTS_TMP}/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/act-args"\n' "$REPORTS_TMP" >"${REPORTS_TMP}/bin/act"
+chmod +x "${REPORTS_TMP}/bin/act"
+export ACT_BIN="${REPORTS_TMP}/bin/act" GITHUB_TOKEN="ghp_not-a-real-token"
+empty_secret=$(printf '%s\n' -s GITHUB_TOKEN= end)
+empty_env_file=$(printf '%s\n' --env-file /dev/null end)
+no_socket=$(printf '%s\n' --container-daemon-socket - end)
+When call run_integration npm-publish
+The status should be success
+The output should include "Integration Tests Run:       1"
+The contents of file "${REPORTS_TMP}/act-args" should include "${empty_secret%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "${empty_env_file%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "${no_socket%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "--use-new-action-cache"
+The contents of file "${REPORTS_TMP}/act-args" should include "--rm"
+The contents of file "${REPORTS_TMP}/act-args" should not include "ghp_not-a-real-token"
+End
+
 Describe "the JSON report"
 json_integration_tests() { jq -r '.results.integration_tests' "${REPORTS_TMP}/test-results.json"; }
 json_integration_skipped() { jq -r '.results.integration_skipped' "${REPORTS_TMP}/test-results.json"; }

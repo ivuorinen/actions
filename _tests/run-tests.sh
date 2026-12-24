@@ -441,10 +441,30 @@ run_integration_tests() {
         local artifacts_dir
         artifacts_dir=$(mktemp -d) || exit 1
 
+        # A workflow here runs fix modes that commit and push, and code from outside this
+        # repository: the actions it calls, their dependencies and the tools they download. So
+        # three things act would otherwise hand it from the developer's machine are held back:
+        # - GITHUB_TOKEN is named empty. act fills it from `gh auth token` when no secret names
+        #   it, the token gh uses, so a fix mode has no token to push with.
+        # - The env file is empty. act reads .env from the directory it runs in, this
+        #   repository's root, where .gitignore hides it, into every job's environment.
+        # - No Docker socket is mounted. act mounts the host's into each job container, and a
+        #   job could start a container that mounts the host's home directory.
+        # act still copies the working tree, .git/config included, in with each checkout, and
+        # still applies the developer's own actrc, though these flags override its values.
+        # The new action cache fetches only the pinned commit of each action; the old one clones
+        # the whole repository, about 1.5 GB for codeql-action, whose upload step eslint-lint
+        # has. act leaves a failed workflow's containers running, with their volumes, unless
+        # told to remove them; the output file keeps the log.
         if "$ACT_BIN" workflow_dispatch \
           -W "$workflow_file" \
           --container-architecture linux/amd64 \
           --artifact-server-path "$artifacts_dir" \
+          --use-new-action-cache \
+          --rm \
+          -s GITHUB_TOKEN= \
+          --env-file /dev/null \
+          --container-daemon-socket - \
           -P "ubuntu-latest=catthehacker/ubuntu:${ACT_IMAGE_TAG}" \
           >"$output_file" 2>&1; then
 

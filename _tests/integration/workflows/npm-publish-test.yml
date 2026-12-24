@@ -1,21 +1,19 @@
 ---
+# _tests/run-tests.sh runs this under act, with no token. npm-publish publishes the package.json
+# at the root of the checkout, this repository's own, which is private: once its dry run has
+# passed, npm looks the package up on the registry, whose .invalid name never resolves, and then
+# refuses to publish it. The run always fails, and its outcome does not say at which step, so
+# _tests/unit/npm-publish/ tests the steps on their own, and this workflow checks what a failed
+# run still shows, the outputs.
 name: Integration Test - NPM Publish
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'npm-publish/**'
-      - '_tests/integration/workflows/npm-publish-test.yml'
 
-# A run here publishes with a placeholder token, so it always fails at the publish step, and
-# its outcome cannot tell a validation failure from that one. _tests/unit/npm-publish/
-# validation.spec.sh tests the inputs against validate.py; this workflow checks only what a
-# failed run still shows, the outputs.
 permissions: {}
 
 jobs:
-  test-npm-publish-outputs:
-    name: Test Output Values
+  test-npm-publish:
+    name: Publish this repository's private package
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,56 +23,42 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Create test package
+      # The version passes the check against package.json, so the run gets as far as npm.
+      - name: Read the package's version
+        id: package
+        shell: sh
         run: |
           set -eu
-          mkdir -p test-outputs
-          cd test-outputs
-          cat > package.json <<'EOF'
-          {
-            "name": "@test/outputs-test",
-            "version": "1.5.0",
-            "description": "Test outputs"
-          }
-          EOF
+          command -v jq >/dev/null 2>&1 || { echo "::error::jq is required"; exit 1; }
+          printf 'version=%s\n' "$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
 
-      - name: Run npm-publish
-        id: publish-outputs
+      - name: Publish
+        id: publish
         uses: ./npm-publish
         continue-on-error: true
+        # npm would retry the failed lookup for about two minutes.
+        env:
+          NPM_CONFIG_FETCH_RETRIES: '0'
         with:
           registry-url: 'https://npm.example.invalid/'
           scope: '@custom-scope'
-          package-version: '1.5.0'
+          package-version: ${{ steps.package.outputs.version }}
           npm_token: 'test-token-outputs'
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}/test-outputs
 
-      - name: Verify outputs
+      - name: Verify the results
+        shell: sh
         env:
-          REGISTRY: ${{ steps.publish-outputs.outputs.registry-url }}
-          SCOPE: ${{ steps.publish-outputs.outputs.scope }}
-          VERSION: ${{ steps.publish-outputs.outputs.package-version }}
+          OUTCOME: ${{ steps.publish.outcome }}
+          REGISTRY: ${{ steps.publish.outputs.registry-url }}
+          SCOPE: ${{ steps.publish.outputs.scope }}
+          VERSION: ${{ steps.publish.outputs.package-version }}
+          PACKAGE_VERSION: ${{ steps.package.outputs.version }}
         run: |
           set -eu
-          echo "Registry URL: $REGISTRY"
-          echo "Scope: $SCOPE"
-          echo "Version: $VERSION"
+          . ./_tests/integration/expect.sh
 
-          # Verify output values match inputs
-          if [[ "$REGISTRY" != "https://npm.example.invalid/" ]]; then
-            echo "❌ ERROR: Registry URL output mismatch"
-            exit 1
-          fi
-
-          if [[ "$SCOPE" != "@custom-scope" ]]; then
-            echo "❌ ERROR: Scope output mismatch"
-            exit 1
-          fi
-
-          if [[ "$VERSION" != "1.5.0" ]]; then
-            echo "❌ ERROR: Version output mismatch"
-            exit 1
-          fi
-
-          echo "✓ All outputs match expected values"
+          expect "publish, outcome" "$OUTCOME" "failure"
+          expect "registry-url" "$REGISTRY" "https://npm.example.invalid/"
+          expect "scope" "$SCOPE" "@custom-scope"
+          expect "package-version" "$VERSION" "$PACKAGE_VERSION"
+          expectations_met

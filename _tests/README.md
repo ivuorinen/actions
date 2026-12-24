@@ -123,30 +123,61 @@ End
 
 ### Integration Test Example
 
+`./_tests/run-tests.sh -t integration` runs `_tests/integration/workflows/<action>-test.yml` for each action that
+has one, under act as a `workflow_dispatch` event, and counts the actions without one as skipped. act runs it with an
+empty `GITHUB_TOKEN`, an empty env file and no Docker socket in the job containers, so a workflow can call fix modes
+with no token to push with, and a developer's gh token, `.env` and Docker daemon stay out of it. act still copies the
+repository's `.git/config` in with the checkout. Some things need to be known when writing one:
+
+- act runs a checkout of this repository by copying it over the workspace, at the workflow's own checkout and at each
+  action's. A commit made in the workspace before a `uses:` is gone after it; a new untracked directory stays.
+- A project to lint is a git repository of its own inside the checkout (`git -C project init`), so a fix mode counts
+  the files it changed there, and the commit step, which works on the checkout, finds nothing to commit.
+- A step that commits, such as a fix mode's commit step, runs git fetch, which leaves git maintenance repacking the
+  checkout in the background. The next checkout's copy then fails on a pack the repack has removed, so the action
+  call that reaches such a step is the last one in its job.
+- Without a token, upload-sarif fails, so a check that would upload a SARIF report uses another report format.
+- A job's container has no Docker socket, so no step in it can run docker.
+- The step that checks the results sources `_tests/integration/expect.sh`: `expect NAME GOT WANTED` reports each value
+  that differs as an `::error::`, its values encoded so that one of several lines stays in the annotation, and
+  `expectations_met` ends the step, failing it when one did.
+
 ```yaml
+---
 # _tests/integration/workflows/my-action-test.yml
-name: Test my-action Integration
-on: workflow_dispatch
+name: Integration Test - My Action
+on:
+  workflow_dispatch:
+
+permissions: {}
 
 jobs:
-  test:
+  test-my-action:
+    name: Run my-action on a known input
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Test action locally
-        id: test-local
+      - name: Run my-action
+        id: run
         uses: ./my-action
         with:
           required-input: 'test-value'
 
-      - name: Validate outputs
+      - name: Verify the results
+        shell: sh
         env:
-          RESULT: ${{ steps.test-local.outputs.result }}
+          RESULT: ${{ steps.run.outputs.result }}
         run: |
           set -eu
-          echo "Output: $RESULT"
-          [[ -n "$RESULT" ]] || exit 1
+          . ./_tests/integration/expect.sh
+          expect "result" "$RESULT" "expected"
+          expectations_met
 ```
 
 ## 🛠️ Testing Functions
@@ -370,7 +401,7 @@ End
 ./_tests/run-tests.sh                           # All tests, all actions
 ./_tests/run-tests.sh -t unit                   # Unit tests only
 ./_tests/run-tests.sh -a go-build               # Specific action
-./_tests/run-tests.sh -t integration docker-build  # Integration tests for docker-build
+./_tests/run-tests.sh -t integration eslint-lint  # Integration tests for eslint-lint
 ./_tests/run-tests.sh --format json --coverage  # JSON output with coverage
 ```
 
