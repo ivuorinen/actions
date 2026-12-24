@@ -63,7 +63,7 @@ runs:
         # renovate: datasource=github-tags depName=python/cpython extractVersion=^v(?<version>\d+\.\d+\.\d+)$
         DEFAULT_PYTHON_VERSION: '3.15.3'
         # renovate: datasource=golang-version depName=go
-        DEFAULT_GO_VERSION: '1.27.4'
+        DEFAULT_GO_VERSION: '1.27.5'
         # renovate: datasource=dotnet-version depName=dotnet-sdk
         DEFAULT_DOTNET_VERSION: '11.0.101'
       run: |

@@ -142,7 +142,7 @@ runs:
         COREPACK_ENV_FILE: '0'
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         # renovate: datasource=npm depName=pnpm
-        PNPM_VERSION: '12.26.0'
+        PNPM_VERSION: '12.30.0'
         # renovate: datasource=npm depName=@yarnpkg/cli-dist
         YARN_VERSION: '4.19.0'
       run: |

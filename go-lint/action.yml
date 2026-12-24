@@ -121,7 +121,7 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       env:
         # renovate: datasource=golang-version depName=go
-        DEFAULT_GO_VERSION: '1.27.4'
+        DEFAULT_GO_VERSION: '1.27.5'
       with:
         go-version: ${{ inputs.go-version || env.DEFAULT_GO_VERSION }}
         # setup-go saves its cache from any event; the build cache is restored and saved below.
@@ -139,7 +139,7 @@ runs:
       env:
         REQUESTED_VERSION: ${{ inputs.golangci-lint-version }}
         # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
-        DEFAULT_GOLANGCI_LINT_VERSION: 'v2.15.0'
+        DEFAULT_GOLANGCI_LINT_VERSION: 'v2.16.0'
       run: |
         set -eu
 
