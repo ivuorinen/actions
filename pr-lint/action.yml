@@ -172,7 +172,7 @@ runs:
         PACKAGE_MANAGER: ${{ steps.detect-pm.outputs.package-manager }}
         COREPACK_ENV_FILE: '0'
         # renovate: datasource=npm depName=pnpm
-        PNPM_VERSION: '12.26.0'
+        PNPM_VERSION: '12.30.0'
         # renovate: datasource=npm depName=@yarnpkg/cli-dist
         YARN_VERSION: '4.19.0'
       run: |
@@ -290,16 +290,16 @@ runs:
         # renovate: datasource=github-tags depName=php/php-src extractVersion=^php-(?<version>\d+\.\d+)\.\d+$
         DEFAULT_VERSION: '8.6'
         # renovate: datasource=github-releases depName=composer/composer
-        COMPOSER_TOOL_VERSION: '2.11.3'
+        COMPOSER_TOOL_VERSION: '2.11.4'
         # The SHA-256 of that release's composer.phar: setup-php refuses a download that does not
         # match. Renovate updates it, and the release its comment names, with the version.
-        # renovate: datasource=github-release-attachments depName=composer/composer digestVersion=2.11.3
-        COMPOSER_TOOL_SHA256: '04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec'
+        # renovate: datasource=github-release-attachments depName=composer/composer digestVersion=2.11.4
+        COMPOSER_TOOL_SHA256: '564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de'
         # Composer 2.3 and later need PHP 7.2.5; the 2.2 LTS line still runs on older PHP.
         # renovate: datasource=github-releases depName=composer/composer versioning=regex:^(?<major>2)\.(?<minor>2)\.(?<patch>\d+)$
-        COMPOSER_LTS_VERSION: '2.2.33'
-        # renovate: datasource=github-release-attachments depName=composer/composer versioning=regex:^(?<major>2)\.(?<minor>2)\.(?<patch>\d+)$ digestVersion=2.2.33
-        COMPOSER_LTS_SHA256: '3f0f2015a715f39cf0d8f9fd14ff5f9c675d965bd042301ea18b20b95f565423'
+        COMPOSER_LTS_VERSION: '2.2.34'
+        # renovate: datasource=github-release-attachments depName=composer/composer versioning=regex:^(?<major>2)\.(?<minor>2)\.(?<patch>\d+)$ digestVersion=2.2.34
+        COMPOSER_LTS_SHA256: '8ccdb1cb7916d8e383802388065308e2f3360f0d94f96490d1eb7a4b603fd3ef'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to validate detected versions"; exit 1; }
