@@ -378,6 +378,7 @@ runs:
         # A tally of the fixed files, one line each, so a name holding a newline counts once
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to count the fixed files"; exit 1; }
         _fixed=$(mktemp)
+        trap 'rm -f "$_fixed"' EXIT
 
         # find hands the names to sh as arguments, never through a pipe, so a name holding a
         # newline stays one name. A failing sh makes find fail, which stops this step.
