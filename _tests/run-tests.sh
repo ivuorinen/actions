@@ -429,7 +429,11 @@ snapshot_working_tree() {
   # commit-tree runs no hooks, and the commit, which nobody keeps, is not signed.
   commit="$(git -C "$snapshot" -c user.name=run-tests.sh -c user.email=run-tests@localhost \
     commit-tree --no-gpg-sign -p HEAD -m "The working tree" "$tree")" || return 1
-  git -C "$snapshot" reset --quiet --hard "$commit" || return 1
+  # The commit goes on a branch of its own. act copies only files and links into a job, never an
+  # empty directory, and a clone of a detached HEAD, as CI's pull request checkout is, has no ref
+  # file: its empty refs directory would not reach the job, and git does not take a .git without
+  # one for a repository. --force, since the clone has no files checked out yet.
+  git -C "$snapshot" checkout --quiet --force -B working-tree "$commit" || return 1
   # act names the repository from the origin remote's URL, which in the clone is a path.
   if origin="$(git -C "$repo_root" remote get-url origin 2>/dev/null)"; then
     git -C "$snapshot" remote set-url origin "$origin" || return 1

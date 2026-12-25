@@ -107,8 +107,9 @@ End
 # act copies the directory it runs over into each job, and a fix mode commits every changed
 # tracked file it finds there, so act runs over a clone holding the working tree as one commit.
 # The repository here is the example's own, with the runner and its framework copied in from this
-# working tree, so the edits it makes never touch this repository. Its stub act records what a
-# workflow would find in the directory act is given.
+# working tree, so the edits it makes never touch this repository. Its stub act copies the
+# directory it is given the way act copies one into a job, only files and links and never an
+# empty directory, then records what a workflow would find in that copy.
 Describe "the clone act runs over"
 setup_repo() {
   REPO="${REPORTS_TMP}/repo"
@@ -135,13 +136,17 @@ while [ $# -gt 0 ]; do
 done
 printf '%s\n' "$dir" >"${ACT_SEEN}.dir"
 case $workflow in "$dir"/*) where=clone ;; *) where=elsewhere ;; esac
+job="${ACT_SEEN}.job"
+mkdir -p "$job"
+(cd "$dir" && find . \( -type f -o -type l \) -print | tar -cf - -T -) | (cd "$job" && tar -xf -)
 {
   printf 'workflow=%s\n' "$where"
-  printf 'status=%s\n' "$(git -C "$dir" status --porcelain)"
-  printf 'log=%s\n' "$(git -C "$dir" log --format=%s | paste -s -d , -)"
-  printf 'origin=%s\n' "$(git -C "$dir" remote get-url origin)"
-  printf 'files=%s\n' "$(cd "$dir" && LC_ALL=C ls -A | paste -s -d ' ' -)"
-  printf 'edited=%s\n' "$(cat "$dir/edited.txt")"
+  printf 'branch=%s\n' "$(git -C "$job" symbolic-ref --short HEAD 2>&1)"
+  printf 'status=%s\n' "$(git -C "$job" status --porcelain 2>&1)"
+  printf 'log=%s\n' "$(git -C "$job" log --format=%s 2>&1 | paste -s -d , -)"
+  printf 'origin=%s\n' "$(git -C "$job" remote get-url origin 2>&1)"
+  printf 'files=%s\n' "$(cd "$job" && LC_ALL=C ls -A | paste -s -d ' ' -)"
+  printf 'edited=%s\n' "$(cat "$job/edited.txt")"
 } >"$ACT_SEEN"
 STUB
   chmod +x "${REPORTS_TMP}/bin/act"
@@ -160,9 +165,23 @@ repo_state() {
   git -C "$REPO" for-each-ref --format='%(refname) %(objectname)'
 }
 
-It "holds the working tree as one commit on HEAD, and leaves the repository as it was"
+# CI checks a pull request out as a detached HEAD with no branch, whose clone has no ref file.
+detach_repo() {
+  local branch
+  branch=$(git -C "$REPO" symbolic-ref --short HEAD)
+  git -C "$REPO" checkout -q --detach
+  git -C "$REPO" branch -q -D "$branch"
+}
+
+Parameters
+"a branch" :
+"a detached HEAD with no branch" detach_repo
+End
+
+It "holds the working tree of $1 as one commit on a branch, and leaves the repository as it was"
+"$2"
 state_before=$(repo_state)
-seen=$(printf '%s\n' workflow=clone status= log='The working tree,base' \
+seen=$(printf '%s\n' workflow=clone branch=working-tree status= log='The working tree,base' \
   origin=https://github.com/example/demo.git 'files=.git .gitignore _tests edited.txt untracked.txt' edited=edited)
 When call run_in_repo
 The status should be success
