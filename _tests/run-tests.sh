@@ -413,6 +413,29 @@ run_unit_tests() {
   return 0
 }
 
+# act copies the directory it runs over into each job, uncommitted edits and all, and a fix mode's
+# commit step commits every changed tracked file it finds there, then pushes. So the workflows run
+# over a clone in the empty directory $1 instead: HEAD's commit alone, as CI's shallow checkout
+# holds it, and one commit on top holding the working tree as git sees it, untracked files that
+# .gitignore does not hide included. The copy has nothing to commit, the repository the tests run
+# from is left as it was, index and edits too, and its git config, stashes and other branches stay
+# out of the jobs. --no-local takes the clone through git's transport, which --depth needs.
+snapshot_working_tree() {
+  local snapshot="$1" repo_root tree commit origin
+  repo_root="$(cd "${TEST_ROOT}/.." && pwd)" || return 1
+  git clone --quiet --no-local --depth 1 --no-checkout "$repo_root" "$snapshot" || return 1
+  git -C "$snapshot" --work-tree="$repo_root" add --all || return 1
+  tree="$(git -C "$snapshot" write-tree)" || return 1
+  # commit-tree runs no hooks, and the commit, which nobody keeps, is not signed.
+  commit="$(git -C "$snapshot" -c user.name=run-tests.sh -c user.email=run-tests@localhost \
+    commit-tree --no-gpg-sign -p HEAD -m "The working tree" "$tree")" || return 1
+  git -C "$snapshot" reset --quiet --hard "$commit" || return 1
+  # act names the repository from the origin remote's URL, which in the clone is a path.
+  if origin="$(git -C "$repo_root" remote get-url origin 2>/dev/null)"; then
+    git -C "$snapshot" remote set-url origin "$origin" || return 1
+  fi
+}
+
 # Run integration tests using nektos/act
 run_integration_tests() {
   local actions=("$@")
@@ -426,6 +449,17 @@ run_integration_tests() {
   INTEGRATION_ATTEMPTED=true
   INTEGRATION_RUN=0
   INTEGRATION_SKIPPED=0
+
+  # Under TEMP_DIR, which the run removes when it exits, should it stop before the end below.
+  local snapshot=""
+  if command -v "$ACT_BIN" >/dev/null 2>&1; then
+    snapshot="$(mktemp -d "${TEMP_DIR}/integration.XXXXXX")" || return 1
+    if ! snapshot_working_tree "$snapshot"; then
+      log_error "Cannot clone the working tree for act to run over"
+      rm -rf "$snapshot"
+      return 1
+    fi
+  fi
 
   for action in "${actions[@]}"; do
     local workflow_file="${TEST_ROOT}/integration/workflows/${action}-test.yml"
@@ -443,27 +477,33 @@ run_integration_tests() {
 
         # A workflow here runs fix modes that commit and push, and code from outside this
         # repository: the actions it calls, their dependencies and the tools they download. So
-        # three things act would otherwise hand it from the developer's machine are held back:
+        # act runs over the clone snapshot_working_tree made, and what it would otherwise hand
+        # the workflow from the developer's machine is held back:
         # - GITHUB_TOKEN is named empty. act fills it from `gh auth token` when no secret names
         #   it, the token gh uses, so a fix mode has no token to push with.
-        # - The env file is empty. act reads .env from the directory it runs in, this
-        #   repository's root, where .gitignore hides it, into every job's environment.
+        # - The env, secret, variable and input files are empty. act reads .env, .secrets, .vars
+        #   and .input from the directory it runs over into every job's environment, the
+        #   secrets, the vars and the workflow's inputs, and the clone holds whichever of them
+        #   the working tree has, unless .gitignore hides it.
         # - No Docker socket is mounted. act mounts the host's into each job container, and a
         #   job could start a container that mounts the host's home directory.
-        # act still copies the working tree, .git/config included, in with each checkout, and
-        # still applies the developer's own actrc, though these flags override its values.
+        # act still applies the developer's own actrc, though these flags override its values.
         # The new action cache fetches only the pinned commit of each action; the old one clones
         # the whole repository, about 1.5 GB for codeql-action, whose upload step eslint-lint
         # has. act leaves a failed workflow's containers running, with their volumes, unless
         # told to remove them; the output file keeps the log.
         if "$ACT_BIN" workflow_dispatch \
-          -W "$workflow_file" \
+          -C "$snapshot" \
+          -W "${snapshot}/_tests/integration/workflows/${action}-test.yml" \
           --container-architecture linux/amd64 \
           --artifact-server-path "$artifacts_dir" \
           --use-new-action-cache \
           --rm \
           -s GITHUB_TOKEN= \
           --env-file /dev/null \
+          --secret-file /dev/null \
+          --var-file /dev/null \
+          --input-file /dev/null \
           --container-daemon-socket - \
           -P "ubuntu-latest=catthehacker/ubuntu:${ACT_IMAGE_TAG}" \
           >"$output_file" 2>&1; then
@@ -491,6 +531,8 @@ run_integration_tests() {
       INTEGRATION_SKIPPED=$((INTEGRATION_SKIPPED + 1))
     fi
   done
+
+  [[ -z $snapshot ]] || rm -rf "$snapshot"
 
   INTEGRATION_RUN=$((${#passed_tests[@]} + ${#failed_tests[@]}))
 

@@ -124,13 +124,16 @@ End
 ### Integration Test Example
 
 `./_tests/run-tests.sh -t integration` runs `_tests/integration/workflows/<action>-test.yml` for each action that
-has one, under act as a `workflow_dispatch` event, and counts the actions without one as skipped. act runs it with an
-empty `GITHUB_TOKEN`, an empty env file and no Docker socket in the job containers, so a workflow can call fix modes
-with no token to push with, and a developer's gh token, `.env` and Docker daemon stay out of it. act still copies the
-repository's `.git/config` in with the checkout. Some things need to be known when writing one:
+has one, under act as a `workflow_dispatch` event, and counts the actions without one as skipped. act runs over a
+clone of HEAD with one commit on top that holds the working tree, edits and the untracked files `.gitignore` does not
+hide included, so a fix mode's commit step finds none of a developer's edits to commit, and the repository's own git
+config, stashes and other branches stay out of the jobs. act runs with an empty `GITHUB_TOKEN`, empty env, secret,
+variable and input files, and no Docker socket in the job containers, so a workflow can call fix modes with no token
+to push with, and a developer's gh token, `.env`, `.secrets`, `.vars`, `.input` and Docker daemon stay out of it.
+Some things need to be known when writing one:
 
-- act runs a checkout of this repository by copying it over the workspace, at the workflow's own checkout and at each
-  action's. A commit made in the workspace before a `uses:` is gone after it; a new untracked directory stays.
+- act runs a checkout by copying that clone over the workspace, at the workflow's own checkout and at each action's.
+  A commit made in the workspace before a `uses:` is gone after it; a new untracked directory stays.
 - A project to lint is a git repository of its own inside the checkout (`git -C project init`), so a fix mode counts
   the files it changed there, and the commit step, which works on the checkout, finds nothing to commit.
 - A step that commits, such as a fix mode's commit step, runs git fetch, which leaves git maintenance repacking the

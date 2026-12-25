@@ -74,27 +74,104 @@ The output should include "Integration Tests Run:       1"
 The contents of file "${REPORTS_TMP}/act-args" should match pattern "*ubuntu-latest=catthehacker/ubuntu:act-latest@sha256:????????????????????????????????????????????????????????????????*"
 End
 
-# act fills GITHUB_TOKEN from `gh auth token` when no secret names it, reads .env into every
-# job's environment and mounts the host's Docker socket into each job container, so the runner
-# names the token empty, the env file /dev/null and the socket -. Each argument is checked with
-# the value after it, one per line. Without --rm, a failed workflow leaves its containers running.
-It "passes act an empty token and env file, no Docker socket, the action cache that fetches only the pinned commit, and --rm"
+# act fills GITHUB_TOKEN from `gh auth token` when no secret names it, reads .env, .secrets,
+# .vars and .input from the directory it runs over, and mounts the host's Docker socket into each
+# job container, so the runner names the token empty, each of those files /dev/null and the
+# socket -. Each argument is checked with the value after it, one per line. Without --rm, a
+# failed workflow leaves its containers running.
+It "passes act an empty token, env, secret, variable and input files, no Docker socket, the action cache that fetches only the pinned commit, and --rm"
 mkdir -p "${REPORTS_TMP}/bin"
 printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/act-args"\n' "$REPORTS_TMP" >"${REPORTS_TMP}/bin/act"
 chmod +x "${REPORTS_TMP}/bin/act"
 export ACT_BIN="${REPORTS_TMP}/bin/act" GITHUB_TOKEN="ghp_not-a-real-token"
 empty_secret=$(printf '%s\n' -s GITHUB_TOKEN= end)
 empty_env_file=$(printf '%s\n' --env-file /dev/null end)
+empty_secret_file=$(printf '%s\n' --secret-file /dev/null end)
+empty_var_file=$(printf '%s\n' --var-file /dev/null end)
+empty_input_file=$(printf '%s\n' --input-file /dev/null end)
 no_socket=$(printf '%s\n' --container-daemon-socket - end)
 When call run_integration npm-publish
 The status should be success
 The output should include "Integration Tests Run:       1"
 The contents of file "${REPORTS_TMP}/act-args" should include "${empty_secret%end}"
 The contents of file "${REPORTS_TMP}/act-args" should include "${empty_env_file%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "${empty_secret_file%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "${empty_var_file%end}"
+The contents of file "${REPORTS_TMP}/act-args" should include "${empty_input_file%end}"
 The contents of file "${REPORTS_TMP}/act-args" should include "${no_socket%end}"
 The contents of file "${REPORTS_TMP}/act-args" should include "--use-new-action-cache"
 The contents of file "${REPORTS_TMP}/act-args" should include "--rm"
 The contents of file "${REPORTS_TMP}/act-args" should not include "ghp_not-a-real-token"
+End
+
+# act copies the directory it runs over into each job, and a fix mode commits every changed
+# tracked file it finds there, so act runs over a clone holding the working tree as one commit.
+# The repository here is the example's own, with the runner and its framework copied in from this
+# working tree, so the edits it makes never touch this repository. Its stub act records what a
+# workflow would find in the directory act is given.
+Describe "the clone act runs over"
+setup_repo() {
+  REPO="${REPORTS_TMP}/repo"
+  mkdir -p "${REPO}/_tests/unit" "${REPO}/_tests/integration/workflows" "${REPORTS_TMP}/bin"
+  cp "${PROJECT_ROOT}/_tests/run-tests.sh" "${REPO}/_tests/"
+  cp -R "${PROJECT_ROOT}/_tests/framework" "${REPO}/_tests/"
+  printf 'on: workflow_dispatch\n' >"${REPO}/_tests/integration/workflows/demo-test.yml"
+  printf 'ignored.txt\n' >"${REPO}/.gitignore"
+  printf 'committed\n' >"${REPO}/edited.txt"
+  printf 'committed\n' >"${REPO}/deleted.txt"
+  git -C "$REPO" init -q
+  git -C "$REPO" add .gitignore _tests edited.txt deleted.txt
+  git -C "$REPO" -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m base
+  git -C "$REPO" remote add origin https://github.com/example/demo.git
+  printf 'edited\n' >"${REPO}/edited.txt"
+  rm "${REPO}/deleted.txt"
+  printf 'untracked\n' >"${REPO}/untracked.txt"
+  printf 'ignored\n' >"${REPO}/ignored.txt"
+  cat >"${REPORTS_TMP}/bin/act" <<'STUB'
+#!/bin/sh
+while [ $# -gt 0 ]; do
+  case $1 in -C) dir=$2 ;; -W) workflow=$2 ;; esac
+  shift
+done
+printf '%s\n' "$dir" >"${ACT_SEEN}.dir"
+case $workflow in "$dir"/*) where=clone ;; *) where=elsewhere ;; esac
+{
+  printf 'workflow=%s\n' "$where"
+  printf 'status=%s\n' "$(git -C "$dir" status --porcelain)"
+  printf 'log=%s\n' "$(git -C "$dir" log --format=%s | paste -s -d , -)"
+  printf 'origin=%s\n' "$(git -C "$dir" remote get-url origin)"
+  printf 'files=%s\n' "$(cd "$dir" && LC_ALL=C ls -A | paste -s -d ' ' -)"
+  printf 'edited=%s\n' "$(cat "$dir/edited.txt")"
+} >"$ACT_SEEN"
+STUB
+  chmod +x "${REPORTS_TMP}/bin/act"
+  # A TEMP_DIR the caller gives is not removed when the run exits, so the clone must be.
+  export ACT_BIN="${REPORTS_TMP}/bin/act" ACT_SEEN="${REPORTS_TMP}/seen" TEMP_DIR="${REPORTS_TMP}/tmp"
+  mkdir -p "$TEMP_DIR"
+}
+BeforeEach 'setup_repo'
+
+# --no-coverage: the spec-presence report goes into _tests/coverage, which only this repository's
+# .gitignore hides.
+run_in_repo() { bash "${REPO}/_tests/run-tests.sh" -t integration --no-coverage demo 2>&1; }
+# What the runner must leave as it was: the edits, the index and the refs, a stash's included.
+repo_state() {
+  git -C "$REPO" status --porcelain
+  git -C "$REPO" for-each-ref --format='%(refname) %(objectname)'
+}
+
+It "holds the working tree as one commit on HEAD, and leaves the repository as it was"
+state_before=$(repo_state)
+seen=$(printf '%s\n' workflow=clone status= log='The working tree,base' \
+  origin=https://github.com/example/demo.git 'files=.git .gitignore _tests edited.txt untracked.txt' edited=edited)
+When call run_in_repo
+The status should be success
+The output should include "Integration tests passed: demo"
+The contents of file "$ACT_SEEN" should equal "$seen"
+The result of function repo_state should equal "$state_before"
+The path "$(cat "${ACT_SEEN}.dir")" should not be exist
+The path "$TEMP_DIR" should be directory
+End
 End
 
 Describe "the JSON report"
