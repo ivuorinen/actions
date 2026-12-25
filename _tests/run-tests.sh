@@ -9,12 +9,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_ROOT="$SCRIPT_DIR"
 
 # Source framework utilities. setup.sh makes the framework's TEMP_DIR when the caller set none;
-# the run removes the one it made when it exits, and never a TEMP_DIR the caller gave.
+# the run removes the one it made when it exits, and never a TEMP_DIR the caller gave. Wherever
+# the run stops, it also removes the directory run_integration_tests makes there for act, which
+# holds the clone act runs over and the workflows' artifacts.
 _run_tests_made_temp_dir=
+_integration_work=
 [ -n "${TEMP_DIR:-}" ] || _run_tests_made_temp_dir=1
 # shellcheck source=_tests/framework/setup.sh
 source "${TEST_ROOT}/framework/setup.sh"
-[ -z "$_run_tests_made_temp_dir" ] || trap cleanup_framework_temp EXIT
+run_tests_cleanup() {
+  [ -z "$_integration_work" ] || rm -rf "$_integration_work"
+  [ -z "$_run_tests_made_temp_dir" ] || cleanup_framework_temp
+}
+trap run_tests_cleanup EXIT
 
 # Configuration
 DEFAULT_TEST_TYPE="all"
@@ -415,16 +422,26 @@ run_unit_tests() {
 
 # act copies the directory it runs over into each job, uncommitted edits and all, and a fix mode's
 # commit step commits every changed tracked file it finds there, then pushes. So the workflows run
-# over a clone in the empty directory $1 instead: HEAD's commit alone, as CI's shallow checkout
-# holds it, and one commit on top holding the working tree as git sees it, untracked files that
-# .gitignore does not hide included. The copy has nothing to commit, the repository the tests run
-# from is left as it was, index and edits too, and its git config, stashes and other branches stay
-# out of the jobs. --no-local takes the clone through git's transport, which --depth needs.
-snapshot_working_tree() {
-  local snapshot="$1" repo_root tree commit origin
+# over a clone in the new directory $1 instead: HEAD's commit alone, as CI's shallow checkout
+# holds it, and one commit on top holding the working tree as git sees it. The copy has nothing to
+# commit, the repository the tests run from is left as it was, index and edits too, and its git
+# config, stashes and other branches stay out of the jobs. --no-local takes the clone through
+# git's transport, which --depth needs. The body is a subshell, so the GIT_* variables that place a
+# repository, its index or its objects, which a git hook sets, are cleared for these commands
+# alone: an inherited GIT_INDEX_FILE would point them at the repository's own index.
+snapshot_working_tree() (
+  local snapshot="$1" repo_root tree commit origin name
+  while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
   repo_root="$(cd "${TEST_ROOT}/.." && pwd)" || return 1
   git clone --quiet --no-local --depth 1 --no-checkout "$repo_root" "$snapshot" || return 1
-  git -C "$snapshot" --work-tree="$repo_root" add --all || return 1
+  # The commit holds what git status sees: every file the repository's index tracks, with its
+  # edits, ignored or not, and every untracked file none of its ignore rules hides, those of its
+  # .git/info/exclude and its own config included. The repository applies its rules itself, so
+  # none of them is copied into the clone. A deleted file stays out, and so does an untracked
+  # repository inside it, which git would add only as a link to that repository's commit. act
+  # copies a tracked file into a job even where an ignore rule matches it.
+  git -C "$repo_root" ls-files -z --cached --others --exclude-standard |
+    git -C "$snapshot" --work-tree="$repo_root" update-index --add --remove -z --stdin || return 1
   tree="$(git -C "$snapshot" write-tree)" || return 1
   # commit-tree runs no hooks, and the commit, which nobody keeps, is not signed.
   commit="$(git -C "$snapshot" -c user.name=run-tests.sh -c user.email=run-tests@localhost \
@@ -434,11 +451,16 @@ snapshot_working_tree() {
   # file: its empty refs directory would not reach the job, and git does not take a .git without
   # one for a repository. --force, since the clone has no files checked out yet.
   git -C "$snapshot" checkout --quiet --force -B working-tree "$commit" || return 1
-  # act names the repository from the origin remote's URL, which in the clone is a path.
+  # act names the repository from the origin remote's URL, which in the clone is a path. The URL
+  # goes in as git resolves it, an insteadOf rule applied, without the user or password it can
+  # carry, which a rule can add too: a job can read the clone's config.
   if origin="$(git -C "$repo_root" remote get-url origin 2>/dev/null)"; then
+    if [[ $origin =~ ^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@(.*)$ ]]; then
+      origin="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+    fi
     git -C "$snapshot" remote set-url origin "$origin" || return 1
   fi
-}
+)
 
 # Run integration tests using nektos/act
 run_integration_tests() {
@@ -454,13 +476,14 @@ run_integration_tests() {
   INTEGRATION_RUN=0
   INTEGRATION_SKIPPED=0
 
-  # Under TEMP_DIR, which the run removes when it exits, should it stop before the end below.
+  # The clone and the artifacts' directories go in a directory of the run's own. Not local:
+  # run_tests_cleanup removes it should the run stop before the end below.
   local snapshot=""
   if command -v "$ACT_BIN" >/dev/null 2>&1; then
-    snapshot="$(mktemp -d "${TEMP_DIR}/integration.XXXXXX")" || return 1
+    _integration_work="$(mktemp -d "${TEMP_DIR}/integration.XXXXXX")" || return 1
+    snapshot="${_integration_work}/clone"
     if ! snapshot_working_tree "$snapshot"; then
       log_error "Cannot clone the working tree for act to run over"
-      rm -rf "$snapshot"
       return 1
     fi
   fi
@@ -477,7 +500,7 @@ run_integration_tests() {
 
         # Create temp directory for artifacts
         local artifacts_dir
-        artifacts_dir=$(mktemp -d) || exit 1
+        artifacts_dir=$(mktemp -d "${_integration_work}/artifacts.XXXXXX") || exit 1
 
         # A workflow here runs fix modes that commit and push, and code from outside this
         # repository: the actions it calls, their dependencies and the tools they download. So
@@ -487,8 +510,9 @@ run_integration_tests() {
         #   it, the token gh uses, so a fix mode has no token to push with.
         # - The env, secret, variable and input files are empty. act reads .env, .secrets, .vars
         #   and .input from the directory it runs over into every job's environment, the
-        #   secrets, the vars and the workflow's inputs, and the clone holds whichever of them
-        #   the working tree has, unless .gitignore hides it.
+        #   secrets, the vars and the workflow's inputs. .gitignore hides all four, so the
+        #   clone holds one only when it is tracked, and these flags keep act from reading it
+        #   even then.
         # - No Docker socket is mounted. act mounts the host's into each job container, and a
         #   job could start a container that mounts the host's home directory.
         # act still applies the developer's own actrc, though these flags override its values.
@@ -536,7 +560,8 @@ run_integration_tests() {
     fi
   done
 
-  [[ -z $snapshot ]] || rm -rf "$snapshot"
+  [[ -z $_integration_work ]] || rm -rf "$_integration_work"
+  _integration_work=
 
   INTEGRATION_RUN=$((${#passed_tests[@]} + ${#failed_tests[@]}))
 

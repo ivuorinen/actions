@@ -111,30 +111,60 @@ End
 # directory it is given the way act copies one into a job, only files and links and never an
 # empty directory, then records what a workflow would find in that copy.
 Describe "the clone act runs over"
+# The fixture's git commands, like the runner's, take no repository a git hook names.
+clear_git_env() {
+  local name
+  while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
+}
+
+# The repository has a tracked file an ignore rule matches, a file added past one, excludes of its
+# own that a clone has no copy of, and a rule that puts a token in the origin URL git resolves.
+# s3cr3t stands for anything none of them may let into a job.
 setup_repo() {
+  clear_git_env
   REPO="${REPORTS_TMP}/repo"
   mkdir -p "${REPO}/_tests/unit" "${REPO}/_tests/integration/workflows" "${REPORTS_TMP}/bin"
   cp "${PROJECT_ROOT}/_tests/run-tests.sh" "${REPO}/_tests/"
   cp -R "${PROJECT_ROOT}/_tests/framework" "${REPO}/_tests/"
   printf 'on: workflow_dispatch\n' >"${REPO}/_tests/integration/workflows/demo-test.yml"
-  printf 'ignored.txt\n' >"${REPO}/.gitignore"
+  printf 'ignored.txt\nkept.txt\nstaged.txt\n' >"${REPO}/.gitignore"
   printf 'committed\n' >"${REPO}/edited.txt"
   printf 'committed\n' >"${REPO}/deleted.txt"
+  printf 'committed\n' >"${REPO}/kept.txt"
   git -C "$REPO" init -q
   git -C "$REPO" add .gitignore _tests edited.txt deleted.txt
+  git -C "$REPO" add -f kept.txt
   git -C "$REPO" -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m base
   git -C "$REPO" remote add origin https://github.com/example/demo.git
+  git -C "$REPO" config url.https://ci:s3cr3t@github.com/example/.insteadOf https://github.com/example/
+  mkdir -p "${REPO}/.git/info"
+  printf 'excluded.txt\n' >>"${REPO}/.git/info/exclude"
+  printf 'local.txt\n' >"${REPORTS_TMP}/local-excludes"
+  git -C "$REPO" config core.excludesFile "${REPORTS_TMP}/local-excludes"
   printf 'edited\n' >"${REPO}/edited.txt"
+  printf 'edited\n' >"${REPO}/kept.txt"
   rm "${REPO}/deleted.txt"
   printf 'untracked\n' >"${REPO}/untracked.txt"
   printf 'ignored\n' >"${REPO}/ignored.txt"
+  printf 's3cr3t\n' >"${REPO}/excluded.txt"
+  printf 's3cr3t\n' >"${REPO}/local.txt"
+  printf 'staged\n' >"${REPO}/staged.txt"
+  git -C "$REPO" add -f staged.txt
+  # ACT_STOP has the stub stop the run while act runs, as an interrupt would.
   cat >"${REPORTS_TMP}/bin/act" <<'STUB'
 #!/bin/sh
+# A job's container has none of the host's git variables.
+for name in $(git rev-parse --local-env-vars); do unset "$name"; done
 while [ $# -gt 0 ]; do
-  case $1 in -C) dir=$2 ;; -W) workflow=$2 ;; esac
+  case $1 in -C) dir=$2 ;; -W) workflow=$2 ;; --artifact-server-path) artifacts=$2 ;; esac
   shift
 done
 printf '%s\n' "$dir" >"${ACT_SEEN}.dir"
+printf '%s\n' "$artifacts" >"${ACT_SEEN}.artifacts"
+if [ -n "${ACT_STOP:-}" ]; then
+  kill -TERM "$PPID"
+  exit 1
+fi
 case $workflow in "$dir"/*) where=clone ;; *) where=elsewhere ;; esac
 job="${ACT_SEEN}.job"
 mkdir -p "$job"
@@ -147,6 +177,8 @@ mkdir -p "$job"
   printf 'origin=%s\n' "$(git -C "$job" remote get-url origin 2>&1)"
   printf 'files=%s\n' "$(cd "$job" && LC_ALL=C ls -A | paste -s -d ' ' -)"
   printf 'edited=%s\n' "$(cat "$job/edited.txt")"
+  printf 'kept=%s\n' "$(cat "$job/kept.txt")"
+  printf 'token=%s\n' "$(cd "$job" && grep -rl s3cr3t . | LC_ALL=C sort | paste -s -d ' ' -)"
 } >"$ACT_SEEN"
 STUB
   chmod +x "${REPORTS_TMP}/bin/act"
@@ -162,6 +194,7 @@ run_in_repo() { bash "${REPO}/_tests/run-tests.sh" -t integration --no-coverage 
 # What the runner must leave as it was: the edits, the index and the refs, a stash's included.
 repo_state() {
   git -C "$REPO" status --porcelain
+  git -C "$REPO" ls-files --stage
   git -C "$REPO" for-each-ref --format='%(refname) %(objectname)'
 }
 
@@ -173,22 +206,43 @@ detach_repo() {
   git -C "$REPO" branch -q -D "$branch"
 }
 
+# A git hook that runs the tests hands them the index git is writing.
+hook_index() { export GIT_INDEX_FILE="${REPO}/.git/index"; }
+
+Describe "from each checkout"
 Parameters
 "a branch" :
 "a detached HEAD with no branch" detach_repo
+"a git hook that names the index" hook_index
 End
 
-It "holds the working tree of $1 as one commit on a branch, and leaves the repository as it was"
+It "holds the working tree as one commit on a branch, from $1, and leaves the repository as it was"
 "$2"
 state_before=$(repo_state)
 seen=$(printf '%s\n' workflow=clone branch=working-tree status= log='The working tree,base' \
-  origin=https://github.com/example/demo.git 'files=.git .gitignore _tests edited.txt untracked.txt' edited=edited)
+  origin=https://github.com/example/demo.git 'files=.git .gitignore _tests edited.txt kept.txt staged.txt untracked.txt' \
+  edited=edited kept=edited token=)
 When call run_in_repo
 The status should be success
 The output should include "Integration tests passed: demo"
 The contents of file "$ACT_SEEN" should equal "$seen"
 The result of function repo_state should equal "$state_before"
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
+The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
+The path "$TEMP_DIR" should be directory
+End
+End
+
+# The subshell's stderr takes bash's report of the run's end by the signal; the run's own output
+# goes to stdout.
+stopped_run() { (ACT_STOP=1 run_in_repo) 2>/dev/null; }
+
+It "removes the clone and the artifacts when the run is stopped while act runs"
+When call stopped_run
+The status should equal 143
+The output should include "Running integration test workflow for: demo"
+The path "$(cat "${ACT_SEEN}.dir")" should not be exist
+The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
 The path "$TEMP_DIR" should be directory
 End
 End
