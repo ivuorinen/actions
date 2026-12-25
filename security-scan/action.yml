@@ -60,9 +60,10 @@ inputs:
   jactionlint-profile:
     description: >-
       jactionlint rule profile: correctness runs the checks of actionlint, default adds jactionlint's other rules, most
-      of them security and policy rules. Overrides a profile in the jactionlint or actionlint config file. Either way,
-      jactionlint runs without its shellcheck and pyflakes integrations, so it does not check the shell or Python
-      scripts of run: steps
+      of them security and policy rules. Overrides a profile in the config file, the first of .github/arbitre.yaml,
+      arbitre.yml, jactionlint.yaml, jactionlint.yml, actionlint.yaml and actionlint.yml, as arbitre, jactionlint's
+      name since v3, looks for them. Either way, jactionlint runs without its shellcheck and pyflakes integrations, so
+      it does not check the shell or Python scripts of run: steps
     required: false
     default: 'correctness'
   token:
@@ -191,13 +192,14 @@ runs:
 
         configs=$(mktemp -d "${RUNNER_TEMP}/security-scan-configs.XXXXXX")
         # pick_jactionlint_config DIR: the jactionlint config in DIR, the first regular file of the names
-        # jactionlint looks for, never a symlink; an empty one when DIR has none. jactionlint runs on
-        # a copy of the workflows outside any repository, so the only config it starts from is the
-        # one named here, never one it would find by itself in the checkout or a user-global one on
-        # the runner, and it also reads the files that config's extends names.
+        # arbitre, as jactionlint is called since v3, looks for, never a symlink; an empty one when DIR
+        # has none. jactionlint runs on a copy of the workflows outside any repository, so the only
+        # config it starts from is the one named here, never one it would find by itself in the
+        # checkout or a user-global one on the runner, and it also reads the files that config's
+        # extends names.
         pick_jactionlint_config() {
           if [ ! -L "$1/.github" ]; then
-            for name in jactionlint.yaml jactionlint.yml actionlint.yaml actionlint.yml; do
+            for name in arbitre.yaml arbitre.yml jactionlint.yaml jactionlint.yml actionlint.yaml actionlint.yml; do
               if [ -f "$1/.github/${name}" ] && [ ! -L "$1/.github/${name}" ]; then
                 printf '%s\n' "$1/.github/${name}"
                 return 0

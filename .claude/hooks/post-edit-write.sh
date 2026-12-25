@@ -46,12 +46,12 @@ case "$FILE_PATH" in
   ;;
 esac
 
-# Run jactionlint, which checks action metadata, and action-validator on action.yml files
+# Run arbitre, which checks action metadata, and action-validator on action.yml files
 case "$FILE_PATH" in
 */action.yml)
-  if command -v jactionlint >/dev/null 2>&1; then
+  if command -v arbitre >/dev/null 2>&1; then
     # As the pre-commit hook runs it: shellcheck off, and -- before the path.
-    jactionlint --shellcheck= -- "$FILE_PATH" 2>&1 || true
+    arbitre --shellcheck= -- "$FILE_PATH" 2>&1 || true
   fi
   if command -v action-validator >/dev/null 2>&1; then
     action-validator "$FILE_PATH" 2>&1 || true

@@ -23,7 +23,7 @@ Check each action.yml file for these violations:
    still gets the job token; the description ends with "Defaults to the workflow token."
 10. Fallbacks provided for tools not on all runners
 
-Run `jactionlint`, which checks action metadata, on each file. Report violations with file path, line, and fix
+Run `arbitre`, which checks action metadata, on each file. Report violations with file path, line, and fix
 suggestion.
 
 The published actions are the top-level directories; `_tests/fixtures` and the like are not actions:
@@ -35,7 +35,7 @@ ls ./*/action.yml
 For each file, read it and check against all 10 rules. Then run:
 
 ```bash
-jactionlint --shellcheck= -- <file>
+arbitre --shellcheck= -- <file>
 ```
 
 Output a summary table of violations found, grouped by action.

@@ -1,0 +1,7 @@
+# arbitre config for this repository's workflows and action metadata, read by the pre-commit hook's
+# arbitre and by security-scan's jactionlint, arbitre's name before v3. correctness runs the checks
+# of actionlint, which arbitre forks; default would add arbitre's other rules, most of them security
+# and policy rules.
+profile: correctness
+self-hosted-runner:
+  labels: []

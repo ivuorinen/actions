@@ -9,14 +9,15 @@ on:
     # The actions and the workflows the scan lints, the configs it reads (trivy.yaml and the ignore file it
     # names among them), and the files whose dependencies its Trivy checks: the npm manifests and locks,
     # uv.lock, and the actions' requirements.lock.txt, which trivy.yaml makes it read. A pull request that
-    # only bumps one is scanned too. One glob covers every config name jactionlint takes (jactionlint.yaml,
-    # jactionlint.yml, actionlint.yaml, actionlint.yml): a filter must match a file that exists, which
-    # action-validator checks.
+    # only bumps one is scanned too. The lint config's glob covers arbitre.yaml and arbitre.yml, the names
+    # arbitre, as jactionlint is called since v3, takes first, and this repository's config has one. A filter
+    # must match a file that exists, which action-validator checks, so no filter names the older
+    # jactionlint.y*ml and actionlint.y*ml that security-scan also reads.
     paths:
       - '**/action.yml'
       - 'security-scan/**'
       - '.github/workflows/**'
-      - '.github/*actionlint.y*ml'
+      - '.github/arbitre.y*ml'
       - '.gitleaks.toml'
       - 'trivy.yaml'
       - '.trivyignore.yaml'
@@ -29,7 +30,7 @@ on:
       - '**/action.yml'
       - 'security-scan/**'
       - '.github/workflows/**'
-      - '.github/*actionlint.y*ml'
+      - '.github/arbitre.y*ml'
       - '.gitleaks.toml'
       - 'trivy.yaml'
       - '.trivyignore.yaml'

@@ -299,7 +299,8 @@ The status should be success
 Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [base]}"
 End
 
-# jactionlint's own order: .github/jactionlint.yaml, jactionlint.yml, actionlint.yaml, actionlint.yml.
+# The order of arbitre, as jactionlint is called since v3: .github/arbitre.yaml, arbitre.yml, jactionlint.yaml,
+# jactionlint.yml, actionlint.yaml, actionlint.yml.
 It "takes the base commit's jactionlint config before its actionlint config on $1"
 base_file .github/actionlint.yaml "self-hosted-runner: {labels: [actionlint]}"
 base_file .github/jactionlint.yml "self-hosted-runner: {labels: [jactionlint]}"
@@ -443,9 +444,12 @@ Assert expect_output jactionlint_config "${PWD}/.github/jactionlint.yaml"
 Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [jactionlint]}"
 End
 
-# jactionlint's order: .github/jactionlint.yaml, jactionlint.yml, actionlint.yaml, actionlint.yml.
+# The order of arbitre, as jactionlint is called since v3: .github/arbitre.yaml, arbitre.yml, jactionlint.yaml,
+# jactionlint.yml, actionlint.yaml, actionlint.yml.
 Describe "the config name jactionlint takes first"
 Parameters
+arbitre.yaml arbitre.yml
+arbitre.yml jactionlint.yaml
 jactionlint.yaml jactionlint.yml
 actionlint.yaml actionlint.yml
 End

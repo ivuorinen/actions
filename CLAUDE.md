@@ -34,7 +34,7 @@ You are the coding agent that maintains ivuorinen/actions, a monorepo of reusabl
 
 **Auto-formatting**: PostToolUse hooks auto-format files on
 Edit/Write (ruff for .py, shfmt for .sh, prettier for
-.yml/.yaml/.json/.md, jactionlint + action-validator for action.yml)
+.yml/.yaml/.json/.md, arbitre + action-validator for action.yml)
 
 **Blocked edits** (PreToolUse):
 
@@ -134,8 +134,8 @@ Repository (release-monthly, sync-labels, stale, compress-images, codeql-analysi
 
 Use `make lint` (not direct calls). Runs: markdownlint-cli2, yaml-lint, shellcheck, ruff, pyright, action-validator,
 editorconfig-checker; each fails the target on a finding.
-`make format` runs prettier, which also formats markdown tables; jactionlint runs in pre-commit, with the profile in
-`.github/jactionlint.yaml`.
+`make format` runs prettier, which also formats markdown tables; arbitre, called jactionlint before v3, runs in
+pre-commit, with the profile in `.github/arbitre.yaml`.
 
 ### Tests
 
