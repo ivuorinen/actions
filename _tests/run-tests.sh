@@ -420,6 +420,24 @@ run_unit_tests() {
   return 0
 }
 
+# tracked_in_working_tree REPO: the paths REPO's index tracks, each NUL-terminated, but for those
+# git status counts deleted: a missing file, one under what is now a symbolic link, and one a
+# directory has replaced, whose new files are untracked. update-index refuses the last two.
+# diff-files names them in the index's order, as ls-files lists the index, so one pass over both
+# drops each.
+tracked_in_working_tree() (
+  local path deleted=
+  exec 3< <(git -C "$1" diff-files -z --name-only --diff-filter=D)
+  IFS= read -r -d '' deleted <&3 || deleted=
+  git -C "$1" ls-files -z --cached | while IFS= read -r -d '' path; do
+    if [[ $path == "$deleted" ]]; then
+      IFS= read -r -d '' deleted <&3 || deleted=
+    else
+      printf '%s\0' "$path"
+    fi
+  done
+)
+
 # act copies the directory it runs over into each job, uncommitted edits and all, and a fix mode's
 # commit step commits every changed tracked file it finds there, then pushes. So the workflows run
 # over a clone in the new directory $1 instead: HEAD's commit alone, as CI's shallow checkout
@@ -440,7 +458,7 @@ snapshot_working_tree() (
   # none of them is copied into the clone. A deleted file stays out, and so does an untracked
   # repository inside it, which git would add only as a link to that repository's commit. act
   # copies a tracked file into a job even where an ignore rule matches it.
-  git -C "$repo_root" ls-files -z --cached --others --exclude-standard |
+  { git -C "$repo_root" ls-files -z --others --exclude-standard && tracked_in_working_tree "$repo_root"; } |
     git -C "$snapshot" --work-tree="$repo_root" update-index --add --remove -z --stdin || return 1
   tree="$(git -C "$snapshot" write-tree)" || return 1
   # commit-tree runs no hooks, and the commit, which nobody keeps, is not signed.
@@ -453,7 +471,10 @@ snapshot_working_tree() (
   git -C "$snapshot" checkout --quiet --force -B working-tree "$commit" || return 1
   # act names the repository from the origin remote's URL, which in the clone is a path. The URL
   # goes in as git resolves it, an insteadOf rule applied, without the user or password it can
-  # carry, which a rule can add too: a job can read the clone's config.
+  # carry, which a rule can add too: a job can read the clone's config. --verbose traces each
+  # command with the values it expands, so the trace stops before the URL is read; the subshell
+  # leaves the rest of the run traced.
+  set +x
   if origin="$(git -C "$repo_root" remote get-url origin 2>/dev/null)"; then
     if [[ $origin =~ ^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@(.*)$ ]]; then
       origin="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"

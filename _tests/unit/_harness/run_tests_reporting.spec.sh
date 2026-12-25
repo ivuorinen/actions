@@ -119,11 +119,12 @@ clear_git_env() {
 
 # The repository has a tracked file an ignore rule matches, a file added past one, excludes of its
 # own that a clone has no copy of, and a rule that puts a token in the origin URL git resolves.
-# s3cr3t stands for anything none of them may let into a job.
+# s3cr3t stands for anything none of them may let into a job. A directory has replaced one of its
+# tracked files, and a symbolic link one of its tracked directories.
 setup_repo() {
   clear_git_env
   REPO="${REPORTS_TMP}/repo"
-  mkdir -p "${REPO}/_tests/unit" "${REPO}/_tests/integration/workflows" "${REPORTS_TMP}/bin"
+  mkdir -p "${REPO}/_tests/unit" "${REPO}/_tests/integration/workflows" "${REPORTS_TMP}/bin" "${REPO}/linked"
   cp "${PROJECT_ROOT}/_tests/run-tests.sh" "${REPO}/_tests/"
   cp -R "${PROJECT_ROOT}/_tests/framework" "${REPO}/_tests/"
   printf 'on: workflow_dispatch\n' >"${REPO}/_tests/integration/workflows/demo-test.yml"
@@ -131,8 +132,10 @@ setup_repo() {
   printf 'committed\n' >"${REPO}/edited.txt"
   printf 'committed\n' >"${REPO}/deleted.txt"
   printf 'committed\n' >"${REPO}/kept.txt"
+  printf 'committed\n' >"${REPO}/moved.txt"
+  printf 'committed\n' >"${REPO}/linked/a.txt"
   git -C "$REPO" init -q
-  git -C "$REPO" add .gitignore _tests edited.txt deleted.txt
+  git -C "$REPO" add .gitignore _tests edited.txt deleted.txt moved.txt linked
   git -C "$REPO" add -f kept.txt
   git -C "$REPO" -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m base
   git -C "$REPO" remote add origin https://github.com/example/demo.git
@@ -143,7 +146,11 @@ setup_repo() {
   git -C "$REPO" config core.excludesFile "${REPORTS_TMP}/local-excludes"
   printf 'edited\n' >"${REPO}/edited.txt"
   printf 'edited\n' >"${REPO}/kept.txt"
-  rm "${REPO}/deleted.txt"
+  rm "${REPO}/deleted.txt" "${REPO}/moved.txt"
+  mkdir "${REPO}/moved.txt"
+  printf 'moved\n' >"${REPO}/moved.txt/child.txt"
+  rm -r "${REPO}/linked"
+  ln -s elsewhere "${REPO}/linked"
   printf 'untracked\n' >"${REPO}/untracked.txt"
   printf 'ignored\n' >"${REPO}/ignored.txt"
   printf 's3cr3t\n' >"${REPO}/excluded.txt"
@@ -178,6 +185,8 @@ mkdir -p "$job"
   printf 'files=%s\n' "$(cd "$job" && LC_ALL=C ls -A | paste -s -d ' ' -)"
   printf 'edited=%s\n' "$(cat "$job/edited.txt")"
   printf 'kept=%s\n' "$(cat "$job/kept.txt")"
+  printf 'moved=%s\n' "$(cat "$job/moved.txt/child.txt")"
+  printf 'linked=%s\n' "$(readlink "$job/linked")"
   printf 'token=%s\n' "$(cd "$job" && grep -rl s3cr3t . | LC_ALL=C sort | paste -s -d ' ' -)"
 } >"$ACT_SEEN"
 STUB
@@ -220,8 +229,9 @@ It "holds the working tree as one commit on a branch, from $1, and leaves the re
 "$2"
 state_before=$(repo_state)
 seen=$(printf '%s\n' workflow=clone branch=working-tree status= log='The working tree,base' \
-  origin=https://github.com/example/demo.git 'files=.git .gitignore _tests edited.txt kept.txt staged.txt untracked.txt' \
-  edited=edited kept=edited token=)
+  origin=https://github.com/example/demo.git \
+  'files=.git .gitignore _tests edited.txt kept.txt linked moved.txt staged.txt untracked.txt' \
+  edited=edited kept=edited moved=moved linked=elsewhere token=)
 When call run_in_repo
 The status should be success
 The output should include "Integration tests passed: demo"
@@ -244,6 +254,17 @@ The output should include "Running integration test workflow for: demo"
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
 The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
 The path "$TEMP_DIR" should be directory
+End
+
+# --verbose traces the run, the clone's commands among them, but not the origin URL git resolves.
+verbose_run() { bash "${REPO}/_tests/run-tests.sh" -v -t integration --no-coverage demo 2>&1; }
+
+It "traces no password of the origin URL with --verbose"
+When call verbose_run
+The status should be success
+The output should include "Integration tests passed: demo"
+The output should include "git clone --quiet --no-local --depth 1 --no-checkout"
+The output should not include "s3cr3t"
 End
 End
 
