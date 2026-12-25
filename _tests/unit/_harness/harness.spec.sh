@@ -351,4 +351,75 @@ When call validate_core ""
 The status should be success
 End
 End
+
+# A version manager's shim reads the version files of the directory it starts in, and mise's
+# refuses a .tool-versions naming a version it does not accept, as detected-version's fixtures
+# do. These stand-ins for uv and python3 refuse a .tool-versions that holds "evil" the same way,
+# and otherwise run the tool they stand in for.
+Describe "the harness's Python"
+setup_shims() {
+  WORK=$(mktemp -d "${TEMP_DIR}/harness-python.XXXXXX")
+  mkdir "${WORK}/shims" "${WORK}/workspace"
+  local tool real
+  for tool in uv python3; do
+    real=$(command -v "$tool") || continue
+    printf '#!/bin/sh\nif grep -q evil .tool-versions 2>/dev/null; then\n  echo "shim: invalid version in .tool-versions" >&2\n  exit 1\nfi\nexec %s "$@"\n' \
+      "'${real}'" >"${WORK}/shims/${tool}"
+    chmod +x "${WORK}/shims/${tool}"
+  done
+  printf 'python 3.13$(evil)\n' >"${WORK}/workspace/.tool-versions"
+}
+BeforeEach 'setup_shims'
+AfterEach 'rm -rf "$WORK"'
+
+# in_workspace COMMAND...: COMMAND in the workspace, with the stand-ins first on PATH and no
+# interpreter looked up yet.
+in_workspace() (
+  unset HARNESS_PYTHON
+  cd "${WORK}/workspace" || exit 1
+  PATH="${WORK}/shims:${PATH}"
+  "$@"
+)
+
+workspace_dir() { (cd "${WORK}/workspace" && pwd -P); }
+
+It "looks the interpreter up from the project root, and runs it in the caller's directory"
+When call in_workspace _harness_python -c 'import os, yaml; print(os.path.realpath(os.getcwd()))'
+The status should be success
+The output should equal "$(workspace_dir)"
+End
+
+mock_from_workspace() {
+  mock_command tool '*' out
+  cat "${HARNESS_SESSION}/mocks.json"
+  harness_reset
+}
+
+It "records a mock from such a workspace"
+When call in_workspace mock_from_workspace
+The status should be success
+The output should include '"command": "tool"'
+End
+
+It "reads a spec's own checks from such a workspace"
+When call in_workspace sha256_hex .tool-versions
+The status should be success
+The output should match pattern '????????????????????????????????????????????????????????????????'
+End
+
+# An interpreter named before the run started, here one that only fails, is not the harness's.
+source_with_outside_python() (
+  HARNESS_PYTHON=/bin/false
+  export HARNESS_PYTHON
+  # shellcheck source=_tests/framework/harness_wrapper.sh
+  source "${FRAMEWORK_DIR}/harness_wrapper.sh"
+  _harness_python -c 'print("ran")'
+)
+
+It "takes no interpreter from outside the run"
+When call source_with_outside_python
+The status should be success
+The output should equal "ran"
+End
+End
 End

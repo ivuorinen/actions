@@ -252,6 +252,12 @@ The harness runs an action's real `run:` steps with mocked external commands; th
 `_tests/framework/harness_wrapper.sh` lists its functions. It gives each step a PATH of its own, and it cannot seed
 the `steps` context or run a `node` shell, so a spec runs such a step from the script `step_value` prints.
 
+The harness and the spec helpers run Python through `_harness_python`, on the interpreter of the project's
+environment. It is looked up once, from the repository root, and runs in the caller's directory: a version manager's
+shim for uv or python3, such as mise's, reads the version files of the directory it starts in, and a spec's workspace
+can hold fixtures, such as a `.tool-versions` naming a version no manager accepts. A spec that runs Python in such a
+workspace calls `_harness_python` too.
+
 ### Complete Action Validation Example
 
 ```bash

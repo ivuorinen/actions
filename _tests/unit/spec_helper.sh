@@ -34,7 +34,12 @@ _spec_helper_cleanup_tempdir() {
 # file. Its prechecker sources this file too, in a process of its own, and calls only
 # spec_helper_precheck: an EXIT trap set there would replace the prechecker's own, which is how a
 # precheck that fails stops the run, so the precheck removes the TEMP_DIR made there itself.
-spec_helper_loaded() { trap _spec_helper_cleanup_tempdir EXIT; }
+# It also looks up the harness's Python once, which every example inherits; when the lookup
+# fails, each call to the harness tries it again and fails with the error.
+spec_helper_loaded() {
+  trap _spec_helper_cleanup_tempdir EXIT
+  _harness_find_python || :
+}
 # The specs put stand-ins for tools first on PATH, in directories mktemp makes. Where a file made
 # there cannot be run, as on a filesystem mounted noexec, a command lookup passes each stand-in
 # over for the real tool of its name, which can reach the network, so no spec runs.
@@ -325,13 +330,13 @@ validate_input_python() {
   fi
 
   # Run the action's own self-contained validator (generated from the
-  # canonical _validation/ kit). It is pure stdlib, so plain python3 suffices
-  # — no PyYAML/uv needed. Only the exit code matters here (no spec asserts the
+  # canonical _validation/ kit). It is pure stdlib, and runs on the harness's
+  # Python, as every helper here does. Only the exit code matters here (no spec asserts the
   # validator's text), and the generated validate.py prints ::error:: lines on
   # failure, so its output is discarded to keep ShellSpec from warning about
   # unexpected stdout. Use || to capture non-zero exit without tripping set -e.
   local exit_code=0
-  python3 "${PROJECT_ROOT}/${action_type}/validate.py" >/dev/null 2>&1 || exit_code=$?
+  _harness_python "${PROJECT_ROOT}/${action_type}/validate.py" >/dev/null 2>&1 || exit_code=$?
 
   # Clean up target input
   unset "$input_var_name" VALIDATOR_QUIET
@@ -473,7 +478,7 @@ malformed_pins() {
 # sha256_hex [FILE]: the SHA-256 of FILE, or of the standard input, in lowercase hex. Python's,
 # since macOS has shasum but not sha256sum.
 sha256_hex() {
-  python3 -I -c 'import hashlib, pathlib, sys
+  _harness_python -I -c 'import hashlib, pathlib, sys
 data = pathlib.Path(sys.argv[1]).read_bytes() if sys.argv[1:] else sys.stdin.buffer.read()
 print(hashlib.sha256(data).hexdigest())' "$@"
 }

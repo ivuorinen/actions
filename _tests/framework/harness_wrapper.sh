@@ -12,6 +12,7 @@
 #   expect_argv <cmd> <arg>...         -- exact, consecutive argv entries of a mocked call
 #   step_value <action-dir> <step> <path> -- print a field of a step, by name or id, such as its run: script
 #   harness_reset                      -- drop the session's mocks and recorded calls
+#   _harness_python <python-args>...   -- run the Python the harness runs on, which has PyYAML
 #
 # $GITHUB_OUTPUT and $GITHUB_ENV must be set by the spec (shellspec_setup_test_env).
 
@@ -23,19 +24,32 @@ _harness_project_root() {
   echo "${PROJECT_ROOT:?PROJECT_ROOT not set by spec_helper}"
 }
 
-# Invoke Python via uv so PyYAML resolves. Falls back to plain python3 if uv
-# isn't installed (CI images that ship pyyaml system-wide).
-#
-# Preserves the caller's $PWD so action `run:` blocks that rely on CWD
-# (e.g. ansible-lint-fix's `find .`) see the test workspace, not the
-# repo root. `uv run --project <dir>` anchors uv to the project without
-# changing cwd.
+# The Python the harness and the spec helpers run on, which has PyYAML: the interpreter of the
+# project's environment when uv is installed, else the python3 on PATH (CI images that ship
+# pyyaml system-wide). It is looked up from the project root, never from a spec's workspace: a
+# version manager's shim for uv or python3, such as mise's, reads the version files of the
+# directory it starts in, and a workspace holds fixtures such as a .tool-versions naming a
+# version no manager accepts. The lookup runs once in a shell; spec_helper_loaded runs it before
+# the examples, which inherit HARNESS_PYTHON. A value from outside the run is never used.
+unset HARNESS_PYTHON
+_harness_find_python() {
+  [ -z "${HARNESS_PYTHON:-}" ] || return 0
+  HARNESS_PYTHON=$(
+    cd "$(_harness_project_root)" || exit 1
+    if command -v uv >/dev/null 2>&1; then
+      uv run --locked python3 -c 'import sys; print(sys.executable)'
+    else
+      python3 -c 'import sys; print(sys.executable)'
+    fi
+  ) || return 1
+  export HARNESS_PYTHON
+}
+
+# Runs that Python in the caller's $PWD, so action `run:` blocks that rely on CWD
+# (e.g. ansible-lint-fix's `find .`) see the test workspace, not the repo root.
 _harness_python() {
-  if command -v uv >/dev/null 2>&1; then
-    uv run --locked --project "$(_harness_project_root)" python3 "$@"
-  else
-    python3 "$@"
-  fi
+  _harness_find_python || return 1
+  "$HARNESS_PYTHON" "$@"
 }
 
 # Ensures $HARNESS_SESSION is set and exported. Creates a fresh tempdir on
@@ -64,7 +78,7 @@ mock_command() {
   local session="${HARNESS_SESSION}"
   # A fifth argument, even an empty one, is what this mock writes in place of
   # HARNESS_MOCK_WRITES_CONTENT.
-  python3 - "$session" "$cmd" "$glob" "$stdout" "$exit_code" "${@:5}" <<'PY'
+  _harness_python - "$session" "$cmd" "$glob" "$stdout" "$exit_code" "${@:5}" <<'PY'
 import json, sys
 session, cmd, glob, stdout, exit_code = sys.argv[1:6]
 path = f"{session}/mocks.json"
@@ -130,7 +144,7 @@ expect_output() {
 # mock_command matches a space-joined argv, so it cannot tell `--flag "a b"` from
 # `--flag a b`. This compares the entries the mocked command really received.
 expect_argv() {
-  python3 - "${HARNESS_SESSION:?HARNESS_SESSION not set}/calls.jsonl" "$@" <<'PY'
+  _harness_python - "${HARNESS_SESSION:?HARNESS_SESSION not set}/calls.jsonl" "$@" <<'PY'
 import json, sys
 path, cmd, *want = sys.argv[1:]
 with open(path, encoding="utf-8") as f:
@@ -173,4 +187,4 @@ PY
 
 export -f run_step run_all_owned_steps run_retry_step list_unguarded_retry_commands list_retry_steps_without_bash
 export -f mock_command expect_output expect_argv harness_reset step_value
-export -f _harness_py _harness_ensure_session _harness_execute _harness_python _harness_project_root
+export -f _harness_py _harness_ensure_session _harness_execute _harness_find_python _harness_python _harness_project_root
