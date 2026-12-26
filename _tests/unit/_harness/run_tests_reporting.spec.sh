@@ -283,16 +283,34 @@ The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
 The path "$TEMP_DIR" should be directory
 End
 
-# A TEMP_DIR the caller gives can be relative to the directory the run starts in.
-relative_run() { (cd "$REPORTS_TMP" && TEMP_DIR=tmp run_in_repo); }
+# A TEMP_DIR the caller gives can be relative to the directory the run starts in, which cd looks
+# up in a CDPATH the caller exports, printing the directory it finds.
+relative_run() { (cd "$REPORTS_TMP" && CDPATH=. TEMP_DIR=tmp run_in_repo); }
 
-It "gives act the snapshot's workflow when TEMP_DIR is relative"
+It "gives act the snapshot's workflow when TEMP_DIR is relative, with a CDPATH in the environment"
 When call relative_run
 The status should be success
 The output should include "Integration tests passed: demo"
 The contents of file "$ACT_SEEN" should equal "$(seen https://github.com/example/demo.git)"
 The contents of file "${ACT_SEEN}.dir" should start with "${REPORTS_TMP}/tmp/integration."
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
+End
+
+# The index tracks a submodule, a link to another repository's commit.
+add_submodule() {
+  git -C "$REPO" update-index --add --cacheinfo "160000,$(git -C "$REPO" rev-parse HEAD),vendored"
+}
+# The framework's marker is all a run leaves in a TEMP_DIR the caller gave.
+left_in_temp() { ls -A "$TEMP_DIR"; }
+
+It "refuses a repository with a submodule, naming it, before act runs"
+add_submodule
+When call run_in_repo
+The status should be failure
+The output should include "The integration tests take no submodules, and vendored is one"
+The output should include "Cannot snapshot the working tree for act to run over"
+The path "$ACT_SEEN" should not be exist
+The result of function left_in_temp should equal ".framework_initialized"
 End
 
 # --verbose traces the run, the snapshot's commands among them, but not the origin URL git resolves.

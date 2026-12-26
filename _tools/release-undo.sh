@@ -15,6 +15,9 @@ for arg in "$@"; do
   esac
 done
 
+# make runs this as sh _tools/release-undo.sh, and cd looks such a relative directory up in a
+# CDPATH the caller exports and prints the one it finds, which $(...) would take in.
+unset CDPATH
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=_tools/shared.sh
 . "$SCRIPT_DIR/shared.sh"

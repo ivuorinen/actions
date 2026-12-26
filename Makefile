@@ -25,6 +25,9 @@ RESET := $(shell printf '\033[0m')
 # Configuration
 SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
+# cd looks a relative directory up in a CDPATH the caller exports, so a recipe's cd could reach a
+# directory elsewhere of the same name. The recipes get none.
+unexport CDPATH
 
 # Log file with timestamp
 LOG_FILE := update_$(shell date +%Y%m%d_%H%M%S).log

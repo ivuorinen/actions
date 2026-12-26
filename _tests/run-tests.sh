@@ -4,6 +4,11 @@
 
 set -euo pipefail
 
+# cd looks a relative directory up in a CDPATH the caller exports and prints the one it finds,
+# which each $(cd ... && pwd) here would take in with the path pwd prints. Unset, it is not
+# passed to the tests either.
+unset CDPATH
+
 # Script directory and test root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_ROOT="$SCRIPT_DIR"
@@ -425,11 +430,18 @@ run_unit_tests() {
 # update-index refuses one a directory has replaced, whose new files are untracked, and one under
 # what is now a symbolic link. The working tree is tested, not git's view of it: diff-files skips
 # an entry the index marks assume-unchanged or skip-worktree, so it does not name such an entry
-# deleted.
+# deleted. A submodule fails the snapshot, named: its files are in a repository of its own, which
+# the snapshot would hold only as a link to its commit, so they would reach no job.
 tracked_in_working_tree() (
-  local path parent
+  local entry path parent
   cd "$1" || return 1
-  git ls-files -z --cached | while IFS= read -r -d '' path; do
+  # Each entry reads "<mode> <object> <stage><TAB><path>".
+  git ls-files -z --stage | while IFS= read -r -d '' entry; do
+    path=${entry#*$'\t'}
+    if [[ $entry == 160000\ * ]]; then
+      log_error "The integration tests take no submodules, and ${path} is one"
+      return 1
+    fi
     [[ -L $path || -f $path ]] || continue
     parent=$path
     while [[ $parent == */* ]]; do

@@ -4,6 +4,10 @@
 
 set -euo pipefail
 
+# cd looks a relative directory up in a CDPATH the caller exports and prints the one it finds,
+# which $(cd ... && pwd) would take in. ShellSpec loads this file by a relative path.
+unset CDPATH
+
 # Get the project root directory (where .shellspec is located)
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
