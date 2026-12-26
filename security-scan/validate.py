@@ -108,6 +108,11 @@ def _file_path_error(value: str, *, spaces: bool = False) -> str | None:
     return "contains invalid path characters"
 
 
+def check_arbitre_profile(value: str) -> str | None:
+    """Rule profile for arbitre: correctness, or default with its other rules."""
+    return _enum(value, "correctness", "default")
+
+
 def check_boolean(value: str) -> str | None:
     """Boolean flag — exactly ``true`` or ``false``.
 
@@ -151,11 +156,6 @@ def check_github_token(value: str) -> str | None:
     if any(re.fullmatch(pattern, value) for pattern in patterns):
         return None
     return "must be a GitHub token (ghp_/gho_/ghu_/ghs_/ghr_/ghe_/github_pat_)"
-
-
-def check_jactionlint_profile(value: str) -> str | None:
-    """Rule profile for jactionlint: correctness, or default with its other rules."""
-    return _enum(value, "correctness", "default")
 
 
 def check_opaque_token(value: str) -> str | None:
@@ -216,9 +216,10 @@ ACTION = "security-scan"
 
 CHECKS = {
     "actionlint-enabled": check_boolean,
+    "arbitre-profile": check_arbitre_profile,
     "gitleaks-config": check_file_path,
     "gitleaks-license": check_opaque_token,
-    "jactionlint-profile": check_jactionlint_profile,
+    "jactionlint-profile": check_arbitre_profile,
     "token": check_github_token,
     "trivy-scanners": check_scanner_list,
     "trivy-severity": check_severity_enum,

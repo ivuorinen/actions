@@ -28,6 +28,10 @@
 .env.local
 .env.production.local
 .env.test.local
+# act's secret, variable and input files, which it reads from the directory it runs in
+.secrets
+.vars
+.input
 .eslintcache
 .fusebox/
 .idea/**/aws.xml

@@ -200,7 +200,7 @@ success 0 4 update "## ✅ Action Security: cleared" "The scan of this pull requ
 success 00 0 update "## ✅ Action Security: cleared" "found no critical findings, out of 0 in all."
 failure 3 7 create "## 🚨 Action Security: critical findings" "The scan of this pull request at abc1234 found 3 critical findings, out of 7 in all."
 failure 2 "" create "## 🚨 Action Security: critical findings" "found at least 2 critical findings. Not every scanner left a report, so there is no total."
-failure 0 5 create "## ❌ Action Security: the scan failed" "found no critical findings, out of 5 in all, but failed on another check, such as a jactionlint finding."
+failure 0 5 create "## ❌ Action Security: the scan failed" "found no critical findings, out of 5 in all, but failed on another check, such as an arbitre finding."
 failure 0 0 create "## ❌ Action Security: the scan failed" "found no critical findings, out of 0 in all, but failed on another check"
 failure "" "" create "## ⚠️ Action Security: the scan did not finish" "The scan step's result: failure."
 success "" "" create "## ⚠️ Action Security: the scan did not finish" "The scan step's result: success."

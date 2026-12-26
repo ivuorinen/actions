@@ -34,7 +34,7 @@ You are the coding agent that maintains ivuorinen/actions, a monorepo of reusabl
 
 **Auto-formatting**: PostToolUse hooks auto-format files on
 Edit/Write (ruff for .py, shfmt for .sh, prettier for
-.yml/.yaml/.json/.md, jactionlint + action-validator for action.yml)
+.yml/.yaml/.json/.md, arbitre + action-validator for action.yml)
 
 **Blocked edits** (PreToolUse):
 
@@ -134,8 +134,8 @@ Repository (release-monthly, sync-labels, stale, compress-images, codeql-analysi
 
 Use `make lint` (not direct calls). Runs: markdownlint-cli2, yaml-lint, shellcheck, ruff, pyright, action-validator,
 editorconfig-checker; each fails the target on a finding.
-`make format` runs prettier, which also formats markdown tables; jactionlint runs in pre-commit, with the profile in
-`.github/jactionlint.yaml`.
+`make format` runs prettier, which also formats markdown tables; arbitre runs in pre-commit, with the profile in
+`.github/arbitre.yaml`.
 
 ### Tests
 
@@ -191,7 +191,7 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - A repository's Node dependencies, which an action installs only for a tool to read, install with no lifecycle
   scripts, hooks or builds through `install_node_dependencies.sh`, the same file in pr-lint, eslint-lint and
   prettier-lint
-- A release binary an action downloads, such as security-scan's Gitleaks, Trivy and jactionlint, docker-build's Trivy
+- A release binary an action downloads, such as security-scan's Gitleaks, Trivy and arbitre, docker-build's Trivy
   or the Bun of the actions that install with Bun, has its version in a `*_VERSION` env entry with a Renovate comment.
   The action's `install_tool.py`, the same file in each action, installs it only when the archive matches the digest in
   the action's `tools.sha256`. terraform-lint-fix has the versions and digests of Terraform and TFLint in its

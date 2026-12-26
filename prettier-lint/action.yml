@@ -59,9 +59,9 @@ inputs:
   plugins:
     description: >-
       Comma-separated list of Prettier plugins to install (name or name@version; separate entries with commas only).
-      Installed without running lifecycle scripts and without changing package.json or the lockfile. The package
-      manager may also install Prettier itself as the plugins' peer dependency, at a version no lockfile holds, and
-      the action then runs that copy.
+      Installed without running lifecycle scripts, under pnpm without the repository's pnpmfile hooks, and without
+      changing package.json or the lockfile. The package manager may also install Prettier itself as the plugins'
+      peer dependency, at a version no lockfile holds, and the action then runs that copy.
     required: false
     default: ''
   token:
@@ -316,7 +316,9 @@ runs:
         case "$PACKAGE_MANAGER" in
           "pnpm")
             command -v pnpm >/dev/null 2>&1 || { echo "::error::pnpm is required to install the plugins"; exit 1; }
-            pnpm add -D --ignore-scripts "$@"
+            # --ignore-pnpmfile: the repository's pnpmfile hooks, whose readPackage can rewrite the
+            # plugins' manifests, do not run, as in install_node_dependencies.sh.
+            pnpm add -D --ignore-scripts --ignore-pnpmfile "$@"
             ;;
           "yarn")
             command -v yarn >/dev/null 2>&1 || { echo "::error::yarn is required to install the plugins"; exit 1; }
@@ -454,6 +456,18 @@ runs:
               set -- npx --no-install prettier
               ;;
           esac
+          # A copy that is not installed, or that cannot start, fails here rather than in the
+          # check or fix step: npx exits with status 1 and no [error] line when it cannot run a
+          # package, which the check step reads as unformatted files, so with fail-on-error off a
+          # run that checked nothing would pass. Where npx or pnpm finds a global install instead,
+          # as the comment on owns says they do, that copy runs, and its version is the one
+          # printed. Yarn 1 prints lines of its own around the output, so only the line that starts
+          # with the version is kept. This runs code the repository chose: its copy of Prettier, or
+          # under Yarn 1 Plug'n'Play its prettier script, and that code can print any workflow
+          # command.
+          version=$("$@" --version) || { echo "::error::the repository's Prettier does not run: $*"; exit 1; }
+          version=$(printf '%s\n' "$version" | grep -E '^v?[0-9]' | head -n 1)
+          printf "Running the repository's Prettier %s through %s\n" "$version" "$*"
         else
           set --
         fi

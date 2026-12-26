@@ -123,30 +123,68 @@ End
 
 ### Integration Test Example
 
+`./_tests/run-tests.sh -t integration` runs `_tests/integration/workflows/<action>-test.yml` for each action that
+has one, under act as a `workflow_dispatch` event, and counts the actions without one as skipped. act runs over a
+snapshot, a repository of its own whose one commit, with no parent, holds the working tree: each file the index
+tracks that the working tree still holds, with its edits, an assume-unchanged or skip-worktree one's included, and
+each untracked file no ignore rule of the repository hides. So a fix mode's commit step finds none of a developer's
+edits to commit, and the repository's history, git config, excludes, stashes and other branches stay out of the jobs,
+so a file the working tree no longer has reaches no job, as does a user or password in an origin URL with a `://`.
+act runs with an empty `GITHUB_TOKEN`, empty env, secret, variable and input files, and no Docker socket in the job
+containers, so a workflow can call fix modes with no token to push with, and a developer's gh token, `.env`,
+`.secrets`, `.vars`, `.input` and Docker daemon stay out of it. The snapshot and the artifacts go in a directory
+under `TEMP_DIR`, which may be relative, that the run removes when it exits, an interrupted run included.
+Some things need to be known when writing one:
+
+- act runs a checkout by copying that snapshot over the workspace, at the workflow's own checkout and at each action's.
+  A commit made in the workspace before a `uses:` is gone after it; a new untracked directory stays.
+- A project to lint is a git repository of its own inside the checkout (`git -C project init`), so a fix mode counts
+  the files it changed there, and the commit step, which works on the checkout, finds nothing to commit.
+- A step that commits, such as a fix mode's commit step, runs git fetch, which leaves git maintenance repacking the
+  checkout in the background. The next checkout's copy then fails on a pack the repack has removed, so the action
+  call that reaches such a step is the last one in its job.
+- Without a token, upload-sarif fails, so a check that would upload a SARIF report uses another report format.
+- A job's container has no Docker socket, so no step in it can run docker.
+- The step that checks the results sources `_tests/integration/expect.sh`: `expect NAME GOT WANTED` reports each value
+  that differs as an `::error::`, its values encoded so that one of several lines stays in the annotation, and
+  `expectations_met` ends the step, failing it when one did.
+
 ```yaml
+---
 # _tests/integration/workflows/my-action-test.yml
-name: Test my-action Integration
-on: workflow_dispatch
+name: Integration Test - My Action
+on:
+  workflow_dispatch:
+
+permissions: {}
 
 jobs:
-  test:
+  test-my-action:
+    name: Run my-action on a known input
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Test action locally
-        id: test-local
+      - name: Run my-action
+        id: run
         uses: ./my-action
         with:
           required-input: 'test-value'
 
-      - name: Validate outputs
+      - name: Verify the results
+        shell: sh
         env:
-          RESULT: ${{ steps.test-local.outputs.result }}
+          RESULT: ${{ steps.run.outputs.result }}
         run: |
           set -eu
-          echo "Output: $RESULT"
-          [[ -n "$RESULT" ]] || exit 1
+          . ./_tests/integration/expect.sh
+          expect "result" "$RESULT" "expected"
+          expectations_met
 ```
 
 ## 🛠️ Testing Functions
@@ -215,6 +253,12 @@ get_action_name "action.yml"             # Get action name
 The harness runs an action's real `run:` steps with mocked external commands; the header of
 `_tests/framework/harness_wrapper.sh` lists its functions. It gives each step a PATH of its own, and it cannot seed
 the `steps` context or run a `node` shell, so a spec runs such a step from the script `step_value` prints.
+
+The harness and the spec helpers run Python through `_harness_python`, on the interpreter of the project's
+environment. It is looked up once, from the repository root, and runs in the caller's directory: a version manager's
+shim for uv or python3, such as mise's, reads the version files of the directory it starts in, and a spec's workspace
+can hold fixtures, such as a `.tool-versions` naming a version no manager accepts. A spec that runs Python in such a
+workspace calls `_harness_python` too.
 
 ### Complete Action Validation Example
 
@@ -370,7 +414,7 @@ End
 ./_tests/run-tests.sh                           # All tests, all actions
 ./_tests/run-tests.sh -t unit                   # Unit tests only
 ./_tests/run-tests.sh -a go-build               # Specific action
-./_tests/run-tests.sh -t integration docker-build  # Integration tests for docker-build
+./_tests/run-tests.sh -t integration eslint-lint  # Integration tests for eslint-lint
 ./_tests/run-tests.sh --format json --coverage  # JSON output with coverage
 ```
 

@@ -1,7 +1,7 @@
 """Report the run: blocks of actions and workflows that leave a variable open to word splitting.
 
 Nothing else runs shellcheck over these blocks: `make lint-shell` reads *.sh files, and the
-jactionlint pre-commit hook runs with its shellcheck integration off. The sh and bash scripts
+arbitre pre-commit hook runs with its shellcheck integration off. The sh and bash scripts
 come from _tests/shared/shell_scripts.py, which reads the shell each step runs: its own, its
 job's or workflow's defaults.run.shell, its container's, or its runner's, and the scripts
 nick-fields/retry runs. Lines between `set -f` and `set +f` are exempt from the word-splitting

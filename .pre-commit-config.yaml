@@ -111,11 +111,11 @@ repos:
         language: system
         entry: action-validator --
         files: '(^\.github/workflows/.*\.ya?ml$|.*/action\.ya?ml$)'
-      # The jactionlint on PATH, with the profile in .github/jactionlint.yaml, on the files jactionlint's own
-      # hooks take. Those hooks clone jdx/jactionlint, whose mise.toml a mise-managed git refuses to read.
-      - id: jactionlint
-        name: jactionlint
+      # The arbitre on PATH, with the profile in .github/arbitre.yaml, on the files of the local hook arbitre's
+      # documentation gives. arbitre publishes no pre-commit hooks since v3.
+      - id: arbitre
+        name: arbitre
         language: system
-        entry: jactionlint --shellcheck= --
+        entry: arbitre --shellcheck= --
         types: [yaml]
         files: '^(\.github/workflows/|\.github/dependabot\.ya?ml$|(.*/)?action\.ya?ml$)'

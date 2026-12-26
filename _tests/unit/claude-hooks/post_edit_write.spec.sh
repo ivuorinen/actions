@@ -72,29 +72,29 @@ End
 
 Context "when action-validator is not available"
 It "skips action-validator gracefully without error"
-# PATH holds jq and a stub jactionlint but no action-validator; the stub's output shows the
+# PATH holds jq and a stub arbitre but no action-validator; the stub's output shows the
 # hook reached its action.yml checks.
-When call run_hook_on_path "$(path_with jactionlint)" "$(make_input "/myaction/action.yml")"
+When call run_hook_on_path "$(path_with arbitre)" "$(make_input "/myaction/action.yml")"
 The status should be success
-The output should include "jactionlint called"
+The output should include "arbitre called"
 The output should not include "action-validator"
 The output should not include "not found"
 End
 End
 
-Context "when jactionlint is also available"
-It "calls both jactionlint and action-validator on action.yml"
+Context "when arbitre is also available"
+It "calls both arbitre and action-validator on action.yml"
 TMPBIN=$(mktemp -d)
-printf '#!/bin/sh\nprintf "jactionlint called: %%s\n" "$1" >&2\n' >"$TMPBIN/jactionlint"
+printf '#!/bin/sh\nprintf "arbitre called: %%s\n" "$1" >&2\n' >"$TMPBIN/arbitre"
 printf '#!/bin/sh\nprintf "action-validator called: %%s\n" "$1" >&2\n' >"$TMPBIN/action-validator"
-chmod +x "$TMPBIN/jactionlint" "$TMPBIN/action-validator"
+chmod +x "$TMPBIN/arbitre" "$TMPBIN/action-validator"
 
 input=$(make_input "/myaction/action.yml")
 result=$(PATH="$TMPBIN:$PATH" sh "$HOOK" <<<"$input" 2>&1)
 rm -rf "$TMPBIN"
 
 When call printf '%s\n' "$result"
-The output should include "jactionlint called"
+The output should include "arbitre called"
 The output should include "action-validator called"
 End
 End
@@ -103,9 +103,9 @@ Context "when action-validator returns a non-zero exit code"
 It "continues without failing (uses || true)"
 TMPBIN=$(mktemp -d)
 printf '#!/bin/sh\nprintf "validation error\n" >&2\nexit 1\n' >"$TMPBIN/action-validator"
-# A stub jactionlint keeps the real one from reporting on a file that does not exist.
-printf '#!/bin/sh\nexit 0\n' >"$TMPBIN/jactionlint"
-chmod +x "$TMPBIN/action-validator" "$TMPBIN/jactionlint"
+# A stub arbitre keeps the real one from reporting on a file that does not exist.
+printf '#!/bin/sh\nexit 0\n' >"$TMPBIN/arbitre"
+chmod +x "$TMPBIN/action-validator" "$TMPBIN/arbitre"
 
 input=$(make_input "/myaction/action.yml")
 PATH="$TMPBIN:$PATH" sh "$HOOK" <<<"$input" >/dev/null 2>&1
@@ -230,30 +230,30 @@ The output should equal ""
 End
 End
 
-Describe "jactionlint is called for action.yml files"
+Describe "arbitre is called for action.yml files"
 
-Context "when jactionlint is available"
-It "calls jactionlint on action.yml"
+Context "when arbitre is available"
+It "calls arbitre on action.yml"
 TMPBIN=$(mktemp -d)
-printf '#!/bin/sh\nprintf "jactionlint called: %%s\n" "$1" >&2\n' >"$TMPBIN/jactionlint"
-chmod +x "$TMPBIN/jactionlint"
+printf '#!/bin/sh\nprintf "arbitre called: %%s\n" "$1" >&2\n' >"$TMPBIN/arbitre"
+chmod +x "$TMPBIN/arbitre"
 
 input=$(make_input "/myaction/action.yml")
 result=$(PATH="$TMPBIN:$PATH" sh "$HOOK" <<<"$input" 2>&1)
 rm -rf "$TMPBIN"
 
 When call printf '%s\n' "$result"
-The output should include "jactionlint called"
+The output should include "arbitre called"
 End
 End
 
-Context "when jactionlint is not available"
-It "skips jactionlint gracefully"
-# PATH holds jq and a stub action-validator but no jactionlint.
+Context "when arbitre is not available"
+It "skips arbitre gracefully"
+# PATH holds jq and a stub action-validator but no arbitre.
 When call run_hook_on_path "$(path_with action-validator)" "$(make_input "/myaction/action.yml")"
 The status should be success
 The output should include "action-validator called"
-The output should not include "jactionlint"
+The output should not include "arbitre"
 The output should not include "not found"
 End
 End

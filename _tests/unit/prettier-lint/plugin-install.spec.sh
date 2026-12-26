@@ -87,11 +87,11 @@ Assert [ "$(installed_call)" = "bun add --no-save --ignore-scripts plugin-a plug
 Assert manifests_unchanged
 End
 
-It "pnpm skips scripts and restores package.json and the lockfile"
+It "pnpm skips scripts and the pnpmfile, and restores package.json and the lockfile"
 When call run_install pnpm "plugin-a,plugin-b"
 The status should be success
 The stdout should include "Installing Prettier plugins"
-Assert [ "$(installed_call | head -n 1)" = "pnpm add -D --ignore-scripts plugin-a plugin-b" ]
+Assert [ "$(installed_call | head -n 1)" = "pnpm add -D --ignore-scripts --ignore-pnpmfile plugin-a plugin-b" ]
 Assert manifests_unchanged
 End
 

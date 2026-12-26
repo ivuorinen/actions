@@ -103,7 +103,7 @@ action needs and why, one line per permission, such as `#   - contents: write  #
 
 - Third-party actions, such as `hashicorp/setup-terraform`, are pinned to a full commit SHA, and pr-lint's MegaLinter
   image to its digest.
-- security-scan runs Gitleaks, Trivy and jactionlint from their release archives.
+- security-scan runs Gitleaks, Trivy and arbitre from their release archives.
 - docker-build's image scan runs Trivy from its release archive.
 - eslint-lint, npm-publish, npm-semantic-release, pr-lint and prettier-lint run Bun from its release archive, for a
   repository that uses Bun.
@@ -187,12 +187,12 @@ biome-lint's and security-scan's tools at a file elsewhere on the runner, such a
   hold a configuration Biome opens by its name. Biome has no setting that keeps what a configuration loads inside the
   project, so biome-lint checks it. Biome also reads a configuration, `.editorconfig` or `package.json` in a directory
   above the checkout, which the repository cannot write.
-- security-scan runs jactionlint on a copy of the repository's workflows outside any repository, so jactionlint reads
+- security-scan runs arbitre on a copy of the repository's workflows outside any repository, so arbitre reads
   none of the local actions and reusable workflows a workflow names, which it would follow out of the repository, and
   the configuration it starts from is a regular file, not a symlink. On a pull request or merge group, that
   configuration comes from the base branch, as Gitleaks' and Trivy's do.
 
-**Limit**: on any other event, such as a push, security-scan's configurations come from the checkout, and jactionlint
+**Limit**: on any other event, such as a push, security-scan's configurations come from the checkout, and arbitre
 reads the files its configuration's `extends` names wherever they are; a repository that can push can change its
 workflows too. A JavaScript plugin is the repository's own code, and can read any file the runner can and put it in a
 diagnostic, which biome-lint prints inside the fence; biome-lint does not confine it. In an action that runs the
@@ -383,14 +383,14 @@ How this repository checks its own changes.
 2. **Action Security** (`action-security.yml`)
    - Runs security-scan on this repository: on pushes to `main` and pull requests that change an `action.yml`,
      security-scan's files, a workflow, a scanner config, an npm manifest or lock, or a Python lock, and on merge groups
-   - jactionlint checks the workflow files
+   - arbitre checks the workflow files
    - Gitleaks scans the commits for secrets
    - Trivy scans the files for vulnerabilities, misconfigurations and secrets. It leaves out the findings
      `.trivyignore.yaml` lists, the file `trivy.yaml` names. Each exception covers named files and, for a
      vulnerability, one package version, gives its reason, and has an expiry date, from which the scan reports the
      finding again. On a pull request both files come from the base commit, so an exception merges before the change
      it covers; a pull request that changes `action-security.yml` or security-scan still runs the scan as it has them
-   - Fails on a critical finding, on another failed check such as a jactionlint finding, or when the scan did not
+   - Fails on a critical finding, on another failed check such as an arbitre finding, or when the scan did not
      finish, and writes the result to the job summary
    - On a pull request from this repository, keeps the result in one comment that each run updates, marked cleared
      once a scan passes; on a fork's pull request, a scan that does not pass gets a warning instead, since its token
@@ -450,7 +450,14 @@ Renovate opens pull requests for dependency and pin updates, and labels the ones
 The test suite has:
 
 - **Unit tests**: ShellSpec tests for action logic
-- **Integration tests**: End-to-end workflows under `_tests/integration/workflows/` for some of the actions
+- **Integration tests**: End-to-end workflows under `_tests/integration/workflows/` for some of the actions, which
+  act runs over a snapshot, a repository holding the working tree as one commit with no parent, with an empty
+  `GITHUB_TOKEN`, empty env, secret, variable and input files, and no Docker socket in the job containers. The
+  snapshot's origin URL has no user or password where it has a `://`; an scp-style address, `user@host:path`, keeps
+  its user, a form with no place for a password. act would otherwise copy the repository itself, its history, git
+  config and uncommitted edits included, into each job, fill the token from `gh auth token`, read the `.env`,
+  `.secrets`, `.vars` and `.input` of the repository's root, and give each job the host's Docker daemon, while the fix
+  modes these workflows call commit and push
 - **Validation tests**: pytest tests for the validation kit and the validator generator
 - **Security tests**: Command injection prevention tests
 

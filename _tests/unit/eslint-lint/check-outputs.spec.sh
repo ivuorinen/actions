@@ -47,7 +47,7 @@ It "counts every linted file, with or without findings"
 export FAKE_REPORT="$REPORT"
 When call run_step "${ACTION_DIR}" "check"
 The status should be success
-The stdout should include "ESLint check completed"
+The stdout should include "ESLint check completed: 1 errors, 0 warnings"
 The contents of file "$ESLINT_ARGS" should include "--format /tmp/f/sarif.js --output-file eslint-results.sarif"
 Assert expect_output files_checked 2
 Assert expect_output error_count 1
@@ -93,6 +93,18 @@ When call run_step "${ACTION_DIR}" "check"
 The status should be success
 The stdout should include "ESLint check completed"
 Assert expect_output status failure
+End
+
+# Only the SARIF report is counted, so another report's counts are 0 whatever ESLint found,
+# and the log line points at ESLint's own output instead of claiming none.
+It "reports no counts in the log for another report format"
+export FAKE_ESLINT_EXIT=1 INPUT_FAIL_ON_ERROR="false" INPUT_REPORT_FORMAT="stylish"
+When call run_step "${ACTION_DIR}" "check"
+The status should be success
+The stdout should include "ESLint check completed; only the sarif report is counted, so ESLint's output above lists any problems"
+The stdout should not include "0 errors"
+Assert expect_output error_count 0
+Assert expect_output warning_count 0
 End
 
 It "leaves eslint-results.sarif alone for another report format"

@@ -212,6 +212,36 @@ The output should include "Deleted tag v2026.12.08"
 The result of function tags should equal ""
 End
 
+# make runs each script as sh _tools/<name>.sh, a relative path cd looks up in a CDPATH the
+# caller exports, printing the directory it finds into the script's SCRIPT_DIR. The scripts
+# unset it, as when run directly, and make passes its recipes none.
+with_cdpath() { (cd "$T/work" && CDPATH=. sh "_tools/$1" "${@:2}" </dev/null); }
+
+It "releases when run as sh _tools/release.sh with a CDPATH in the environment"
+When call with_cdpath release.sh --yes v2026.12.08
+The status should be success
+The output should include "Created tag: v2026.12.08"
+The result of function tags should equal "v2026.12.08 "
+End
+
+It "deletes an unpublished tag when run as sh _tools/release-undo.sh with a CDPATH in the environment"
+git -C "$T/work" tag -a v2026.12.08 -m "Release v2026.12.08"
+When call with_cdpath release-undo.sh --yes
+The status should be success
+The output should include "Deleted tag v2026.12.08"
+The result of function tags should equal ""
+End
+
+recipe_cdpath() {
+  (cd "$T/work" && CDPATH=. make -s --eval 'cdpath-probe: ; @printf "%s\n" "$${CDPATH-unset}"' cdpath-probe </dev/null)
+}
+
+It "passes its recipes no CDPATH"
+When call recipe_cdpath
+The status should be success
+The output should equal "unset"
+End
+
 It "fails release-tag without a VERSION"
 When call run_make release-tag YES=1
 The status should be failure

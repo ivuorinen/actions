@@ -59,6 +59,27 @@ The line 4 of output should equal "\${{ inputs.ignore-paths || 'node_modules/**,
 End
 End
 
+Describe "Verify Working Directory"
+# site leads outside the workspace, and a CDPATH names a directory that holds a site of its own,
+# inside the workspace, which cd would look in first.
+It "checks the working-directory in the workspace, not one a CDPATH names"
+mkdir -p decoy/site "${SHELLSPEC_TEST_TEMP_DIR}/outside"
+ln -s "${SHELLSPEC_TEST_TEMP_DIR}/outside" site
+export INPUT_WORKING_DIRECTORY=site CDPATH="${SHELLSPEC_TEST_WORKSPACE}/decoy"
+When call run_step "${ACTION_DIR}" "verify-working-directory"
+The status should be failure
+The stdout should include "Invalid working-directory: 'site'. Resolved path is outside the workspace"
+End
+
+It "takes a working-directory inside the workspace with a CDPATH set"
+mkdir -p site
+export INPUT_WORKING_DIRECTORY=site CDPATH=.
+When call run_step "${ACTION_DIR}" "verify-working-directory"
+The status should be success
+The stdout should equal ""
+End
+End
+
 Describe "action.yml"
 # calibreapp/image-actions ran a container started from a floating node:lts-alpine image
 # with the job token, and ignored the working-directory it was given.

@@ -68,8 +68,8 @@ def check_mode_enum(value: str) -> str | None:
     return _enum(value, "check", "fix")
 
 
-def check_jactionlint_profile(value: str) -> str | None:
-    """Rule profile for jactionlint: correctness, or default with its other rules."""
+def check_arbitre_profile(value: str) -> str | None:
+    """Rule profile for arbitre: correctness, or default with its other rules."""
     return _enum(value, "correctness", "default")
 
 

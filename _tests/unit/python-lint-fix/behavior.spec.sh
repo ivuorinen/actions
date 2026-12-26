@@ -183,13 +183,20 @@ The contents of file "$nl_dir/mod.py" should equal "fixed by autopep8"
 The path "sub" should not be exist
 End
 
-It "fails instead of reporting no fixes when autopep8 fails"
+# The tally is a file mktemp makes in TMPDIR, named tmp.*, which the step removes on its way out,
+# a failure's too. Other tools keep files of their own there, such as uv's locks.
+tmpdir_entries() { find "$TMPDIR" -mindepth 1 -maxdepth 1 -name 'tmp.*'; }
+
+It "fails instead of reporting no fixes when autopep8 fails, and leaves no tally behind"
 export FAKE_AUTOPEP8_EXIT="1"
+export TMPDIR="${SHELLSPEC_TEST_TEMP_DIR}/tmpdir"
+mkdir -p "$TMPDIR"
 When call run_action
 The status should be failure
 The contents of file "$TOOL_LOG" should include "autopep8 --diff ./app.py"
 The contents of file "$TOOL_LOG" should not include "autopep8 --in-place"
 The contents of file "app.py" should equal "x = 1"
+The result of function tmpdir_entries should equal ""
 End
 End
 

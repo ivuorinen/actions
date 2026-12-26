@@ -24,7 +24,7 @@ validate_action_yml() {
     # Compute path relative to this script for CWD independence
     local utils_dir
     utils_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    if ! uv run --locked "$utils_dir/../shared/validation_core.py" --validate-yaml "$action_file" 2>/dev/null; then
+    if ! _harness_python "$utils_dir/../shared/validation_core.py" --validate-yaml "$action_file" 2>/dev/null; then
       [[ $quiet_mode == "false" ]] && log_error "Invalid YAML in action file: $action_file"
       return 1
     fi
@@ -39,28 +39,28 @@ get_action_inputs() {
   local action_file="$1"
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  uv run --locked "$script_dir/../shared/validation_core.py" --inputs "$action_file"
+  _harness_python "$script_dir/../shared/validation_core.py" --inputs "$action_file"
 }
 
 get_action_outputs() {
   local action_file="$1"
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  uv run --locked "$script_dir/../shared/validation_core.py" --outputs "$action_file"
+  _harness_python "$script_dir/../shared/validation_core.py" --outputs "$action_file"
 }
 
 get_action_name() {
   local action_file="$1"
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  uv run --locked "$script_dir/../shared/validation_core.py" --name "$action_file"
+  _harness_python "$script_dir/../shared/validation_core.py" --name "$action_file"
 }
 
 get_action_runs_using() {
   local action_file="$1"
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  uv run --locked "$script_dir/../shared/validation_core.py" --runs-using "$action_file"
+  _harness_python "$script_dir/../shared/validation_core.py" --runs-using "$action_file"
 }
 
 # Check if an input is required in an action.yml file
@@ -72,7 +72,7 @@ is_input_required() {
 
   # Get the 'required' property for the input
   local required_status
-  required_status=$(uv run --locked "$script_dir/../shared/validation_core.py" --property "$action_file" "$input_name" "required")
+  required_status=$(_harness_python "$script_dir/../shared/validation_core.py" --property "$action_file" "$input_name" "required")
 
   # Return 0 (success) if input is required, 1 (failure) if optional
   [[ "$required_status" == "required" ]]
@@ -151,7 +151,7 @@ test_action_outputs() {
 # from requirements.in that the lock does not hold. Prints nothing for a complete
 # lock.
 requirements_lock_problems() {
-  python3 - "$1" <<'PY'
+  _harness_python - "$1" <<'PY'
 import pathlib
 import re
 import sys
@@ -195,7 +195,7 @@ package_lock_problems() {
     echo "npm is required to check the lock" >&2
     return 1
   }
-  python3 - "$1" "${PROJECT_ROOT:-}/_validation" <<'PY' || return 1
+  _harness_python - "$1" "${PROJECT_ROOT:-}/_validation" <<'PY' || return 1
 import base64
 import binascii
 import json
@@ -465,7 +465,7 @@ fixture_repo() {
 # to ::<those digits>::, as fence_output.sh prints it; a fence left open fails the check, and a
 # fence the subject prints of its own counts as one, since the check cannot tell who printed it.
 no_workflow_command() {
-  printf '%s' "$SHELLSPEC_SUBJECT" | python3 -c '
+  printf '%s' "$SHELLSPEC_SUBJECT" | _harness_python -c '
 import re
 import sys
 

@@ -1,0 +1,128 @@
+---
+# _tests/run-tests.sh runs this under act, with no token, on a project with known formatting
+# issues. The project is a git repository of its own inside the checkout, so fix mode counts the
+# files Prettier changed in it, and its commit step, which works on the checkout, finds nothing to
+# commit and pushes nothing. This repository has Prettier in its package.json, so the action runs
+# that copy, not its locked one.
+#
+# Fix mode runs last. Its commit step's git fetch leaves git maintenance repacking the checkout
+# in the background, and act copies the repository over the workspace at each checkout, a copy
+# that fails on a pack the repack has removed.
+name: Integration Test - Prettier Lint
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-prettier-lint:
+    name: Check and fix a project with known formatting issues
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Each option the output depends on is set, so the checkout's .editorconfig changes nothing.
+      # clean holds the files fix mode should leave in project. broken has a copy of Prettier that
+      # cannot start: a copy that is not installed cannot be made here, since npx finds this
+      # repository's own from any directory in it.
+      - name: Create the projects
+        shell: sh
+        run: |
+          set -eu
+          command -v git >/dev/null 2>&1 || { echo "::error::git is required"; exit 1; }
+          config='{ "semi": true, "singleQuote": true, "printWidth": 80, "tabWidth": 2, "useTabs": false, "endOfLine": "lf" }'
+          mkdir -p project clean broken/node_modules/prettier broken/node_modules/.bin
+          for dir in project clean; do
+            printf '%s\n' "$config" >"$dir/.prettierrc"
+            printf '%s\n' '# Project' >"$dir/README.md"
+          done
+          printf '%s\n' 'const greeting={"text":"hello","count":1}' 'console.log(greeting)' >project/app.js
+          printf '%s\n' '{"key":"value","nested":{"data":"here"}}' >project/data.json
+          printf '%s\n' "const greeting = { text: 'hello', count: 1 };" 'console.log(greeting);' >clean/app.js
+          printf '%s\n' '{ "key": "value", "nested": { "data": "here" } }' >clean/data.json
+          printf '%s\n' '{"devDependencies": {"prettier": "^3.0.0"}}' >broken/package.json
+          printf '%s\n' '{"name": "prettier", "version": "3.0.0", "bin": "bin.js"}' >broken/node_modules/prettier/package.json
+          printf '%s\n' '#!/bin/sh' 'exit 1' >broken/node_modules/.bin/prettier
+          chmod +x broken/node_modules/.bin/prettier
+          printf '%s\n' 'const unformatted={"a":1}' >broken/app.js
+          git -C project init -q
+          git -C project add -A
+          git -C project -c user.name=test -c user.email=test@example.com commit -q -m project
+
+      - name: Check, failing on the issues
+        id: check-fails
+        uses: ./prettier-lint
+        continue-on-error: true
+        with:
+          working-directory: project
+
+      - name: Check, reporting the issues
+        id: check-reports
+        uses: ./prettier-lint
+        with:
+          working-directory: project
+          fail-on-error: 'false'
+
+      - name: Check the clean project
+        id: check-clean
+        uses: ./prettier-lint
+        with:
+          working-directory: clean
+
+      # The run must fail with fail-on-error off too.
+      - name: Check the project whose Prettier cannot start
+        id: check-broken
+        uses: ./prettier-lint
+        continue-on-error: true
+        with:
+          working-directory: broken
+          fail-on-error: 'false'
+
+      - name: Fix
+        id: fix
+        uses: ./prettier-lint
+        with:
+          mode: fix
+          working-directory: project
+
+      - name: Verify the results
+        shell: sh
+        env:
+          FAILS_OUTCOME: ${{ steps.check-fails.outcome }}
+          FAILS_STATUS: ${{ steps.check-fails.outputs.status }}
+          REPORTS_STATUS: ${{ steps.check-reports.outputs.status }}
+          REPORTS_CHECKED: ${{ steps.check-reports.outputs.files-checked }}
+          REPORTS_UNFORMATTED: ${{ steps.check-reports.outputs.unformatted-files }}
+          CLEAN_STATUS: ${{ steps.check-clean.outputs.status }}
+          CLEAN_UNFORMATTED: ${{ steps.check-clean.outputs.unformatted-files }}
+          BROKEN_OUTCOME: ${{ steps.check-broken.outcome }}
+          BROKEN_STATUS: ${{ steps.check-broken.outputs.status }}
+          FIX_STATUS: ${{ steps.fix.outputs.status }}
+          FIX_FILES: ${{ steps.fix.outputs.files-changed }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          command -v git >/dev/null 2>&1 || { echo "::error::git is required"; exit 1; }
+          . ./_tests/integration/expect.sh
+
+          expect "check with fail-on-error, outcome" "$FAILS_OUTCOME" "failure"
+          expect "check with fail-on-error, status" "$FAILS_STATUS" "failure"
+          expect "check without fail-on-error, status" "$REPORTS_STATUS" "failure"
+          expect "check without fail-on-error, files-checked" "$REPORTS_CHECKED" "3"
+          expect "check without fail-on-error, unformatted-files" "$REPORTS_UNFORMATTED" "2"
+          expect "check of the clean project, status" "$CLEAN_STATUS" "success"
+          expect "check of the clean project, unformatted-files" "$CLEAN_UNFORMATTED" "0"
+          expect "check with Prettier that cannot start, outcome" "$BROKEN_OUTCOME" "failure"
+          expect "check with Prettier that cannot start, status" "$BROKEN_STATUS" "failure"
+          expect "fix, status" "$FIX_STATUS" "success"
+          expect "fix, files-changed" "$FIX_FILES" "2"
+          for file in app.js data.json README.md; do
+            expect "fix, $file" "$(cat "project/$file")" "$(cat "clean/$file")"
+          done
+          expect "fix, the checkout's commit" "$(git rev-parse HEAD)" "$CHECKOUT_SHA"
+          expectations_met

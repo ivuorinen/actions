@@ -1,0 +1,119 @@
+---
+# _tests/run-tests.sh runs this under act, with no token, on a project with known problems. The
+# project is a git repository of its own inside the checkout, so fix mode counts the files ESLint
+# changed in it, and its commit step, which works on the checkout, finds nothing to commit and
+# pushes nothing. Every check uses the stylish report: the SARIF one is uploaded, and without a
+# token upload-sarif's post step fails the job. The SARIF counts have unit specs instead.
+#
+# Fix mode runs last. Its commit step's git fetch leaves git maintenance repacking the checkout
+# in the background, and act copies the repository over the workspace at each checkout, a copy
+# that fails on a pack the repack has removed.
+name: Integration Test - ESLint Lint
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-eslint-lint:
+    name: Check and fix a project with known problems
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # clean holds the code fix mode should leave in project, a warning included. uninstalled
+      # declares an ESLint it never installed, and this repository has none to fall back to.
+      - name: Create the projects
+        shell: sh
+        run: |
+          set -eu
+          command -v git >/dev/null 2>&1 || { echo "::error::git is required"; exit 1; }
+          config='export default [{ rules: { "no-var": "error", "prefer-const": "error", "no-console": "warn" } }];'
+          mkdir -p project/src clean/src uninstalled
+          printf '%s\n' "var greeting = 'hello';" 'console.log(greeting);' >project/src/app.js
+          printf '%s\n' "$config" >project/eslint.config.mjs
+          printf '%s\n' "const greeting = 'hello';" 'console.log(greeting);' >clean/src/app.js
+          printf '%s\n' "$config" >clean/eslint.config.mjs
+          printf '%s\n' '{"devDependencies": {"eslint": "^10.0.0"}}' >uninstalled/package.json
+          printf '%s\n' 'var unused = 1;' >uninstalled/app.js
+          git -C project init -q
+          git -C project add -A
+          git -C project -c user.name=test -c user.email=test@example.com commit -q -m project
+
+      - name: Check, failing on the problems
+        id: check-fails
+        uses: ./eslint-lint
+        continue-on-error: true
+        with:
+          working-directory: project
+          report-format: stylish
+
+      - name: Check, reporting the problems
+        id: check-reports
+        uses: ./eslint-lint
+        with:
+          working-directory: project
+          report-format: stylish
+          fail-on-error: 'false'
+
+      # The warning is within max-warnings.
+      - name: Check the clean project
+        id: check-clean
+        uses: ./eslint-lint
+        with:
+          working-directory: clean
+          report-format: stylish
+          max-warnings: '1'
+
+      # The run must fail with fail-on-error off too.
+      - name: Check the project whose ESLint is not installed
+        id: check-uninstalled
+        uses: ./eslint-lint
+        continue-on-error: true
+        with:
+          working-directory: uninstalled
+          report-format: stylish
+          fail-on-error: 'false'
+
+      - name: Fix
+        id: fix
+        uses: ./eslint-lint
+        with:
+          mode: fix
+          working-directory: project
+
+      - name: Verify the results
+        shell: sh
+        env:
+          FAILS_OUTCOME: ${{ steps.check-fails.outcome }}
+          FAILS_STATUS: ${{ steps.check-fails.outputs.status }}
+          REPORTS_STATUS: ${{ steps.check-reports.outputs.status }}
+          CLEAN_STATUS: ${{ steps.check-clean.outputs.status }}
+          UNINSTALLED_OUTCOME: ${{ steps.check-uninstalled.outcome }}
+          UNINSTALLED_STATUS: ${{ steps.check-uninstalled.outputs.status }}
+          FIX_STATUS: ${{ steps.fix.outputs.status }}
+          FIX_FILES: ${{ steps.fix.outputs.files-changed }}
+          FIX_ERRORS: ${{ steps.fix.outputs.errors-fixed }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          command -v git >/dev/null 2>&1 || { echo "::error::git is required"; exit 1; }
+          . ./_tests/integration/expect.sh
+
+          expect "check with fail-on-error, outcome" "$FAILS_OUTCOME" "failure"
+          expect "check with fail-on-error, status" "$FAILS_STATUS" "failure"
+          expect "check without fail-on-error, status" "$REPORTS_STATUS" "failure"
+          expect "check of the clean project, status" "$CLEAN_STATUS" "success"
+          expect "check with ESLint not installed, outcome" "$UNINSTALLED_OUTCOME" "failure"
+          expect "check with ESLint not installed, status" "$UNINSTALLED_STATUS" "failure"
+          expect "fix, status" "$FIX_STATUS" "success"
+          expect "fix, files-changed" "$FIX_FILES" "1"
+          expect "fix, errors-fixed" "$FIX_ERRORS" "1"
+          expect "fix, src/app.js" "$(cat project/src/app.js)" "$(cat clean/src/app.js)"
+          expect "fix, the checkout's commit" "$(git rev-parse HEAD)" "$CHECKOUT_SHA"
+          expectations_met

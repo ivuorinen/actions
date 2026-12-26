@@ -66,6 +66,12 @@ mock_prefix() {
   mock_command mktemp "-d ${RUNNER_TEMP}/$1.XXXXXX" "${RUNNER_TEMP}/$1"
 }
 
+# The step runs the repository's copy for its version through the command it chose, so a copy
+# that cannot start fails there.
+runs_version() {
+  mock_command "$1" "$2 --version" "3.8.1"
+}
+
 Describe "when the repository has its own copy"
 Parameters
 # package manager, command, its arguments
@@ -79,10 +85,25 @@ End
 It "runs it with $1 and installs nothing"
 use_package_manager "$1"
 mock_command yarn "--version" "4.18.1"
+runs_version "$2" "$3"
 mkdir -p node_modules/prettier
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through $2 $3"
 Assert expect_output command "$2 $3"
+End
+
+# npx exits with status 1 and no [error] line when it cannot run a package, which the check
+# step reads as unformatted files, so the step fails before it.
+It "fails when the copy does not run with $1"
+use_package_manager "$1"
+mock_command yarn "--version" "4.18.1"
+mock_command "$2" "$3 --version" "" 1
+mkdir -p node_modules/prettier
+When call run_step "${ACTION_DIR}" "ensure-prettier"
+The status should be failure
+The stdout should include "::error::the repository's Prettier does not run: $2 $3"
+Assert expect_output status "failure"
 End
 End
 
@@ -91,9 +112,11 @@ End
 It "runs a Plug'n'Play repository's copy through Yarn"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --binaries-only prettier"
 printf '%s\n' '{"devDependencies": {"prettier": "^3.0.0"}}' >package.json
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through yarn run --binaries-only prettier"
 Assert expect_output command "yarn run --binaries-only prettier"
 End
 
@@ -102,12 +125,14 @@ End
 It "runs the root workspace's Yarn copy from a child workspace that does not declare it"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --top-level --binaries-only prettier"
 printf '%s\n' '{"workspaces": ["packages/*"], "devDependencies": {"prettier": "^3.0.0"}}' >package.json
 mkdir -p packages/app
 printf '%s\n' '{"name": "app"}' >packages/app/package.json
 cd packages/app || return 1
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through yarn run --top-level --binaries-only prettier"
 Assert expect_output command "yarn run --top-level --binaries-only prettier"
 End
 
@@ -115,12 +140,14 @@ End
 It "runs a child workspace's own Yarn copy from a directory below it"
 use_package_manager yarn
 mock_command yarn "--version" "4.18.1"
+runs_version yarn "run --binaries-only prettier"
 printf '%s\n' '{"workspaces": ["packages/*"]}' >package.json
 mkdir -p packages/app/src
 printf '%s\n' '{"name": "app", "devDependencies": {"prettier": "^3.0.0"}}' >packages/app/package.json
 cd packages/app/src || return 1
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through yarn run --binaries-only prettier"
 Assert expect_output command "yarn run --binaries-only prettier"
 End
 
@@ -128,30 +155,38 @@ End
 It "runs a Yarn 1 repository's copy through npx"
 use_package_manager yarn
 mock_command yarn "--version" "1.22.22"
+runs_version npx "--no-install prettier"
 mkdir -p node_modules/prettier
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through npx --no-install prettier"
 Assert expect_output command "npx --no-install prettier"
 End
 
 # Yarn 1 Plug'n'Play has no node_modules for npx, so it runs through Yarn, as before this
-# action pinned anything. Yarn 1 has no way to skip a script of the same name.
+# action pinned anything. Yarn 1 has no way to skip a script of the same name. Yarn 1 prints
+# lines of its own around Prettier's, and the step logs the version line alone.
 It "runs a Yarn 1 Plug'n'Play repository's copy through Yarn"
 use_package_manager yarn
 mock_command yarn "--version" "1.22.22"
+mock_command yarn "prettier --version" "$(printf '%s\n' 'yarn run v1.22.22' '$ /w/.yarn/prettier --version' 3.8.1 'Done in 0.05s.')"
 printf '%s\n' '{"devDependencies": {"prettier": "^3.0.0"}}' >package.json
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through yarn prettier"
+The stdout should not include "Done in"
 Assert expect_output command "yarn prettier"
 End
 
 # Node resolves packages through parent directories, so a subdirectory still finds them.
 It "finds a copy installed at the repository root when the working directory is below it"
 use_package_manager npm
+runs_version npx "--no-install prettier"
 mkdir -p node_modules/prettier src
 cd src || return 1
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through npx --no-install prettier"
 Assert expect_output command "npx --no-install prettier"
 End
 
@@ -207,12 +242,14 @@ End
 
 It "still reads that working directory itself"
 use_package_manager npm
+runs_version npx "--no-install prettier"
 mkdir -p checkout outside/app/node_modules/prettier
 ln -s ../outside/app checkout/app
 export GITHUB_WORKSPACE="$PWD/checkout"
 cd -P checkout/app || return 1
 When call run_step "${ACTION_DIR}" "ensure-prettier"
 The status should be success
+The stdout should include "Running the repository's Prettier 3.8.1 through npx --no-install prettier"
 Assert expect_output command "npx --no-install prettier"
 End
 

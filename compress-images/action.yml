@@ -90,6 +90,7 @@ runs:
         persist-credentials: false
 
     - name: Verify Working Directory
+      id: verify-working-directory
       shell: sh
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory || '.' }}
@@ -102,7 +103,10 @@ runs:
           exit 1
         fi
 
-        # Canonicalize to catch symlinks that resolve outside the workspace
+        # Canonicalize to catch symlinks that resolve outside the workspace. cd would look a
+        # relative directory up in the directories of a CDPATH the job sets before the workspace,
+        # and so check a directory other than the one the next steps use.
+        unset CDPATH
         canon_dir=$(cd -- "$WORKING_DIRECTORY" && pwd -P)
         workspace=$(pwd -P)
         case "$canon_dir" in
