@@ -174,7 +174,10 @@ if [ -n "${ACT_STOP:-}" ]; then
   kill -TERM "$PPID"
   exit 1
 fi
+# act resolves a relative -W against -C.
+case $workflow in /*) ;; *) workflow="$(cd "$dir" && pwd)/$workflow" ;; esac
 case $workflow in "$dir"/*) where=snapshot ;; *) where=elsewhere ;; esac
+[ -f "$workflow" ] || where=missing
 job="${ACT_SEEN}.job"
 mkdir -p "$job"
 (cd "$dir" && find . \( -type f -o -type l \) -print | tar -cf - -T -) | (cd "$job" && tar -xf -)
@@ -222,18 +225,35 @@ detach_repo() {
 # A git hook that runs the tests hands them the index git is writing.
 hook_index() { export GIT_INDEX_FILE="${REPO}/.git/index"; }
 
-# seen ORIGIN: what the stub records when the job's origin line reads ORIGIN.
+# An index that marks the paths the working tree lost assume-unchanged or skip-worktree, which
+# diff-files then does not name deleted. In the last, the link leads to a directory that holds a
+# file of the same name, which update-index still refuses to reach through the link.
+assume_unchanged() { git -C "$REPO" update-index --assume-unchanged linked/a.txt moved.txt; }
+skip_worktree() { git -C "$REPO" update-index --skip-worktree linked/a.txt moved.txt; }
+linked_to_copy() {
+  mkdir -p "${REPORTS_TMP}/copy"
+  printf 'copy\n' >"${REPORTS_TMP}/copy/a.txt"
+  rm "${REPO}/linked"
+  ln -s ../copy "${REPO}/linked"
+  assume_unchanged
+}
+
+# seen ORIGIN [LINK]: what the stub records when the job's origin line reads ORIGIN and its link
+# leads to LINK, elsewhere if not given.
 seen() {
   printf '%s\n' workflow=snapshot branch=working-tree status= log='The working tree' "origin=$1" \
     'files=.git .gitignore _tests edited.txt kept.txt linked moved.txt staged.txt untracked.txt' \
-    edited=edited kept=edited moved=moved linked=elsewhere token= committed=
+    edited=edited kept=edited moved=moved "linked=${2:-elsewhere}" token= committed=
 }
 
 Describe "from each checkout"
 Parameters
-"a branch" :
-"a detached HEAD with no branch" detach_repo
-"a git hook that names the index" hook_index
+"a branch" : elsewhere
+"a detached HEAD with no branch" detach_repo elsewhere
+"a git hook that names the index" hook_index elsewhere
+"an index marking the lost paths assume-unchanged" assume_unchanged elsewhere
+"an index marking the lost paths skip-worktree" skip_worktree elsewhere
+"an assume-unchanged path under a link to a copy of its directory" linked_to_copy ../copy
 End
 
 It "holds the working tree as one commit on a branch, from $1, and leaves the repository as it was"
@@ -242,7 +262,7 @@ state_before=$(repo_state)
 When call run_in_repo
 The status should be success
 The output should include "Integration tests passed: demo"
-The contents of file "$ACT_SEEN" should equal "$(seen https://github.com/example/demo.git)"
+The contents of file "$ACT_SEEN" should equal "$(seen https://github.com/example/demo.git "$3")"
 The result of function repo_state should equal "$state_before"
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
 The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
@@ -261,6 +281,18 @@ The output should include "Running integration test workflow for: demo"
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
 The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
 The path "$TEMP_DIR" should be directory
+End
+
+# A TEMP_DIR the caller gives can be relative to the directory the run starts in.
+relative_run() { (cd "$REPORTS_TMP" && TEMP_DIR=tmp run_in_repo); }
+
+It "gives act the snapshot's workflow when TEMP_DIR is relative"
+When call relative_run
+The status should be success
+The output should include "Integration tests passed: demo"
+The contents of file "$ACT_SEEN" should equal "$(seen https://github.com/example/demo.git)"
+The contents of file "${ACT_SEEN}.dir" should start with "${REPORTS_TMP}/tmp/integration."
+The path "$(cat "${ACT_SEEN}.dir")" should not be exist
 End
 
 # --verbose traces the run, the snapshot's commands among them, but not the origin URL git resolves.

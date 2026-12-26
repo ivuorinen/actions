@@ -125,14 +125,15 @@ End
 
 `./_tests/run-tests.sh -t integration` runs `_tests/integration/workflows/<action>-test.yml` for each action that
 has one, under act as a `workflow_dispatch` event, and counts the actions without one as skipped. act runs over a
-snapshot, a repository of its own whose one commit, with no parent, holds the working tree as `git status` sees it:
-each file the index tracks, with its edits, and each untracked file no ignore rule of the repository hides. So a fix
-mode's commit step finds none of a developer's edits to commit, and the repository's history, git config, excludes,
-stashes and other branches stay out of the jobs, so a file the working tree no longer has reaches no job, as does a
-user or password in an origin URL with a `://`. act runs with an empty `GITHUB_TOKEN`, empty env, secret, variable and
-input files, and no Docker socket in the job containers, so a workflow can call fix modes with no token to push with,
-and a developer's gh token, `.env`, `.secrets`, `.vars`, `.input` and Docker daemon stay out of it. The snapshot and
-the artifacts go in a directory under `TEMP_DIR` that the run removes when it exits, an interrupted run included.
+snapshot, a repository of its own whose one commit, with no parent, holds the working tree: each file the index
+tracks that the working tree still holds, with its edits, an assume-unchanged or skip-worktree one's included, and
+each untracked file no ignore rule of the repository hides. So a fix mode's commit step finds none of a developer's
+edits to commit, and the repository's history, git config, excludes, stashes and other branches stay out of the jobs,
+so a file the working tree no longer has reaches no job, as does a user or password in an origin URL with a `://`.
+act runs with an empty `GITHUB_TOKEN`, empty env, secret, variable and input files, and no Docker socket in the job
+containers, so a workflow can call fix modes with no token to push with, and a developer's gh token, `.env`,
+`.secrets`, `.vars`, `.input` and Docker daemon stay out of it. The snapshot and the artifacts go in a directory
+under `TEMP_DIR`, which may be relative, that the run removes when it exits, an interrupted run included.
 Some things need to be known when writing one:
 
 - act runs a checkout by copying that snapshot over the workspace, at the workflow's own checkout and at each action's.

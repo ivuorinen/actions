@@ -420,21 +420,23 @@ run_unit_tests() {
   return 0
 }
 
-# tracked_in_working_tree REPO: the paths REPO's index tracks, each NUL-terminated, but for those
-# git status counts deleted: a missing file, one under what is now a symbolic link, and one a
-# directory has replaced, whose new files are untracked. update-index refuses the last two.
-# diff-files names them in the index's order, as ls-files lists the index, so one pass over both
-# drops each.
+# tracked_in_working_tree REPO: the paths REPO's index tracks that its working tree still holds
+# as a file or a symbolic link, each NUL-terminated. A missing path has nothing to add, and
+# update-index refuses one a directory has replaced, whose new files are untracked, and one under
+# what is now a symbolic link. The working tree is tested, not git's view of it: diff-files skips
+# an entry the index marks assume-unchanged or skip-worktree, so it does not name such an entry
+# deleted.
 tracked_in_working_tree() (
-  local path deleted=
-  exec 3< <(git -C "$1" diff-files -z --name-only --diff-filter=D)
-  IFS= read -r -d '' deleted <&3 || deleted=
-  git -C "$1" ls-files -z --cached | while IFS= read -r -d '' path; do
-    if [[ $path == "$deleted" ]]; then
-      IFS= read -r -d '' deleted <&3 || deleted=
-    else
-      printf '%s\0' "$path"
-    fi
+  local path parent
+  cd "$1" || return 1
+  git ls-files -z --cached | while IFS= read -r -d '' path; do
+    [[ -L $path || -f $path ]] || continue
+    parent=$path
+    while [[ $parent == */* ]]; do
+      parent=${parent%/*}
+      [[ -L $parent ]] && continue 2
+    done
+    printf '%s\0' "$path"
   done
 )
 
@@ -453,12 +455,12 @@ snapshot_working_tree() (
   while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
   repo_root="$(cd "${TEST_ROOT}/.." && pwd)" || return 1
   git init --quiet --template= "$snapshot" || return 1
-  # The commit holds what git status sees: every file the repository's index tracks, with its
-  # edits, ignored or not, and every untracked file none of its ignore rules hides, those of its
-  # .git/info/exclude and its own config included. The repository applies its rules itself, so
-  # none of them is copied into the snapshot. A deleted file stays out, and so does an untracked
-  # repository inside it, which git would add only as a link to that repository's commit. act
-  # copies a tracked file into a job even where an ignore rule matches it.
+  # The commit holds the working tree: every file the repository's index tracks that the working
+  # tree still holds, with its edits, ignored or not, and every untracked file none of its ignore
+  # rules hides, those of its .git/info/exclude and its own config included. The repository
+  # applies its rules itself, so none of them is copied into the snapshot. An untracked
+  # repository inside it stays out, which git would add only as a link to that repository's
+  # commit. act copies a tracked file into a job even where an ignore rule matches it.
   { git -C "$repo_root" ls-files -z --others --exclude-standard && tracked_in_working_tree "$repo_root"; } |
     git -C "$snapshot" --work-tree="$repo_root" update-index --add --remove -z --stdin || return 1
   tree="$(git -C "$snapshot" write-tree)" || return 1
@@ -500,10 +502,12 @@ run_integration_tests() {
   INTEGRATION_SKIPPED=0
 
   # The snapshot and the artifacts' directories go in a directory of the run's own. Not local:
-  # run_tests_cleanup removes it should the run stop before the end below.
-  local snapshot=""
+  # run_tests_cleanup removes it should the run stop before the end below. Its path is absolute
+  # where TEMP_DIR is not, since act resolves a relative -W against -C.
+  local snapshot="" work_parent
   if command -v "$ACT_BIN" >/dev/null 2>&1; then
-    _integration_work="$(mktemp -d "${TEMP_DIR}/integration.XXXXXX")" || return 1
+    work_parent="$(cd "$TEMP_DIR" && pwd)" || return 1
+    _integration_work="$(mktemp -d "${work_parent}/integration.XXXXXX")" || return 1
     snapshot="${_integration_work}/snapshot"
     if ! snapshot_working_tree "$snapshot"; then
       log_error "Cannot snapshot the working tree for act to run over"
