@@ -451,12 +451,13 @@ The test suite has:
 
 - **Unit tests**: ShellSpec tests for action logic
 - **Integration tests**: End-to-end workflows under `_tests/integration/workflows/` for some of the actions, which
-  act runs over a clone holding the working tree as one commit, its origin URL without a user or password, with an
-  empty `GITHUB_TOKEN`, empty env, secret, variable and input files, and no Docker socket in the job containers.
-  act would otherwise copy the repository
-  itself, its git config and uncommitted edits included, into each job, fill the token from `gh auth token`, read
-  the `.env`, `.secrets`, `.vars` and `.input` of the repository's root, and give each job the host's Docker daemon,
-  while the fix modes these workflows call commit and push
+  act runs over a snapshot, a repository holding the working tree as one commit with no parent, with an empty
+  `GITHUB_TOKEN`, empty env, secret, variable and input files, and no Docker socket in the job containers. The
+  snapshot's origin URL has no user or password where it has a `://`; an scp-style address, `user@host:path`, keeps
+  its user, a form with no place for a password. act would otherwise copy the repository itself, its history, git
+  config and uncommitted edits included, into each job, fill the token from `gh auth token`, read the `.env`,
+  `.secrets`, `.vars` and `.input` of the repository's root, and give each job the host's Docker daemon, while the fix
+  modes these workflows call commit and push
 - **Validation tests**: pytest tests for the validation kit and the validator generator
 - **Security tests**: Command injection prevention tests
 

@@ -105,12 +105,13 @@ The contents of file "${REPORTS_TMP}/act-args" should not include "ghp_not-a-rea
 End
 
 # act copies the directory it runs over into each job, and a fix mode commits every changed
-# tracked file it finds there, so act runs over a clone holding the working tree as one commit.
+# tracked file it finds there, so act runs over a snapshot: a repository of its own holding the
+# working tree as one commit.
 # The repository here is the example's own, with the runner and its framework copied in from this
 # working tree, so the edits it makes never touch this repository. Its stub act copies the
 # directory it is given the way act copies one into a job, only files and links and never an
 # empty directory, then records what a workflow would find in that copy.
-Describe "the clone act runs over"
+Describe "the snapshot act runs over"
 # The fixture's git commands, like the runner's, take no repository a git hook names.
 clear_git_env() {
   local name
@@ -118,9 +119,10 @@ clear_git_env() {
 }
 
 # The repository has a tracked file an ignore rule matches, a file added past one, excludes of its
-# own that a clone has no copy of, and a rule that puts a token in the origin URL git resolves.
+# own that the snapshot has no copy of, and a rule that puts a token in the origin URL git resolves.
 # s3cr3t stands for anything none of them may let into a job. A directory has replaced one of its
-# tracked files, and a symbolic link one of its tracked directories.
+# tracked files, and a symbolic link one of its tracked directories. No file of the working tree
+# holds "committed", the content of each file its one commit has.
 setup_repo() {
   clear_git_env
   REPO="${REPORTS_TMP}/repo"
@@ -172,7 +174,7 @@ if [ -n "${ACT_STOP:-}" ]; then
   kill -TERM "$PPID"
   exit 1
 fi
-case $workflow in "$dir"/*) where=clone ;; *) where=elsewhere ;; esac
+case $workflow in "$dir"/*) where=snapshot ;; *) where=elsewhere ;; esac
 job="${ACT_SEEN}.job"
 mkdir -p "$job"
 (cd "$dir" && find . \( -type f -o -type l \) -print | tar -cf - -T -) | (cd "$job" && tar -xf -)
@@ -188,10 +190,12 @@ mkdir -p "$job"
   printf 'moved=%s\n' "$(cat "$job/moved.txt/child.txt")"
   printf 'linked=%s\n' "$(readlink "$job/linked")"
   printf 'token=%s\n' "$(cd "$job" && grep -rl s3cr3t . | LC_ALL=C sort | paste -s -d ' ' -)"
+  # The blob of the repository's commit, which a parent commit would bring along.
+  printf 'committed=%s\n' "$(git -C "$job" cat-file -t "$(printf 'committed\n' | git hash-object --stdin)" 2>/dev/null)"
 } >"$ACT_SEEN"
 STUB
   chmod +x "${REPORTS_TMP}/bin/act"
-  # A TEMP_DIR the caller gives is not removed when the run exits, so the clone must be.
+  # A TEMP_DIR the caller gives is not removed when the run exits, so the snapshot must be.
   export ACT_BIN="${REPORTS_TMP}/bin/act" ACT_SEEN="${REPORTS_TMP}/seen" TEMP_DIR="${REPORTS_TMP}/tmp"
   mkdir -p "$TEMP_DIR"
 }
@@ -207,7 +211,7 @@ repo_state() {
   git -C "$REPO" for-each-ref --format='%(refname) %(objectname)'
 }
 
-# CI checks a pull request out as a detached HEAD with no branch, whose clone has no ref file.
+# CI checks a pull request out as a detached HEAD with no branch.
 detach_repo() {
   local branch
   branch=$(git -C "$REPO" symbolic-ref --short HEAD)
@@ -217,6 +221,13 @@ detach_repo() {
 
 # A git hook that runs the tests hands them the index git is writing.
 hook_index() { export GIT_INDEX_FILE="${REPO}/.git/index"; }
+
+# seen ORIGIN: what the stub records when the job's origin line reads ORIGIN.
+seen() {
+  printf '%s\n' workflow=snapshot branch=working-tree status= log='The working tree' "origin=$1" \
+    'files=.git .gitignore _tests edited.txt kept.txt linked moved.txt staged.txt untracked.txt' \
+    edited=edited kept=edited moved=moved linked=elsewhere token= committed=
+}
 
 Describe "from each checkout"
 Parameters
@@ -228,14 +239,10 @@ End
 It "holds the working tree as one commit on a branch, from $1, and leaves the repository as it was"
 "$2"
 state_before=$(repo_state)
-seen=$(printf '%s\n' workflow=clone branch=working-tree status= log='The working tree,base' \
-  origin=https://github.com/example/demo.git \
-  'files=.git .gitignore _tests edited.txt kept.txt linked moved.txt staged.txt untracked.txt' \
-  edited=edited kept=edited moved=moved linked=elsewhere token=)
 When call run_in_repo
 The status should be success
 The output should include "Integration tests passed: demo"
-The contents of file "$ACT_SEEN" should equal "$seen"
+The contents of file "$ACT_SEEN" should equal "$(seen https://github.com/example/demo.git)"
 The result of function repo_state should equal "$state_before"
 The path "$(cat "${ACT_SEEN}.dir")" should not be exist
 The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
@@ -247,7 +254,7 @@ End
 # goes to stdout.
 stopped_run() { (ACT_STOP=1 run_in_repo) 2>/dev/null; }
 
-It "removes the clone and the artifacts when the run is stopped while act runs"
+It "removes the snapshot and the artifacts when the run is stopped while act runs"
 When call stopped_run
 The status should equal 143
 The output should include "Running integration test workflow for: demo"
@@ -256,15 +263,41 @@ The path "$(cat "${ACT_SEEN}.artifacts")" should not be exist
 The path "$TEMP_DIR" should be directory
 End
 
-# --verbose traces the run, the clone's commands among them, but not the origin URL git resolves.
+# --verbose traces the run, the snapshot's commands among them, but not the origin URL git resolves.
 verbose_run() { bash "${REPO}/_tests/run-tests.sh" -v -t integration --no-coverage demo 2>&1; }
 
 It "traces no password of the origin URL with --verbose"
 When call verbose_run
 The status should be success
 The output should include "Integration tests passed: demo"
-The output should include "git clone --quiet --no-local --depth 1 --no-checkout"
+The output should include "git init --quiet --template="
 The output should not include "s3cr3t"
+End
+
+# A remote helper's name goes before the URL it is given, as in https::https://host/path. The
+# runner leaves an scp-style address, user@host:path, as it is, and a repository without an
+# origin gives the snapshot none.
+helper_origin() {
+  git -C "$REPO" config --unset-all url.https://ci:s3cr3t@github.com/example/.insteadOf
+  git -C "$REPO" config url.https::https://ci:s3cr3t@github.com/example/.insteadOf https://github.com/example/
+}
+scp_origin() { git -C "$REPO" remote set-url origin git@github.com:example/demo.git; }
+no_origin() { git -C "$REPO" remote remove origin; }
+
+Describe "with an origin of each form"
+Parameters
+"a remote helper's URL" helper_origin "https::https://github.com/example/demo.git"
+"an scp-style address" scp_origin "git@github.com:example/demo.git"
+"no origin" no_origin "error: No such remote 'origin'"
+End
+
+It "gives the snapshot $1 with no password"
+"$2"
+When call run_in_repo
+The status should be success
+The output should include "Integration tests passed: demo"
+The contents of file "$ACT_SEEN" should equal "$(seen "$3")"
+End
 End
 End
 
