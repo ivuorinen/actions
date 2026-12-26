@@ -57,17 +57,17 @@
     },
     {
       "customType": "regex",
-      "description": "The digest of each jactionlint archive in a tools.sha256, whose name there has the version without the v of the release's tag.",
+      "description": "The digest of each arbitre archive in a tools.sha256, whose name there has the version without the v of the release's tag.",
       "managerFilePatterns": [
         "/^[^/]+/tools\\.sha256$/"
       ],
       "matchStrings": [
-        "(?<currentDigest>[a-f0-9]{64}) {2}jactionlint_(?<version>[0-9.]+)_"
+        "(?<currentDigest>[a-f0-9]{64}) {2}arbitre_(?<version>[0-9.]+)_"
       ],
       "datasourceTemplate": "github-release-attachments",
-      "depNameTemplate": "jdx/jactionlint",
+      "depNameTemplate": "jdx/arbitre",
       "currentValueTemplate": "v{{{version}}}",
-      "autoReplaceStringTemplate": "{{{newDigest}}}  jactionlint_{{{replace '^v' '' newValue}}}_"
+      "autoReplaceStringTemplate": "{{{newDigest}}}  arbitre_{{{replace '^v' '' newValue}}}_"
     },
     {
       "customType": "regex",

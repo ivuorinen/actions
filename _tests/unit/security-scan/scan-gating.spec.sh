@@ -290,32 +290,32 @@ Assert test ! -L .gitleaksignore
 The contents of file "${RUNNER_TEMP}/outside" should equal "keep"
 End
 
-It "gives jactionlint the base commit's config on $1"
+It "gives arbitre the base commit's config on $1"
 base_file .github/actionlint.yaml "self-hosted-runner: {labels: [base]}"
 commit_file .github/actionlint.yaml "self-hosted-runner: {labels: [pull-request]}"
 "$1"
 When call run_check_configs
 The status should be success
-Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [base]}"
+Assert output_file_holds arbitre_config "self-hosted-runner: {labels: [base]}"
 End
 
-# The order of arbitre, as jactionlint is called since v3: .github/arbitre.yaml, arbitre.yml, jactionlint.yaml,
-# jactionlint.yml, actionlint.yaml, actionlint.yml.
-It "takes the base commit's jactionlint config before its actionlint config on $1"
-base_file .github/actionlint.yaml "self-hosted-runner: {labels: [actionlint]}"
-base_file .github/jactionlint.yml "self-hosted-runner: {labels: [jactionlint]}"
+# The order arbitre looks for its config in: .github/arbitre.yaml, arbitre.yml, then jactionlint.yaml and
+# jactionlint.yml, the names of its config before v3, then actionlint.yaml and actionlint.yml.
+It "takes the base commit's arbitre config before its jactionlint config on $1"
+base_file .github/jactionlint.yaml "self-hosted-runner: {labels: [jactionlint]}"
+base_file .github/arbitre.yml "self-hosted-runner: {labels: [arbitre]}"
 "$1"
 When call run_check_configs
 The status should be success
-Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [jactionlint]}"
+Assert output_file_holds arbitre_config "self-hosted-runner: {labels: [arbitre]}"
 End
 
-It "gives jactionlint an empty config when the base commit has none on $1"
-commit_file .github/jactionlint.yaml "self-hosted-runner: {labels: [pull-request]}"
+It "gives arbitre an empty config when the base commit has none on $1"
+commit_file .github/arbitre.yaml "self-hosted-runner: {labels: [pull-request]}"
 "$1"
 When call run_check_configs
 The status should be success
-Assert output_file_holds jactionlint_config ""
+Assert output_file_holds arbitre_config ""
 End
 
 It "exports the configs the base tree marks export-ignore on $1"
@@ -429,24 +429,24 @@ The status should be success
 The stdout should not include "::warning::"
 Assert expect_output scan_dir "$PWD"
 Assert expect_output gitleaks_config ".gitleaks.toml"
-Assert output_file_holds jactionlint_config ""
+Assert output_file_holds arbitre_config ""
 Assert no_output base_sha
 End
 
-# jactionlint runs on a copy of the workflows outside the repository, so it is told which config.
-It "passes the checkout's jactionlint config"
+# arbitre runs on a copy of the workflows outside the repository, so it is told which config.
+It "passes the checkout's arbitre config"
 commit_file .github/actionlint.yaml "self-hosted-runner: {labels: [actionlint]}"
-commit_file .github/jactionlint.yaml "self-hosted-runner: {labels: [jactionlint]}"
+commit_file .github/arbitre.yaml "self-hosted-runner: {labels: [arbitre]}"
 When call run_check_configs
 The status should be success
 The stdout should include "::notice::Gitleaks scans the whole history on this push event"
-Assert expect_output jactionlint_config "${PWD}/.github/jactionlint.yaml"
-Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [jactionlint]}"
+Assert expect_output arbitre_config "${PWD}/.github/arbitre.yaml"
+Assert output_file_holds arbitre_config "self-hosted-runner: {labels: [arbitre]}"
 End
 
-# The order of arbitre, as jactionlint is called since v3: .github/arbitre.yaml, arbitre.yml, jactionlint.yaml,
-# jactionlint.yml, actionlint.yaml, actionlint.yml.
-Describe "the config name jactionlint takes first"
+# The order arbitre looks for its config in: .github/arbitre.yaml, arbitre.yml, then jactionlint.yaml and
+# jactionlint.yml, the names of its config before v3, then actionlint.yaml and actionlint.yml.
+Describe "the config name arbitre takes first"
 Parameters
 arbitre.yaml arbitre.yml
 arbitre.yml jactionlint.yaml
@@ -460,7 +460,7 @@ commit_file ".github/$1" "self-hosted-runner: {labels: [first]}"
 When call run_check_configs
 The status should be success
 The stdout should include "::notice::Gitleaks scans the whole history on this push event"
-Assert expect_output jactionlint_config "${PWD}/.github/$1"
+Assert expect_output arbitre_config "${PWD}/.github/$1"
 End
 End
 
@@ -469,27 +469,27 @@ commit_file .github/actionlint.yml "self-hosted-runner: {labels: [only]}"
 When call run_check_configs
 The status should be success
 The stdout should include "::notice::Gitleaks scans the whole history on this push event"
-Assert output_file_holds jactionlint_config "self-hosted-runner: {labels: [only]}"
+Assert output_file_holds arbitre_config "self-hosted-runner: {labels: [only]}"
 End
 
 It "passes no config that is a symlink"
 printf 'outside\n' >"${RUNNER_TEMP}/outside.yaml"
 mkdir -p .github
-ln -s "${RUNNER_TEMP}/outside.yaml" .github/jactionlint.yaml
+ln -s "${RUNNER_TEMP}/outside.yaml" .github/arbitre.yaml
 When call run_check_configs
 The status should be success
 The stdout should include "::notice::Gitleaks scans the whole history on this push event"
-Assert output_file_holds jactionlint_config ""
+Assert output_file_holds arbitre_config ""
 End
 
 It "passes no config from under a .github that is a symlink"
 mkdir -p "${RUNNER_TEMP}/elsewhere"
-printf 'outside\n' >"${RUNNER_TEMP}/elsewhere/jactionlint.yaml"
+printf 'outside\n' >"${RUNNER_TEMP}/elsewhere/arbitre.yaml"
 ln -s "${RUNNER_TEMP}/elsewhere" .github
 When call run_check_configs
 The status should be success
 The stdout should include "::notice::Gitleaks scans the whole history on this push event"
-Assert output_file_holds jactionlint_config ""
+Assert output_file_holds arbitre_config ""
 End
 
 It "leaves the checkout's .gitleaksignore in place"

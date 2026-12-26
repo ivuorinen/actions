@@ -115,19 +115,19 @@ octopus_history() {
   RANGE="${base}..${octopus}"
 }
 
-# run_jactionlint [CONFIG] [PROFILE]: run the jactionlint step with the stand-in, the config
-# check-configs would pass and the jactionlint-profile input, correctness by default.
-run_jactionlint() {
-  ACTION_PATH="$ACTION_DIR" JACTIONLINT="${RUNNER_TEMP}/jactionlint" \
-    JACTIONLINT_CONFIG="${1:-${RUNNER_TEMP}/jactionlint.yaml}" PROFILE="${2:-correctness}" \
-    sh -c "$(step_value "$ACTION_DIR" 'Run jactionlint' run)"
+# run_arbitre [CONFIG] [PROFILE]: run the arbitre step with the stand-in, the config
+# check-configs would pass and the profile the inputs give, correctness by default.
+run_arbitre() {
+  ACTION_PATH="$ACTION_DIR" ARBITRE="${RUNNER_TEMP}/arbitre" \
+    CONFIG_FILE="${1:-${RUNNER_TEMP}/arbitre.yaml}" PROFILE="${2:-correctness}" \
+    sh -c "$(step_value "$ACTION_DIR" 'Run arbitre' run)"
 }
 
 # linted_in_copy: the stand-in ran in a new directory of the step's own under RUNNER_TEMP, a copy
 # outside the repository, which holds no .git.
 linted_in_copy() {
-  case "$(recorded jactionlint cwd)" in
-  "${RUNNER_TEMP}"/security-scan-jactionlint.*) [ ! -e "$(recorded jactionlint cwd)/.git" ] ;;
+  case "$(recorded arbitre cwd)" in
+  "${RUNNER_TEMP}"/security-scan-arbitre.*) [ ! -e "$(recorded arbitre cwd)/.git" ] ;;
   *) return 1 ;;
   esac
 }
@@ -447,57 +447,57 @@ The stdout should satisfy no_workflow_command
 End
 End
 
-Context "when running jactionlint"
+Context "when running arbitre"
 It "lints a copy of the workflows outside the repository, without shellcheck and pyflakes"
 mkdir -p .github/workflows
 printf 'name: ci\n' >.github/workflows/ci.yml
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
 The stdout should satisfy no_workflow_command
-Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
-  --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml)"
+Assert test "$(recorded arbitre args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
+  --config-file "${RUNNER_TEMP}/arbitre.yaml" .github/workflows/ci.yml)"
 Assert linted_in_copy
-The contents of file "$(recorded jactionlint cwd)/.github/workflows/ci.yml" should equal "name: ci"
+The contents of file "$(recorded arbitre cwd)/.github/workflows/ci.yml" should equal "name: ci"
 End
 
 It "passes the config check-configs chose and the profile input"
 mkdir -p .github/workflows
 touch .github/workflows/ci.yml
-fake_tool jactionlint
-When call run_jactionlint "${RUNNER_TEMP}/base.yaml" default
+fake_tool arbitre
+When call run_arbitre "${RUNNER_TEMP}/base.yaml" default
 The status should be success
 The stdout should satisfy no_workflow_command
-Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile default \
+Assert test "$(recorded arbitre args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile default \
   --config-file "${RUNNER_TEMP}/base.yaml" .github/workflows/ci.yml)"
 End
 
-# jactionlint would read a local action through a symlink or a .. path out of the repository.
-It "copies no local action a workflow names, so jactionlint reads none"
+# arbitre would read a local action through a symlink or a .. path out of the repository.
+It "copies no local action a workflow names, so arbitre reads none"
 mkdir -p .github/workflows act
 printf 'name: act\n' >act/action.yml
 printf 'jobs: {a: {steps: [{uses: ./act}]}}\n' >.github/workflows/ci.yml
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
 The stdout should satisfy no_workflow_command
 Assert linted_in_copy
-Assert no_path "$(recorded jactionlint cwd)/act"
+Assert no_path "$(recorded arbitre cwd)/act"
 End
 
-# Outside the repository jactionlint would read the baseline relative to the copy, where it is missing.
+# Outside the repository arbitre would read the baseline relative to the copy, where it is missing.
 It "applies no baseline the config names, and copies none"
 mkdir -p .github/workflows
 touch .github/workflows/ci.yml
-printf 'baseline: auto\n' >.github/jactionlint.yaml
-printf '{"entries": []}\n' >.github/jactionlint-baseline.json
-fake_tool jactionlint
-When call run_jactionlint "${PWD}/.github/jactionlint.yaml"
+printf 'baseline: auto\n' >.github/arbitre.yaml
+printf '{"entries": []}\n' >.github/arbitre-baseline.json
+fake_tool arbitre
+When call run_arbitre "${PWD}/.github/arbitre.yaml"
 The status should be success
 The stdout should satisfy no_workflow_command
-Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
-  --config-file "${PWD}/.github/jactionlint.yaml" .github/workflows/ci.yml)"
-Assert no_path "$(recorded jactionlint cwd)/.github/jactionlint-baseline.json"
+Assert test "$(recorded arbitre args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
+  --config-file "${PWD}/.github/arbitre.yaml" .github/workflows/ci.yml)"
+Assert no_path "$(recorded arbitre cwd)/.github/arbitre-baseline.json"
 End
 
 It "lints the regular .yml and .yaml files directly in .github/workflows, never a symlink or a subdirectory"
@@ -505,60 +505,60 @@ mkdir -p .github/workflows/sub
 touch .github/workflows/ci.yml .github/workflows/release.yaml .github/workflows/sub/nested.yml
 printf 'secret\n' >"${RUNNER_TEMP}/outside.yml"
 ln -s "${RUNNER_TEMP}/outside.yml" .github/workflows/link.yml
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
 The stdout should satisfy no_workflow_command
-Assert test "$(recorded jactionlint args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
-  --config-file "${RUNNER_TEMP}/jactionlint.yaml" .github/workflows/ci.yml .github/workflows/release.yaml)"
-Assert no_path "$(recorded jactionlint cwd)/.github/workflows/link.yml"
+Assert test "$(recorded arbitre args)" = "$(lines --shellcheck= --pyflakes= --no-online --no-baseline --profile correctness \
+  --config-file "${RUNNER_TEMP}/arbitre.yaml" .github/workflows/ci.yml .github/workflows/release.yaml)"
+Assert no_path "$(recorded arbitre cwd)/.github/workflows/link.yml"
 End
 
 It "skips with a notice when the repository has no workflows"
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
 The stdout should include "::notice::No workflow files in .github/workflows"
-Assert no_path "${RUNNER_TEMP}/jactionlint.args"
+Assert no_path "${RUNNER_TEMP}/arbitre.args"
 End
 
 It "skips with a notice when .github/workflows holds only symlinks"
 mkdir -p .github/workflows
 ln -s "${RUNNER_TEMP}/outside.yml" .github/workflows/link.yml
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
 The stdout should include "::notice::No workflow files in .github/workflows"
-Assert no_path "${RUNNER_TEMP}/jactionlint.args"
+Assert no_path "${RUNNER_TEMP}/arbitre.args"
 End
 
 It "skips with a warning when .github is a symlink, whose workflows lie elsewhere"
 mkdir -p "${RUNNER_TEMP}/elsewhere/workflows"
 touch "${RUNNER_TEMP}/elsewhere/workflows/ci.yml"
 ln -s "${RUNNER_TEMP}/elsewhere" .github
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
-The stdout should include "::warning::.github is a symlink - jactionlint does not follow it"
-Assert no_path "${RUNNER_TEMP}/jactionlint.args"
+The stdout should include "::warning::.github is a symlink - arbitre does not follow it"
+Assert no_path "${RUNNER_TEMP}/arbitre.args"
 End
 
 It "skips with a warning when .github/workflows is a symlink"
 mkdir -p "${RUNNER_TEMP}/elsewhere" .github
 touch "${RUNNER_TEMP}/elsewhere/ci.yml"
 ln -s "${RUNNER_TEMP}/elsewhere" .github/workflows
-fake_tool jactionlint
-When call run_jactionlint
+fake_tool arbitre
+When call run_arbitre
 The status should be success
-The stdout should include "::warning::.github/workflows is a symlink - jactionlint does not follow it"
-Assert no_path "${RUNNER_TEMP}/jactionlint.args"
+The stdout should include "::warning::.github/workflows is a symlink - arbitre does not follow it"
+Assert no_path "${RUNNER_TEMP}/arbitre.args"
 End
 
-It "fails the step when jactionlint reports findings"
+It "fails the step when arbitre reports findings"
 mkdir -p .github/workflows
 touch .github/workflows/ci.yml
-fake_tool jactionlint 1
-When call run_jactionlint
+fake_tool arbitre 1
+When call run_arbitre
 The status should be failure
 The stdout should satisfy no_workflow_command
 End
@@ -567,8 +567,8 @@ End
 It "prints its findings inside a fence, so a line of them starts no workflow command"
 mkdir -p .github/workflows
 touch .github/workflows/ci.yml
-fake_tool jactionlint 1 "$(printf 'ci.yml:1:1: finding\n::warning::forged\n')"
-When call run_jactionlint
+fake_tool arbitre 1 "$(printf 'ci.yml:1:1: finding\n::warning::forged\n')"
+When call run_arbitre
 The status should be failure
 The stdout should include "::warning::forged"
 The stdout should satisfy no_workflow_command
@@ -780,7 +780,7 @@ End
 # These conditions and references only take effect on a runner.
 Context "when wiring the steps together"
 Parameters
-"Run jactionlint" "steps.install-tools.outputs.jactionlint" JACTIONLINT
+"Run arbitre" "steps.install-tools.outputs.arbitre" ARBITRE
 "Run Gitleaks" "steps.install-tools.outputs.gitleaks" GITLEAKS
 "Run Trivy vulnerability scanner" "steps.install-tools.outputs.trivy" TRIVY
 End
@@ -818,14 +818,16 @@ It "restores no Trivy database from a cache"
 The contents of file "${ACTION_DIR}/action.yml" should not include "actions/cache@"
 End
 
-It "passes jactionlint the config check-configs chose"
-When call step_value "$ACTION_DIR" "Run jactionlint" "env.JACTIONLINT_CONFIG"
-The output should equal "\${{ steps.check-configs.outputs.jactionlint_config }}"
+It "passes arbitre the config check-configs chose"
+When call step_value "$ACTION_DIR" "Run arbitre" "env.CONFIG_FILE"
+The output should equal "\${{ steps.check-configs.outputs.arbitre_config }}"
 End
 
-It "passes jactionlint the profile input"
-When call step_value "$ACTION_DIR" "Run jactionlint" "env.PROFILE"
-The output should equal "\${{ inputs.jactionlint-profile || 'correctness' }}"
+# jactionlint-profile is arbitre-profile's deprecated name: it applies only when arbitre-profile is
+# left out, and both default to empty, so a caller's old setting is not hidden by a default.
+It "passes arbitre the profile of arbitre-profile, else of jactionlint-profile, else correctness"
+When call step_value "$ACTION_DIR" "Run arbitre" "env.PROFILE"
+The output should equal "\${{ inputs.arbitre-profile || inputs.jactionlint-profile || 'correctness' }}"
 End
 
 # The step runs git by name from the checkout; on Windows the current directory would come first.
@@ -915,6 +917,31 @@ End
 It "is passed to the validator"
 When call step_value "$ACTION_DIR" "Validate Inputs" "env.INPUT_GITLEAKS_LICENSE"
 The output should equal "\${{ inputs.gitleaks-license }}"
+End
+End
+
+Context "when jactionlint-profile is set"
+It "has the runner warn that it is deprecated, and name arbitre-profile"
+When call input_field jactionlint-profile deprecationMessage
+The output should include "Use arbitre-profile"
+End
+
+# The step's PROFILE tells a profile the caller set from a default only when neither input has one.
+Describe "and arbitre-profile, its new name"
+Parameters
+arbitre-profile
+jactionlint-profile
+End
+
+It "leaves $1 empty by default"
+When call input_field "$1" default
+The output should equal ""
+End
+
+It "passes $1 to the validator"
+When call step_value "$ACTION_DIR" "Validate Inputs" "env.INPUT_$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
+The output should equal "\${{ inputs.$1 }}"
+End
 End
 End
 End

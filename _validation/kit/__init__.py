@@ -109,6 +109,7 @@ def _actions_expression(reference: str) -> str:
 
 
 EXAMPLES = {
+    "arbitre_profile": "correctness",
     "boolean": "true",
     "branch_name": "main",
     "cache_config": "type=gha,mode=max",
@@ -145,7 +146,6 @@ EXAMPLES = {
     "go_version": "1.27",
     "golangci_lint_version": "2.1.0",
     "golangci_report_format": "sarif",
-    "jactionlint_profile": "correctness",
     "key_value_list": "NODE_ENV=production",
     "language_enum": "python",
     "linter_list": "gosec,govet",

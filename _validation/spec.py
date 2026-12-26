@@ -328,9 +328,10 @@ SPECS: dict[str, ActionSpec] = {
         "required": [],
         "checks": {
             "actionlint-enabled": "boolean",
+            "arbitre-profile": "arbitre_profile",
             "gitleaks-config": "file_path",
             "gitleaks-license": "opaque_token",
-            "jactionlint-profile": "jactionlint_profile",
+            "jactionlint-profile": "arbitre_profile",
             "token": "github_token",
             "trivy-scanners": "scanner_list",
             "trivy-severity": "severity_enum",

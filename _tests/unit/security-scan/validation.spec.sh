@@ -40,27 +40,35 @@ The status should be failure
 End
 End
 
-Context "when validating jactionlint-profile input"
+# jactionlint-profile is the deprecated name of arbitre-profile, and takes the same values.
+Context "when validating arbitre-profile and jactionlint-profile"
 Parameters
-correctness
-default
+arbitre-profile correctness
+arbitre-profile default
+arbitre-profile ""
+jactionlint-profile correctness
+jactionlint-profile default
+jactionlint-profile ""
 End
 
-It "accepts the $1 profile"
-When call validate_input_python "security-scan" "jactionlint-profile" "$1"
+It "accepts the profile '$2' in $1"
+When call validate_input_python "security-scan" "$1" "$2"
 The status should be success
 End
 End
 
-Context "when validating a jactionlint-profile outside the two it accepts"
+Context "when validating a profile outside the two arbitre-profile and jactionlint-profile accept"
 Parameters
-pedantic
-Correctness
-"correctness --fix"
+arbitre-profile pedantic
+arbitre-profile Correctness
+arbitre-profile "correctness --fix"
+jactionlint-profile pedantic
+jactionlint-profile Correctness
+jactionlint-profile "correctness --fix"
 End
 
-It "rejects $1"
-When call validate_input_python "security-scan" "jactionlint-profile" "$1"
+It "rejects $2 in $1"
+When call validate_input_python "security-scan" "$1" "$2"
 The status should be failure
 End
 End
@@ -86,6 +94,7 @@ The output should include "trivy-severity"
 The output should include "trivy-scanners"
 The output should include "trivy-timeout"
 The output should include "actionlint-enabled"
+The output should include "arbitre-profile"
 The output should include "jactionlint-profile"
 The output should include "token"
 End

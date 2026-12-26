@@ -367,7 +367,7 @@ CASES: dict[str, dict[str, list[str]]] = {
     },
     "cache_mode": {"valid": ["max", "min", "inline"], "invalid": ["fast", "MAX"]},
     "network_mode": {"valid": ["host", "none", "default"], "invalid": ["bridge"]},
-    "jactionlint_profile": {
+    "arbitre_profile": {
         "valid": ["correctness", "default"],
         "invalid": ["pedantic", "Correctness", "correctness,default", " default"],
     },

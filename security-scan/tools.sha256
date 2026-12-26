@@ -1,5 +1,5 @@
 # SHA-256 of each release archive install_tool.py accepts, in sha256sum format.
-# Renovate updates these lines with the GITLEAKS_VERSION, TRIVY_VERSION and JACTIONLINT_VERSION in
+# Renovate updates these lines with the GITLEAKS_VERSION, TRIVY_VERSION and ARBITRE_VERSION in
 # action.yml, as .github/renovate.json has it do.
 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz
 e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080  gitleaks_8.30.1_linux_arm64.tar.gz
@@ -11,8 +11,8 @@ fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595  trivy_0.77.0_L
 80418b41b3371b2013a28d438f6051e0d430ba6619a71efb4bcb423b367fdfd7  trivy_0.77.0_macOS-64bit.tar.gz
 83a0ed9b360e31c07b9bdfed3dadea01136f83fbe3b7f6f57112b2aa033783c5  trivy_0.77.0_macOS-ARM64.tar.gz
 a9edb7f1fa8cc1617368dc9012a949448f37e0649f3995028bf15d0915115ceb  trivy_0.77.0_windows-64bit.zip
-6b5a37621126f35ff232f1f05fe1967e737e54365f1e76dd57a6016df1dd55fa  jactionlint_2.7.2_linux_amd64.tar.gz
-f12a21e1cee09c399eb74be4f949c046efe8a4662af872e2ef95e432611eaf0f  jactionlint_2.7.2_linux_arm64.tar.gz
-2e9052986882cdb738c82835ad55ae1f960099efc8c455d8bb659e6a53565742  jactionlint_2.7.2_darwin_amd64.tar.gz
-f7bc3de68558806d455a986b453a5c8a00181320199aff81e1888b2baddb6f08  jactionlint_2.7.2_darwin_arm64.tar.gz
-157653fd89b3e00dd147bfe5bd668d9f9adf77106a71b66df41cddcbb10a13ec  jactionlint_2.7.2_windows_amd64.zip
+158fc62366da34cf3461e2b606ca64026c62bbc1c85b2e4b97d31a64ed9a13e9  arbitre_3.1.0_linux_amd64.tar.gz
+e0adaa491c40591e6220c27c305124bcf9dde8d0c8dfd9264965a92e7b893156  arbitre_3.1.0_linux_arm64.tar.gz
+577a2c74be1db0b5051e024729a4c13ed2502eeb9cd6c3e703c5f6d57ba8cfcc  arbitre_3.1.0_darwin_amd64.tar.gz
+930459d98e3006c5d1db3758971975f080d2e49600415a48c856d95f023f52e4  arbitre_3.1.0_darwin_arm64.tar.gz
+90d7462c40342aff12c4205a388a400aa91ebeda896801b99ade879dbbd8f2fa  arbitre_3.1.0_windows_amd64.zip

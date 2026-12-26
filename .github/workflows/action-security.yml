@@ -10,9 +10,9 @@ on:
     # names among them), and the files whose dependencies its Trivy checks: the npm manifests and locks,
     # uv.lock, and the actions' requirements.lock.txt, which trivy.yaml makes it read. A pull request that
     # only bumps one is scanned too. The lint config's glob covers arbitre.yaml and arbitre.yml, the names
-    # arbitre, as jactionlint is called since v3, takes first, and this repository's config has one. A filter
-    # must match a file that exists, which action-validator checks, so no filter names the older
-    # jactionlint.y*ml and actionlint.y*ml that security-scan also reads.
+    # arbitre takes first, and this repository's config has one. A filter must match a file that exists,
+    # which action-validator checks, so no filter names the older jactionlint.y*ml and actionlint.y*ml that
+    # security-scan also reads.
     paths:
       - '**/action.yml'
       - 'security-scan/**'
@@ -119,10 +119,10 @@ jobs:
                 heading='## ✅ Action Security: cleared'
                 text="$subject found no critical findings${total:+, out of $total in all}."
               elif [ -n "$total" ]; then
-                # Every scanner was counted, so another check failed the scan, such as jactionlint.
+                # Every scanner was counted, so another check failed the scan, such as arbitre.
                 passed=false
                 heading='## ❌ Action Security: the scan failed'
-                text="$subject found no critical findings, out of $total in all, but failed on another check, such as a jactionlint finding."
+                text="$subject found no critical findings, out of $total in all, but failed on another check, such as an arbitre finding."
               fi
               ;;
           esac

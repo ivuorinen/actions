@@ -7,14 +7,14 @@
 ---
 name: Security Scan
 description: >-
-  Security scanning for repositories with GitHub Actions: jactionlint, Gitleaks and Trivy, with the results uploaded to
+  Security scanning for repositories with GitHub Actions: arbitre, Gitleaks and Trivy, with the results uploaded to
   code scanning. Requires 'contents: read' and 'security-events: write', and on a pull request 'pull-requests: write'
   for its comment. All three scanners run from release binaries checked against SHA-256 digests pinned in this action,
   on Linux and macOS (x64 and ARM64) and Windows x64. Gitleaks scans the commits a pull request, merge group or push
   adds, two-parent merge commits included, and the whole history on other events and on a push whose earlier commit
   the clone lacks, such as the push that creates a branch, where an older commit can fail the scan. On a pull request,
   its review events or a merge group, Gitleaks and Trivy run from an export of the base commit, so their configs, ignore
-  files and git attributes come from the base branch, and jactionlint reads the base branch's config. Inline
+  files and git attributes come from the base branch, and arbitre reads the base branch's config. Inline
   gitleaks:allow comments, and Trivy's trivy:ignore comments, in the changed files still apply; a pull request's scan
   lists the gitleaks:allow comments it adds in a comment when the base branch keeps a Gitleaks config or ignore file.
 author: Ismo Vuorinen
@@ -52,20 +52,28 @@ inputs:
     default: '10m'
   actionlint-enabled:
     description: >-
-      Lint the workflows with jactionlint, a fork of actionlint (lowercase true or false). jactionlint fails on a key
-      its config file does not know, where actionlint ignored one. It applies no baseline the config names; the
-      config's ignores, and jactionlint ignore= comments in the workflows, still apply
+      Lint the workflows with arbitre, a fork of actionlint (lowercase true or false). arbitre fails on a key its
+      config file does not know, where actionlint ignored one. It applies no baseline the config names; the config's
+      ignores, and arbitre ignore= comments in the workflows, still apply, as do the jactionlint ignore= comments of
+      its name before v3, which arbitre reads until v4
     required: false
     default: 'true'
+  arbitre-profile:
+    description: >-
+      arbitre rule profile: correctness runs the checks of actionlint, default adds arbitre's other rules, most of them
+      security and policy rules. Leave it out for correctness. Overrides a profile in the config file, the first of
+      .github/arbitre.yaml, arbitre.yml, jactionlint.yaml, jactionlint.yml, actionlint.yaml and actionlint.yml, as
+      arbitre looks for them. Either way, arbitre runs without its shellcheck and pyflakes integrations, so it does
+      not check the shell or Python scripts of run: steps
+    required: false
+    default: ''
   jactionlint-profile:
     description: >-
-      jactionlint rule profile: correctness runs the checks of actionlint, default adds jactionlint's other rules, most
-      of them security and policy rules. Overrides a profile in the config file, the first of .github/arbitre.yaml,
-      arbitre.yml, jactionlint.yaml, jactionlint.yml, actionlint.yaml and actionlint.yml, as arbitre, jactionlint's
-      name since v3, looks for them. Either way, jactionlint runs without its shellcheck and pyflakes integrations, so
-      it does not check the shell or Python scripts of run: steps
+      Deprecated: the name of arbitre-profile from when security-scan ran jactionlint, arbitre's name before v3. It
+      takes the same values and applies when arbitre-profile is left out.
+    deprecationMessage: 'Use arbitre-profile. security-scan runs arbitre, the name of jactionlint since v3.'
     required: false
-    default: 'correctness'
+    default: ''
   token:
     description: >-
       GitHub token for checking out the repository and, on a pull request, for the inline gitleaks:allow comment.
@@ -95,6 +103,7 @@ runs:
       working-directory: ${{ github.action_path }}
       env:
         INPUT_ACTIONLINT_ENABLED: ${{ inputs.actionlint-enabled }}
+        INPUT_ARBITRE_PROFILE: ${{ inputs.arbitre-profile }}
         INPUT_GITLEAKS_CONFIG: ${{ inputs.gitleaks-config }}
         INPUT_GITLEAKS_LICENSE: ${{ inputs.gitleaks-license }}
         INPUT_JACTIONLINT_PROFILE: ${{ inputs.jactionlint-profile }}
@@ -191,13 +200,12 @@ runs:
         fi
 
         configs=$(mktemp -d "${RUNNER_TEMP}/security-scan-configs.XXXXXX")
-        # pick_jactionlint_config DIR: the jactionlint config in DIR, the first regular file of the names
-        # arbitre, as jactionlint is called since v3, looks for, never a symlink; an empty one when DIR
-        # has none. jactionlint runs on a copy of the workflows outside any repository, so the only
-        # config it starts from is the one named here, never one it would find by itself in the
-        # checkout or a user-global one on the runner, and it also reads the files that config's
-        # extends names.
-        pick_jactionlint_config() {
+        # pick_arbitre_config DIR: the arbitre config in DIR, the first regular file of the names
+        # arbitre looks for, never a symlink; an empty one when DIR has none. arbitre runs on a copy
+        # of the workflows outside any repository, so the only config it starts from is the one
+        # named here, never one it would find by itself in the checkout or a user-global one on the
+        # runner, and it also reads the files that config's extends names.
+        pick_arbitre_config() {
           if [ ! -L "$1/.github" ]; then
             for name in arbitre.yaml arbitre.yml jactionlint.yaml jactionlint.yml actionlint.yaml actionlint.yml; do
               if [ -f "$1/.github/${name}" ] && [ ! -L "$1/.github/${name}" ]; then
@@ -206,8 +214,8 @@ runs:
               fi
             done
           fi
-          : >"${configs}/jactionlint.yaml"
-          printf '%s\n' "${configs}/jactionlint.yaml"
+          : >"${configs}/arbitre.yaml"
+          printf '%s\n' "${configs}/arbitre.yaml"
         }
 
         case "$GITHUB_EVENT_NAME" in
@@ -285,20 +293,20 @@ runs:
             # whatever --gitleaks-ignore-path names, so the checkout's is removed. The base
             # commit's is read from the export.
             rm -rf .gitleaksignore
-            jactionlint_config=$(pick_jactionlint_config "$scan_dir")
+            arbitre_config=$(pick_arbitre_config "$scan_dir")
             {
               printf 'scan_dir=%s\n' "$scan_dir"
               printf 'base_sha=%s\n' "$base"
               printf 'head_sha=%s\n' "$head"
               printf 'gitleaks_config=%s\n' "$gitleaks_config"
-              printf 'jactionlint_config=%s\n' "$jactionlint_config"
+              printf 'arbitre_config=%s\n' "$arbitre_config"
             } >> "$GITHUB_OUTPUT"
             ;;
           *)
-            jactionlint_config=$(pick_jactionlint_config "$PWD")
+            arbitre_config=$(pick_arbitre_config "$PWD")
             {
               printf 'scan_dir=%s\n' "$PWD"
-              printf 'jactionlint_config=%s\n' "$jactionlint_config"
+              printf 'arbitre_config=%s\n' "$arbitre_config"
             } >> "$GITHUB_OUTPUT"
             # Without the default file Gitleaks uses its default rules, as on a pull request, where
             # the base commit has none; a path other than the default must exist.
@@ -322,21 +330,21 @@ runs:
         GITLEAKS_VERSION: '8.30.1'
         # renovate: datasource=github-releases depName=aquasecurity/trivy extractVersion=^v(?<version>.+)$
         TRIVY_VERSION: '0.77.0'
-        # renovate: datasource=github-releases depName=jdx/jactionlint extractVersion=^v(?<version>.+)$
-        JACTIONLINT_VERSION: '2.7.2'
+        # renovate: datasource=github-releases depName=jdx/arbitre extractVersion=^v(?<version>.+)$
+        ARBITRE_VERSION: '3.1.0'
       run: |
         set -eu
         command -v python3 >/dev/null 2>&1 || { echo "::error::python3 is required to install the scanners"; exit 1; }
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to install the scanners"; exit 1; }
 
-        # Release archive names: gitleaks says x64, jactionlint amd64 and Trivy 64bit. Trivy
+        # Release archive names: gitleaks says x64, arbitre amd64 and Trivy 64bit. Trivy
         # publishes no Windows ARM64 build.
         case "${RUNNER_OS}/${RUNNER_ARCH}" in
-          Linux/X64) gitleaks_platform=linux_x64 jactionlint_platform=linux_amd64 trivy_platform=Linux-64bit ext=tar.gz exe='' ;;
-          Linux/ARM64) gitleaks_platform=linux_arm64 jactionlint_platform=linux_arm64 trivy_platform=Linux-ARM64 ext=tar.gz exe='' ;;
-          macOS/X64) gitleaks_platform=darwin_x64 jactionlint_platform=darwin_amd64 trivy_platform=macOS-64bit ext=tar.gz exe='' ;;
-          macOS/ARM64) gitleaks_platform=darwin_arm64 jactionlint_platform=darwin_arm64 trivy_platform=macOS-ARM64 ext=tar.gz exe='' ;;
-          Windows/X64) gitleaks_platform=windows_x64 jactionlint_platform=windows_amd64 trivy_platform=windows-64bit ext=zip exe=.exe ;;
+          Linux/X64) gitleaks_platform=linux_x64 arbitre_platform=linux_amd64 trivy_platform=Linux-64bit ext=tar.gz exe='' ;;
+          Linux/ARM64) gitleaks_platform=linux_arm64 arbitre_platform=linux_arm64 trivy_platform=Linux-ARM64 ext=tar.gz exe='' ;;
+          macOS/X64) gitleaks_platform=darwin_x64 arbitre_platform=darwin_amd64 trivy_platform=macOS-64bit ext=tar.gz exe='' ;;
+          macOS/ARM64) gitleaks_platform=darwin_arm64 arbitre_platform=darwin_arm64 trivy_platform=macOS-ARM64 ext=tar.gz exe='' ;;
+          Windows/X64) gitleaks_platform=windows_x64 arbitre_platform=windows_amd64 trivy_platform=windows-64bit ext=zip exe=.exe ;;
           *)
             printf '::error::security-scan pins no scanner binaries for %s on %s\n' "$RUNNER_ARCH" "$RUNNER_OS"
             exit 1
@@ -364,8 +372,8 @@ runs:
         if install_tool trivy "$TRIVY_VERSION" "$trivy_platform" aquasecurity/trivy; then
           printf 'trivy=%s\n' "${tools}/trivy${exe}" >> "$GITHUB_OUTPUT"
         fi
-        if [ "$RUN_ACTIONLINT" = "true" ] && install_tool jactionlint "$JACTIONLINT_VERSION" "$jactionlint_platform" jdx/jactionlint; then
-          printf 'jactionlint=%s\n' "${tools}/jactionlint${exe}" >> "$GITHUB_OUTPUT"
+        if [ "$RUN_ACTIONLINT" = "true" ] && install_tool arbitre "$ARBITRE_VERSION" "$arbitre_platform" jdx/arbitre; then
+          printf 'arbitre=%s\n' "${tools}/arbitre${exe}" >> "$GITHUB_OUTPUT"
         fi
         # Trivy's database goes in this step's own new directory, which neither the files a
         # change commits nor anything earlier in the job can have filled: Trivy does not verify
@@ -378,14 +386,16 @@ runs:
           exit 1
         fi
 
-    - name: Run jactionlint
-      if: ${{ !cancelled() && steps.install-tools.outputs.jactionlint != '' && steps.check-configs.outputs.run_actionlint == 'true' }}
+    - name: Run arbitre
+      if: ${{ !cancelled() && steps.install-tools.outputs.arbitre != '' && steps.check-configs.outputs.run_actionlint == 'true' }}
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        JACTIONLINT: ${{ steps.install-tools.outputs.jactionlint }}
-        JACTIONLINT_CONFIG: ${{ steps.check-configs.outputs.jactionlint_config }}
-        PROFILE: ${{ inputs.jactionlint-profile || 'correctness' }}
+        # The config's variable is not ARBITRE_CONFIG: arbitre reads variables named ARBITRE_*, such as
+        # ARBITRE_ONLINE.
+        ARBITRE: ${{ steps.install-tools.outputs.arbitre }}
+        CONFIG_FILE: ${{ steps.check-configs.outputs.arbitre_config }}
+        PROFILE: ${{ inputs.arbitre-profile || inputs.jactionlint-profile || 'correctness' }}
       run: |
         set -eu
         command -v mktemp >/dev/null 2>&1 || { echo "::error::mktemp is required to copy the workflows"; exit 1; }
@@ -393,15 +403,15 @@ runs:
         # symlink points to, and nothing under a .github or .github/workflows that is a symlink.
         for dir in .github .github/workflows; do
           if [ -L "$dir" ]; then
-            printf '::warning::%s is a symlink - jactionlint does not follow it\n' "$dir"
+            printf '::warning::%s is a symlink - arbitre does not follow it\n' "$dir"
             exit 0
           fi
         done
-        # jactionlint reads the local actions and reusable workflows a workflow names, following
+        # arbitre reads the local actions and reusable workflows a workflow names, following
         # symlinks and .. paths out of the repository, and prints what it cannot parse there. A copy
         # of the workflows outside any repository makes it read none of them, and no config but
         # the one check-configs chose.
-        lint_dir=$(mktemp -d "${RUNNER_TEMP}/security-scan-jactionlint.XXXXXX")
+        lint_dir=$(mktemp -d "${RUNNER_TEMP}/security-scan-arbitre.XXXXXX")
         mkdir -p "${lint_dir}/.github/workflows"
         set --
         for file in .github/workflows/*.yml .github/workflows/*.yaml; do
@@ -411,12 +421,12 @@ runs:
           fi
         done
         if [ "$#" -eq 0 ]; then
-          printf '::notice::No workflow files in .github/workflows - nothing for jactionlint to check\n'
+          printf '::notice::No workflow files in .github/workflows - nothing for arbitre to check\n'
           exit 0
         fi
         # Without the shellcheck and pyflakes integrations, and never online: the config file it is
         # given counts as the user's own, so its online checks would send a token to the host it
-        # names. Without a baseline too: outside the repository jactionlint reads the baseline a
+        # names. Without a baseline too: outside the repository arbitre reads the baseline a
         # config names, through its extends, relative to the copy, where it is missing, so a named
         # one failed the step and "auto" hid nothing. The config's ignores and the workflows' ignore
         # comments still apply; --no-ignores would drop the config's too, which actionlint kept. Its
@@ -426,8 +436,8 @@ runs:
         # so they go through fence_output.sh and cannot start a workflow command.
         profile=$(printf '%s' "$PROFILE" | tr -d '[:space:]')
         cd "$lint_dir"
-        sh "$ACTION_PATH/fence_output.sh" "$JACTIONLINT" --shellcheck= --pyflakes= --no-online --no-baseline \
-          --profile "$profile" --config-file "$JACTIONLINT_CONFIG" "$@"
+        sh "$ACTION_PATH/fence_output.sh" "$ARBITRE" --shellcheck= --pyflakes= --no-online --no-baseline \
+          --profile "$profile" --config-file "$CONFIG_FILE" "$@"
 
     - name: Run Gitleaks
       if: ${{ !cancelled() && steps.install-tools.outputs.gitleaks != '' && steps.check-configs.outputs.run_gitleaks == 'true' }}

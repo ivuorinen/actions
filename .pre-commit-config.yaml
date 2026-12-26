@@ -112,7 +112,7 @@ repos:
         entry: action-validator --
         files: '(^\.github/workflows/.*\.ya?ml$|.*/action\.ya?ml$)'
       # The arbitre on PATH, with the profile in .github/arbitre.yaml, on the files of the local hook arbitre's
-      # documentation gives. arbitre, called jactionlint before v3, publishes no pre-commit hooks since then.
+      # documentation gives. arbitre publishes no pre-commit hooks since v3.
       - id: arbitre
         name: arbitre
         language: system
