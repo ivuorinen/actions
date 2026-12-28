@@ -3,8 +3,8 @@
 #
 # Codacy runs its own Bandit rather than this repository's configured linter, so
 # without this it reports findings the repo has already ruled on in
-# pyproject.toml. This file states the same policy once more, in the only place
-# Codacy reads.
+# pyproject.toml. This file says which paths a tool skips; the Bandit rules that
+# are off everywhere are under [tool.bandit] in pyproject.toml.
 #
 # Test trees are excluded because Bandit's B101 ("use of assert") fires on every
 # pytest assertion. Asserts *are* the assertion mechanism there, and B101 exists

@@ -247,6 +247,13 @@ line-ending = "auto"
 # Respect magic trailing commas
 skip-magic-trailing-comma = false
 
+[tool.bandit]
+# Codacy runs Bandit itself, not Ruff's copy of its rules, and reads its settings here.
+skips = [
+    "B404", # Allow importing subprocess
+    "B603", # Allow subprocess calls without a shell, as S603 above; B602 still refuses shell=True
+]
+
 [tool.pytest.ini_options]
 # Pytest configuration
 testpaths = ["_validation/tests"]
