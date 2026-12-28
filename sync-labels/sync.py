@@ -9,11 +9,11 @@ Design notes
     PyYAML in the system ``python3``; we shell out to ``yq -o=json`` (a real YAML
     parser) and parse the JSON with the standard library. JSON manifests are read
     directly when ``yq`` is unavailable.
-*   **Batch by diff.** REST/``gh label`` operations are inherently per-label (there
-    is no bulk label endpoint), so the only way to "batch" is to issue the fewest
-    requests possible: list each repo's labels once (``gh label list -L 9999``),
-    then create/edit/delete *only* what actually differs. Unchanged labels cost
-    zero requests.
+*   **Batch by diff.** Label operations are inherently per-label (there is no bulk
+    label endpoint), so the only way to "batch" is to issue the fewest requests
+    possible: list each repo's labels once (``gh label list -L 9999``), then
+    create/edit/delete *only* what actually differs. Unchanged labels cost zero
+    requests.
 
 Inputs (read from ``INPUT_*`` env vars, set by action.yml)::
 
@@ -35,9 +35,13 @@ import shutil
 import subprocess
 import sys
 from typing import NoReturn
+from urllib.parse import quote
 
 from validate import check_repository_list  # the generated validator beside this file
 
+# The programs this script runs, by name: each is found on PATH.
+GH = "gh"
+YQ = "yq"
 DEFAULT_MANIFEST = ".github/labels.yml"
 DEFAULT_COLOR = "ededed"  # GitHub's own default label color
 LIST_LIMIT = "9999"  # fetch every label in one paginated call (avoid silent truncation)
@@ -46,6 +50,11 @@ LIST_LIMIT = "9999"  # fetch every label in one paginated call (avoid silent tru
 _HEX6 = re.compile(r"[0-9a-f]{6}")
 # C0/C1 control characters plus the Unicode line/paragraph separators.
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]")
+# What cannot be passed to gh as UTF-8 text: a NUL, and half of a surrogate pair.
+_NOT_ARGUMENT = re.compile(r"[\x00\ud800-\udfff]")
+# GitHub finds no label at labels/. or labels/.., even with the dots encoded, so no request can
+# edit or delete a label with one of these names.
+_NO_PATH = {".", ".."}
 
 
 def _clean(text: str) -> str:
@@ -73,16 +82,43 @@ def _bool(value: str, *, default: bool) -> bool:
     return value == "true"
 
 
-def _run(argv: list[str]) -> str:
-    """Run a command, returning stdout; fail loudly on non-zero exit."""
-    try:
-        result = subprocess.run(argv, capture_output=True, text=True, check=False)
-    except FileNotFoundError:
-        fail(f"required command not found: {argv[0]}")
+def _stdout(result: subprocess.CompletedProcess[str], command: str) -> str:
+    """Return a finished command's stdout; fail loudly on non-zero exit."""
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
-        fail(f"command failed ({' '.join(argv[:2])}): {detail}")
+        fail(f"command failed ({command}): {detail}")
     return result.stdout
+
+
+def _gh(*args: str) -> str:
+    """Run ``gh`` with ``args``, returning stdout."""
+    try:
+        result = subprocess.run([GH, *args], capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        fail(f"required command not found: {GH}")
+    return _stdout(result, f"{GH} {args[0]}")
+
+
+def _label_request(method: str, repo: str, name: str, *fields: str) -> None:
+    """Send a request for one existing label, its name percent-encoded in the path.
+
+    ``gh label edit`` and ``delete`` encode it only since gh 2.97.0. An older gh sends the
+    request for ``bug#2`` to the label ``bug``, and one for ``../../../owner/repo`` to that
+    repository (GHSA-4fjg-2h4q-fwg3), and anyone who can create a label picks its name.
+    """
+    path = f"repos/{repo}/labels/{quote(name, safe='')}"
+    _gh("api", "--silent", "-X", method, path, *fields)
+
+
+def _yq_json(path: str) -> str:
+    """Return the YAML or JSON file at ``path`` as JSON, converted by ``yq``."""
+    try:
+        result = subprocess.run(
+            [YQ, "-o=json", "-I=0", ".", "--", path], capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError:
+        fail(f"required command not found: {YQ}")
+    return _stdout(result, "yq -o=json")
 
 
 def load_manifest(path: str) -> list[dict]:
@@ -91,8 +127,8 @@ def load_manifest(path: str) -> list[dict]:
         # main() already skips a missing manifest with a warning; this guards the
         # TOCTOU window and direct callers with a clear error instead of yq noise.
         fail(f'manifest not found: "{path}"')
-    if shutil.which("yq"):
-        raw = _run(["yq", "-o=json", "-I=0", ".", "--", path])
+    if shutil.which(YQ):
+        raw = _yq_json(path)
     elif path.endswith(".json"):
         raw = Path(path).read_text(encoding="utf-8")
     else:
@@ -106,44 +142,71 @@ def load_manifest(path: str) -> list[dict]:
     return data
 
 
+def _label_name(entry: dict, where: str) -> str:
+    """Return a manifest entry's label name; fail unless ``gh`` can take it as a label."""
+    if not isinstance(entry, dict):
+        fail(f"{where}: each label must be a mapping with a 'name'")
+    name = entry.get("name")
+    if not isinstance(name, str) or name.strip() == "":
+        fail(f"{where}: 'name' is required and must be a non-empty string")
+    if name.startswith("-"):
+        # gh parses a leading-dash positional as a flag, so the label would never
+        # be created — reject it up front rather than silently miscounting.
+        fail(f"{where}: label name '{name}' must not start with '-'")
+    if name in _NO_PATH:
+        fail(f"{where}: label name must not be '{name}', which no request can edit or delete")
+    if _NOT_ARGUMENT.search(name):
+        fail(f"{where}: 'name' must not hold a NUL or half of a surrogate pair")
+    return name
+
+
+def _label_color(entry: dict, where: str) -> str:
+    """Return a manifest entry's color as six lowercase hex digits."""
+    color = str(entry.get("color", DEFAULT_COLOR)).lstrip("#").lower()
+    if color.isdigit():
+        # YAML coerces all-digit colors (e.g. 000000) to ints, dropping leading
+        # zeros; restore the 6-digit hex form before validating. This is best-effort:
+        # a too-short numeric color (e.g. 010) is also zero-padded to 000010 rather
+        # than rejected, because the original width is unrecoverable from the int.
+        # Quote colors in the manifest (color: "000000") to pass them verbatim.
+        color = color.zfill(6)
+    if not _HEX6.fullmatch(color):
+        fail(f"{where}: color must be a 6-digit hex value, got '{color}'")
+    return color
+
+
+def _label_description(entry: dict, where: str) -> str:
+    """Return a manifest entry's description, empty when it has none."""
+    description = entry.get("description", "")
+    if description is None:
+        return ""  # YAML "description:" with no value parses to None
+    if not isinstance(description, str):
+        # Reject falsy non-strings (0, False, []) instead of silently coercing
+        # them to "" — that would mask a malformed manifest and could clear a
+        # label's existing description.
+        fail(f"{where}: description must be a string")
+    if _NOT_ARGUMENT.search(description):
+        fail(f"{where}: description must not hold a NUL or half of a surrogate pair")
+    return description
+
+
 def normalize(entries: list[dict]) -> list[dict]:
     """Validate and normalize manifest entries into {name, color, description}."""
     labels: list[dict] = []
     seen: set[str] = set()
-    for index, entry in enumerate(entries):
-        where = f"entry #{index + 1}"
-        if not isinstance(entry, dict):
-            fail(f"{where}: each label must be a mapping with a 'name'")
-        name = entry.get("name")
-        if not isinstance(name, str) or name.strip() == "":
-            fail(f"{where}: 'name' is required and must be a non-empty string")
-        if name.startswith("-"):
-            # gh parses a leading-dash positional as a flag, so the label would never
-            # be created — reject it up front rather than silently miscounting.
-            fail(f"{where}: label name '{name}' must not start with '-'")
-        key = name.lower()
-        if key in seen:
-            fail(f"{where}: duplicate label name '{name}'")
-        seen.add(key)
-        color = str(entry.get("color", DEFAULT_COLOR)).lstrip("#").lower()
-        if color.isdigit():
-            # YAML coerces all-digit colors (e.g. 000000) to ints, dropping leading
-            # zeros; restore the 6-digit hex form before validating. This is best-effort:
-            # a too-short numeric color (e.g. 010) is also zero-padded to 000010 rather
-            # than rejected, because the original width is unrecoverable from the int.
-            # Quote colors in the manifest (color: "000000") to pass them verbatim.
-            color = color.zfill(6)
-        if not _HEX6.fullmatch(color):
-            fail(f"{where} ('{name}'): color must be a 6-digit hex value, got '{color}'")
-        description = entry.get("description", "")
-        if description is None:
-            description = ""  # YAML "description:" with no value parses to None
-        elif not isinstance(description, str):
-            # Reject falsy non-strings (0, False, []) instead of silently coercing
-            # them to "" — that would mask a malformed manifest and could clear a
-            # label's existing description.
-            fail(f"{where} ('{name}'): description must be a string")
-        labels.append({"name": name, "color": color, "description": description})
+    for number, entry in enumerate(entries, start=1):
+        name = _label_name(entry, f"entry #{number}")
+        if name.lower() in seen:
+            fail(f"entry #{number}: duplicate label name '{name}'")
+        seen.add(name.lower())
+        where = f"entry #{number} ('{name}')"
+        labels.append(
+            {
+                "name": name,
+                "color": _label_color(entry, where),
+                "description": _label_description(entry, where),
+            }
+        )
     if not labels:
         fail("manifest contains no labels — refusing to run (would prune every label)")
     return labels
@@ -151,10 +214,34 @@ def normalize(entries: list[dict]) -> list[dict]:
 
 def list_labels(repo: str) -> list[dict]:
     """Return the repository's current labels via the GitHub CLI."""
-    out = _run(
-        ["gh", "label", "list", "-R", repo, "--json", "name,color,description", "-L", LIST_LIMIT]
-    )
+    fields = "name,color,description"
+    out = _gh("label", "list", "-R", repo, "--json", fields, "-L", LIST_LIMIT)
     return json.loads(out) if out.strip() else []
+
+
+def _sync_label(repo: str, label: dict, existing: dict | None) -> str:
+    """Create or edit one label where it differs; return the count it belongs to."""
+    name, color, description = label["name"], label["color"], label["description"]
+    if existing is None:
+        # "--" terminates flag parsing so a label name is never misread as an
+        # option (e.g. a leading-dash name); the name is the trailing positional.
+        style = ("--color", color, "--description", description)
+        _gh("label", "create", "-R", repo, *style, "--", name)
+        print(f"  + created '{_clean(name)}' in {repo}")
+        return "created"
+    current = {
+        "name": existing["name"],
+        "color": (existing.get("color") or "").lstrip("#").lower(),
+        "description": existing.get("description") or "",
+    }
+    if current == label:
+        return "unchanged"
+    # new_name handles case-only renames (GitHub treats names case-insensitively). gh api's -f
+    # takes a value as it is; -F would read one that starts with @ as a file.
+    fields = ("-f", f"new_name={name}", "-f", f"color={color}", "-f", f"description={description}")
+    _label_request("PATCH", repo, existing["name"], *fields)
+    print(f"  ~ updated '{_clean(name)}' in {repo}")
+    return "updated"
 
 
 def sync_repo(repo: str, desired: list[dict], *, prune: bool) -> dict[str, int]:
@@ -165,67 +252,17 @@ def sync_repo(repo: str, desired: list[dict], *, prune: bool) -> dict[str, int]:
     counts = {"created": 0, "updated": 0, "deleted": 0, "unchanged": 0}
 
     for label in desired:
-        existing = by_key.get(label["name"].lower())
-        if existing is None:
-            # "--" terminates flag parsing so a label name is never misread as an
-            # option (e.g. a leading-dash name); the name is the trailing positional.
-            _run(
-                [
-                    "gh",
-                    "label",
-                    "create",
-                    "-R",
-                    repo,
-                    "--color",
-                    label["color"],
-                    "--description",
-                    label["description"],
-                    "--",
-                    label["name"],
-                ]
-            )
-            counts["created"] += 1
-            print(f"  + created '{_clean(label['name'])}' in {repo}")
-            continue
-        cur_color = (existing.get("color") or "").lstrip("#").lower()
-        cur_desc = existing.get("description") or ""
-        if (
-            cur_color == label["color"]
-            and cur_desc == label["description"]
-            and existing["name"] == label["name"]
-        ):
-            counts["unchanged"] += 1
-            continue
-        # --name handles case-only renames (GitHub treats names case-insensitively);
-        # "--" guards the existing name (the target positional) against a leading dash.
-        _run(
-            [
-                "gh",
-                "label",
-                "edit",
-                "-R",
-                repo,
-                "--name",
-                label["name"],
-                "--color",
-                label["color"],
-                "--description",
-                label["description"],
-                "--",
-                existing["name"],
-            ]
-        )
-        counts["updated"] += 1
-        print(f"  ~ updated '{_clean(label['name'])}' in {repo}")
+        counts[_sync_label(repo, label, by_key.get(label["name"].lower()))] += 1
 
     if prune:
-        for label in current:
-            if label["name"].lower() not in desired_keys:
-                # "--" lets prune remove a pre-existing label whose name starts with
-                # a dash (manifest names are dash-guarded, but repo labels may not be).
-                _run(["gh", "label", "delete", "-R", repo, "--yes", "--", label["name"]])
+        for name in (label["name"] for label in current):
+            if name in _NO_PATH:
+                # A warning, not an error, so that it does not keep other labels from syncing.
+                print(f"::warning::sync-labels: kept '{name}' in {repo}: no request can delete it")
+            elif name.lower() not in desired_keys:
+                _label_request("DELETE", repo, name)
                 counts["deleted"] += 1
-                print(f"  - deleted '{_clean(label['name'])}' from {repo}")
+                print(f"  - deleted '{_clean(name)}' from {repo}")
 
     return counts
 

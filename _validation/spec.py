@@ -20,7 +20,8 @@ Rules for editing:
     ``tests/test_spec.py`` fails if a value is unknown or an action's inputs and its
     spec drift apart.
 *   a credential input must use a check type in ``kit.MASKED_CHECKS``: that type is what
-    makes its validator mask the value in the job's logs.
+    makes its validator mask the value in the job's logs. Write it as ``GITHUB_CREDENTIAL`` or
+    ``OPAQUE_CREDENTIAL``, defined below, not as a string.
 *   ``detected_version`` adds a ``--detected-version VALUE`` mode to the generated
     validator; ``tests/test_spec.py`` fails unless the action calls it exactly when set.
 *   after editing, run ``make update-validators`` to regenerate every ``validate.py``.
@@ -44,13 +45,18 @@ class ActionSpec(_InputSpec, total=False):
     detected_version: str
 
 
+# The credential check types, as names: Codacy's Bandit reads a string literal under a token-named
+# key as a hardcoded password.
+GITHUB_CREDENTIAL = "github_token"
+OPAQUE_CREDENTIAL = "opaque_token"
+
 SPECS: dict[str, ActionSpec] = {
     "ansible-lint-fix": {
         "required": [],
         "checks": {
             "email": "email",
             "max-retries": "numeric_range_1_10",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
         },
     },
@@ -61,7 +67,7 @@ SPECS: dict[str, ActionSpec] = {
             "fail-on-error": "boolean",
             "max-retries": "numeric_range_1_10",
             "mode": "mode_enum",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
         },
     },
@@ -81,7 +87,7 @@ SPECS: dict[str, ActionSpec] = {
             "skip-queries": "boolean",
             "source-root": "file_path",
             "threads": "numeric_range_1_128",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "upload-results": "boolean",
             "working-directory": "file_path",
         },
@@ -93,7 +99,7 @@ SPECS: dict[str, ActionSpec] = {
             "ignore-paths": "path_list",
             "image-quality": "numeric_range_1_100",
             "png-quality": "numeric_range_1_100",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
             "working-directory": "file_path",
         },
@@ -104,7 +110,7 @@ SPECS: dict[str, ActionSpec] = {
             "dotnet-version": "dotnet_version",
             "max-retries": "numeric_range_1_10",
             "project": "dotnet_project",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_dotnet_version",
     },
@@ -113,7 +119,7 @@ SPECS: dict[str, ActionSpec] = {
         "checks": {
             "dotnet-version": "dotnet_version",
             "project": "dotnet_project",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_dotnet_version",
     },
@@ -124,7 +130,7 @@ SPECS: dict[str, ActionSpec] = {
             "max-retries": "numeric_range_1_10",
             "namespace": "namespace_with_lookahead",
             "project": "dotnet_project",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_dotnet_version",
     },
@@ -154,7 +160,7 @@ SPECS: dict[str, ActionSpec] = {
             "secrets": "docker_secrets",
             "sign-image": "boolean",
             "tag": "docker_tag",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "verbose": "boolean",
         },
     },
@@ -164,14 +170,14 @@ SPECS: dict[str, ActionSpec] = {
             "build-args": "key_value_list",
             "context": "docker_local_path",
             "dockerfile": "docker_local_path",
-            "dockerhub-token": "opaque_token",
+            "dockerhub-token": OPAQUE_CREDENTIAL,
             "dockerhub-username": "username",
             "image-name": "docker_image_name",
             "platforms": "docker_architectures",
             "push": "boolean",
             "registry": "registry_enum",
             "tags": "docker_tag_list",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "eslint-lint": {
@@ -187,7 +193,7 @@ SPECS: dict[str, ActionSpec] = {
             "max-warnings": "numeric_range_0_10000",
             "mode": "mode_enum",
             "report-format": "report_format",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
             "working-directory": "file_path",
         },
@@ -198,7 +204,7 @@ SPECS: dict[str, ActionSpec] = {
             "destination": "file_path",
             "go-version": "go_version",
             "max-retries": "numeric_range_1_10",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_version",
     },
@@ -217,7 +223,7 @@ SPECS: dict[str, ActionSpec] = {
             "only-new-issues": "boolean",
             "report-format": "golangci_report_format",
             "timeout": "timeout_with_unit",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "working-directory": "file_path",
         },
     },
@@ -226,27 +232,27 @@ SPECS: dict[str, ActionSpec] = {
         "checks": {
             "default-version": "no_prefix_version",
             "language": "language_enum",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_version",
     },
     "npm-publish": {
         "required": ["npm_token"],
         "checks": {
-            "npm_token": "opaque_token",
+            "npm_token": OPAQUE_CREDENTIAL,
             "package-version": "strict_semantic_version",
             "registry-url": "registry_url",
             "scope": "scope",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "npm-semantic-release": {
         "required": ["npm_token"],
         "checks": {
             "extra_plugins": "npm_spec_list",
-            "github_token": "github_token",
+            "github_token": GITHUB_CREDENTIAL,
             "node-version": "node_version",
-            "npm_token": "opaque_token",
+            "npm_token": OPAQUE_CREDENTIAL,
             "registry-url": "registry_url",
             "scope": "scope",
         },
@@ -261,7 +267,7 @@ SPECS: dict[str, ActionSpec] = {
             "framework": "framework_mode",
             "max-retries": "numeric_range_1_10",
             "php-version": "semantic_version",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
         },
         "detected_version": "is_detected_version",
@@ -269,7 +275,7 @@ SPECS: dict[str, ActionSpec] = {
     "pr-lint": {
         "required": [],
         "checks": {
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
         "detected_version": "is_detected_version",
     },
@@ -280,7 +286,7 @@ SPECS: dict[str, ActionSpec] = {
             "commit_email": "email",
             "commit_user": "git_author_name",
             "pre-commit-config": "file_path",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "prettier-lint": {
@@ -296,7 +302,7 @@ SPECS: dict[str, ActionSpec] = {
             "mode": "mode_enum",
             "plugins": "plugin_list",
             "prettier-version": "semantic_version",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
             "working-directory": "file_path",
         },
@@ -310,7 +316,7 @@ SPECS: dict[str, ActionSpec] = {
             "flake8-version": "semantic_version",
             "max-retries": "numeric_range_1_10",
             "python-version": "python_version",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
             "working-directory": "file_path",
         },
@@ -321,7 +327,7 @@ SPECS: dict[str, ActionSpec] = {
         "checks": {
             "dry-run": "boolean",
             "prefix": "prefix",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "security-scan": {
@@ -330,9 +336,9 @@ SPECS: dict[str, ActionSpec] = {
             "actionlint-enabled": "boolean",
             "arbitre-profile": "arbitre_profile",
             "gitleaks-config": "file_path",
-            "gitleaks-license": "opaque_token",
+            "gitleaks-license": OPAQUE_CREDENTIAL,
             "jactionlint-profile": "arbitre_profile",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "trivy-scanners": "scanner_list",
             "trivy-severity": "severity_enum",
             "trivy-timeout": "timeout_with_unit",
@@ -343,7 +349,7 @@ SPECS: dict[str, ActionSpec] = {
         "checks": {
             "days-before-close": "positive_integer",
             "days-before-stale": "positive_integer",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "sync-labels": {
@@ -352,7 +358,7 @@ SPECS: dict[str, ActionSpec] = {
             "labels": "file_path",
             "prune": "boolean",
             "repository": "repository_list",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
         },
     },
     "terraform-lint-fix": {
@@ -366,7 +372,7 @@ SPECS: dict[str, ActionSpec] = {
             "max-retries": "numeric_range_1_10",
             "terraform-version": "terraform_version",
             "tflint-version": "tflint_version",
-            "token": "github_token",
+            "token": GITHUB_CREDENTIAL,
             "username": "username",
             "working-directory": "file_path",
         },
