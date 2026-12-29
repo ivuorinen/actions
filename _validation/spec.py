@@ -242,7 +242,7 @@ SPECS: dict[str, ActionSpec] = {
         "required": ["npm-token"],
         "checks": {
             "npm-token": OPAQUE_CREDENTIAL,
-            "package-version": "strict_semantic_version",
+            "package-version": "npm_version",
             "registry-url": "registry_url",
             "scope": "scope",
             "token": GITHUB_CREDENTIAL,

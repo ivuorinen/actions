@@ -137,6 +137,23 @@ It "rejects a value that is not a version"
 When call validate_input_python "npm-publish" "package-version" "not.a.version"
 The status should be failure
 End
+
+# The publish step passes the prerelease's first identifier to npm as the dist-tag. npm reads
+# --dry-run and -beta as options and then fails, but publishes under - and latest.
+Describe "a prerelease that cannot name a dist-tag"
+Parameters
+"1.0.0---dry-run"
+"1.0.0--beta.1"
+"1.0.0--"
+"v1.0.0-latest"
+"1.0.0-latest.1+build"
+End
+
+It "rejects $1"
+When call validate_input_python "npm-publish" "package-version" "$1"
+The status should be failure
+End
+End
 End
 
 Context "when validating scope input"

@@ -218,9 +218,10 @@ validate_input_python "language-version-detect" "default-version" "18.0.0"  # su
 validate_input_python "language-version-detect" "default-version" "3.13"    # success
 validate_input_python "language-version-detect" "default-version" "invalid" # failure
 
-# Token validation: npm-token takes any format a registry issues, so only white space is wrong
+# Token validation: npm-token is required and takes any format a registry issues, but no white space or control characters
 validate_input_python "npm-publish" "npm-token" "npm_123"       # success
 validate_input_python "npm-publish" "npm-token" "npm 123"       # failure
+validate_input_python "npm-publish" "npm-token" ""              # failure
 
 # Docker validation
 validate_input_python "docker-build" "image-name" "myapp"       # success

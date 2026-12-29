@@ -127,28 +127,6 @@ The status should be success
 End
 End
 
-# The npm mock accepts any call, so only the step's own check can stop the publish. npm itself
-# reads --dry-run and -beta as options and then fails, but publishes under - and latest.
-Describe "a prerelease that cannot name a dist-tag"
-Parameters
-"1.0.0---dry-run"
-"1.0.0--"
-"1.0.0--beta.1"
-"1.0.0-latest"
-"1.0.0-latest.1+build"
-End
-
-It "refuses to publish $1"
-setup_inputs "$1"
-mock_manifest_version "$1"
-mock_command npm "*" "npm ran"
-
-When call run_step "${ACTION_DIR}" "publish"
-The status should be failure
-The stdout should equal "::error::The prerelease of $1 names the npm dist-tag, so it cannot be latest or start with a hyphen"
-End
-End
-
 It "masks the npm token before any input check runs"
 # A workflow step cannot read its own job log, so masking is asserted where it is
 # issued: the generated validator, the action's first step. The mask comes first

@@ -67,6 +67,28 @@ def check_github_token(value: str) -> str | None:
     return "must be a GitHub token (ghp_/gho_/ghu_/ghs_/ghr_/ghe_/github_pat_)"
 
 
+def check_npm_version(value: str) -> str | None:
+    """Version to publish to npm: ``[v]X.Y.Z`` with optional ``-prerelease`` / ``+build``.
+
+    Leading zeros pass, as CalVer tags have them and npm drops them. An empty identifier, as in
+    1.0.0-.1, does not: npm refuses the version or publishes another one, 1.0.0--.1.
+
+    npm-publish names the dist-tag after the prerelease's first identifier. It cannot be latest,
+    the version a plain npm install gets, or start with a hyphen, which npm can read as an option.
+    """
+    if _skip(value):
+        return None
+    identifiers = r"[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*"
+    version = rf"[vV]?[0-9]+(\.[0-9]+){{2}}(-(?P<prerelease>{identifiers}))?(\+{identifiers})?"
+    match = re.fullmatch(version, value)
+    if not match:
+        return "must be a version X.Y.Z or vX.Y.Z (optionally -prerelease / +build)"
+    dist_tag = (match["prerelease"] or "").split(".")[0]
+    if dist_tag == "latest" or dist_tag.startswith("-"):
+        return "must have a prerelease that can name a dist-tag: not latest, no leading hyphen"
+    return None
+
+
 def check_opaque_token(value: str) -> str | None:
     """Token whose format its issuer owns (npm, Docker Hub): rejects only what cannot be one.
 
@@ -120,25 +142,11 @@ def check_scope(value: str) -> str | None:
     return "scope name must start with a lowercase letter (e.g. @my-org)"
 
 
-def check_strict_semantic_version(value: str) -> str | None:
-    """Strict SemVer: ``[v]X.Y.Z`` with optional ``-prerelease`` / ``+build`` (no partials).
-
-    Leading zeros pass, as CalVer tags have them and npm drops them. An empty identifier, as in
-    1.0.0-.1, does not: npm refuses the version or publishes another one, 1.0.0--.1.
-    """
-    if _skip(value) or value.lower() == "latest":
-        return None
-    identifiers = r"[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*"
-    if re.fullmatch(rf"[vV]?[0-9]+(\.[0-9]+){{2}}(-{identifiers})?(\+{identifiers})?", value):
-        return None
-    return "must be a strict semantic version X.Y.Z or vX.Y.Z (optionally -prerelease / +build)"
-
-
 ACTION = "npm-publish"
 
 CHECKS = {
     "npm-token": check_opaque_token,
-    "package-version": check_strict_semantic_version,
+    "package-version": check_npm_version,
     "registry-url": check_registry_url,
     "scope": check_scope,
     "token": check_github_token,

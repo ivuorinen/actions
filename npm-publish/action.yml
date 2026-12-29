@@ -287,22 +287,14 @@ runs:
         fi
 
         # The dist-tag is latest, or a prerelease's first identifier, such as beta for 1.0.0-beta.1.
-        # Build metadata, after the +, can hold a hyphen too, so it goes first. A prerelease cannot
-        # take latest, the version a plain npm install gets, or a name that starts with a hyphen,
-        # which npm can read as an option.
+        # Build metadata, after the +, can hold a hyphen too, so it goes first. The validator
+        # refuses a prerelease whose first identifier is latest or starts with a hyphen.
         release="${sanitized_version%%+*}"
         dist_tag="latest"
         case "$release" in
         *-*)
           dist_tag="${release#*-}"
           dist_tag="${dist_tag%%.*}"
-          case "$dist_tag" in
-          latest | -*)
-            printf '::error::The prerelease of %s names the npm dist-tag, so it cannot be latest or start with a hyphen\n' \
-              "$sanitized_version"
-            exit 1
-            ;;
-          esac
           ;;
         esac
 
