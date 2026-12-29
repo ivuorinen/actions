@@ -74,8 +74,8 @@ def actions_expression(reference: str) -> str:
 # are invalid, and they teach passing secrets as plain inputs.
 CREDENTIALS = {
     "token": actions_expression("github.token"),
-    "github_token": actions_expression("github.token"),
-    "npm_token": actions_expression("secrets.NPM_TOKEN"),
+    "github-token": actions_expression("github.token"),
+    "npm-token": actions_expression("secrets.NPM_TOKEN"),
     "dockerhub-token": actions_expression("secrets.DOCKERHUB_TOKEN"),
 }
 

@@ -186,7 +186,7 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
   `overrides` entry in `package.json`, such as eslint-lint's. A third-party action's own installs are its own. A
   version the caller names in an input such as `eslint-version` is not in the lock: it installs unlocked, with
   `--ignore-scripts`, into a prefix of its own, and the input's description says so. The plugins npm-semantic-release's
-  `extra_plugins` names install the same way into semantic-release's prefix after the lock, where semantic-release
+  `extra-plugins` names install the same way into semantic-release's prefix after the lock, where semantic-release
   finds them; prettier-lint's `plugins` install into the repository, with its own package manager
 - A repository's Node dependencies, which an action installs only for a tool to read, install with no lifecycle
   scripts, hooks or builds through `install_node_dependencies.sh`, the same file in pr-lint, eslint-lint and

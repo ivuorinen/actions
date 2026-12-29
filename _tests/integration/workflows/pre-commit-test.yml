@@ -50,6 +50,14 @@ jobs:
         continue-on-error: true
         with:
           pre-commit-config: pre-commit-pass.yaml
+          commit-email: not-an-email
+
+      - name: Refuse one given under the input's old name
+        id: bad-email-old-name
+        uses: ./pre-commit
+        continue-on-error: true
+        with:
+          pre-commit-config: pre-commit-pass.yaml
           commit_email: not-an-email
 
       - name: Refuse a base branch the checkout does not have
@@ -70,6 +78,7 @@ jobs:
         shell: sh
         env:
           BAD_EMAIL_OUTCOME: ${{ steps.bad-email.outcome }}
+          BAD_EMAIL_OLD_NAME_OUTCOME: ${{ steps.bad-email-old-name.outcome }}
           NO_BASE_OUTCOME: ${{ steps.no-base.outcome }}
           NO_BASE_PASSED: ${{ steps.no-base.outputs.hooks_passed }}
           PASS_PASSED: ${{ steps.pass.outputs.hooks_passed }}
@@ -81,6 +90,7 @@ jobs:
           . ./_tests/integration/expect.sh
 
           expect "bad email, outcome" "$BAD_EMAIL_OUTCOME" "failure"
+          expect "bad email under the old name, outcome" "$BAD_EMAIL_OLD_NAME_OUTCOME" "failure"
           expect "missing base branch, outcome" "$NO_BASE_OUTCOME" "failure"
           expect "missing base branch, hooks_passed" "$NO_BASE_PASSED" "false"
           expect "passing hook, hooks_passed" "$PASS_PASSED" "true"

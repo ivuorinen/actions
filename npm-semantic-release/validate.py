@@ -94,7 +94,7 @@ def check_npm_spec_list(value: str) -> str | None:
     """Whitespace- or newline-separated npm specs: name, @scope/name, optional @version.
 
     npm-semantic-release turns each white-space character ``_trim`` removes into a space, splits
-    ``extra_plugins`` there and passes each spec to npm as an argument of its own; for a value
+    ``extra-plugins`` there and passes each spec to npm as an argument of its own; for a value
     this check passes, that gives the specs it reads, as no spec holds such a character. A spec
     starts with a letter, a digit or a scope's ``@``, so npm cannot read one as an option. The
     pattern is ASCII-only and leaves out ``<`` and ``>``, as the input's description says. It
@@ -171,19 +171,19 @@ def check_scope(value: str) -> str | None:
 ACTION = "npm-semantic-release"
 
 CHECKS = {
-    "extra_plugins": check_npm_spec_list,
-    "github_token": check_github_token,
+    "extra-plugins": check_npm_spec_list,
+    "github-token": check_github_token,
     "node-version": check_node_version,
-    "npm_token": check_opaque_token,
+    "npm-token": check_opaque_token,
     "registry-url": check_registry_url,
     "scope": check_scope,
 }
 
 
-REQUIRED = {"npm_token"}
+REQUIRED = {"npm-token"}
 
 
-MASKED_INPUTS: list[str] = ["github_token", "npm_token"]
+MASKED_INPUTS: list[str] = ["github-token", "npm-token"]
 
 
 def _input(name: str) -> str:

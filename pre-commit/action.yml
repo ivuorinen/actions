@@ -25,14 +25,24 @@ inputs:
       only on refs whose code you trust. Defaults to the workflow token.
     required: false
     default: ''
+  commit-user:
+    description: 'Commit user. Defaults to `GitHub Actions`.'
+    required: false
+    default: ''
   commit_user:
-    description: 'Commit user'
+    description: 'Deprecated: the old name of commit-user. It applies when commit-user is left out or empty.'
+    deprecationMessage: 'Use commit-user. commit_user is its old name.'
     required: false
-    default: 'GitHub Actions'
+    default: ''
+  commit-email:
+    description: 'Commit email. Defaults to `github-actions@github.com`.'
+    required: false
+    default: ''
   commit_email:
-    description: 'Commit email'
+    description: 'Deprecated: the old name of commit-email. It applies when commit-email is left out or empty.'
+    deprecationMessage: 'Use commit-email. commit_email is its old name.'
     required: false
-    default: 'github-actions@github.com'
+    default: ''
 
 outputs:
   hooks_passed:
@@ -50,8 +60,8 @@ runs:
       working-directory: ${{ github.action_path }}
       env:
         INPUT_BASE_BRANCH: ${{ inputs.base-branch }}
-        INPUT_COMMIT_EMAIL: ${{ inputs.commit_email }}
-        INPUT_COMMIT_USER: ${{ inputs.commit_user }}
+        INPUT_COMMIT_EMAIL: ${{ inputs.commit-email || inputs.commit_email }}
+        INPUT_COMMIT_USER: ${{ inputs.commit-user || inputs.commit_user }}
         INPUT_PRE_COMMIT_CONFIG: ${{ inputs.pre-commit-config }}
         INPUT_TOKEN: ${{ inputs.token }}
       run: |
@@ -196,6 +206,6 @@ runs:
         GIT_CONFIG_VALUE_1: '!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
       with:
         commit_message: 'style(pre-commit): autofix'
-        commit_user_name: ${{ inputs.commit_user || 'GitHub Actions' }}
-        commit_user_email: ${{ inputs.commit_email || 'github-actions@github.com' }}
+        commit_user_name: ${{ inputs.commit-user || inputs.commit_user || 'GitHub Actions' }}
+        commit_user_email: ${{ inputs.commit-email || inputs.commit_email || 'github-actions@github.com' }}
         add_options: -u

@@ -43,7 +43,7 @@ jobs:
           registry-url: 'https://npm.example.invalid/'
           scope: '@custom-scope'
           package-version: ${{ steps.package.outputs.version }}
-          npm_token: 'test-token-outputs'
+          npm-token: 'test-token-outputs'
 
       - name: Verify the results
         shell: sh

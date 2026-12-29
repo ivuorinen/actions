@@ -38,7 +38,9 @@ Every action that declares inputs must have a generated `validate.py` in the sam
 directory, its inputs must be covered by `_validation/spec.py`, and the action must
 forward each input as an `INPUT_*` env var to the validator step. The pytest suite
 `_validation/tests/test_spec.py` enforces all of this (spec coverage, required-input
-match, and env-var forwarding), so run it as part of the audit.
+match, and env-var forwarding), so run it as part of the audit. A deprecated snake_case
+input is not in the spec: it shares the `INPUT_*` variable of the kebab-case input that
+replaced it, as `_validation/README.md` says under "Input names".
 
 ```bash
 # Find actions that declare inputs but are missing validate.py

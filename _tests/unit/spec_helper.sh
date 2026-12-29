@@ -14,11 +14,9 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Test framework directories
 TEST_ROOT="${PROJECT_ROOT}/_tests"
 FRAMEWORK_DIR="${TEST_ROOT}/framework"
-FIXTURES_DIR="${FRAMEWORK_DIR}/fixtures"
-MOCKS_DIR="${FRAMEWORK_DIR}/mocks"
 
 # Export directories for use by test cases and harness_wrapper functions
-export PROJECT_ROOT TEST_ROOT FRAMEWORK_DIR FIXTURES_DIR MOCKS_DIR
+export PROJECT_ROOT TEST_ROOT FRAMEWORK_DIR
 # Only create TEMP_DIR if not already set (framework setup.sh will create it).
 # Track ownership so the EXIT trap only deletes what this script created.
 # A caller-provided TEMP_DIR (e.g. an inherited env var pointing to scratch
@@ -112,7 +110,7 @@ setup_default_inputs() {
     [[ "$action_name" == "docker-publish" && "$input_name" != "registry" ]] && export INPUT_REGISTRY="dockerhub"
     ;;
   "npm-publish" | "npm-semantic-release")
-    [[ "$input_name" != "npm_token" ]] && export INPUT_NPM_TOKEN="ghp_123456789012345678901234567890123456"
+    [[ "$input_name" != "npm-token" ]] && export INPUT_NPM_TOKEN="ghp_123456789012345678901234567890123456"
     ;;
   "csharp-publish")
     [[ "$input_name" != "token" ]] && export INPUT_TOKEN="ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -134,44 +132,6 @@ setup_default_inputs() {
     ;;
   "language-version-detect")
     [ "$input_name" != "language" ] && export INPUT_LANGUAGE="php"
-    ;;
-  esac
-}
-
-# Clean up default input values after testing
-cleanup_default_inputs() {
-  local action_name="$1"
-  local input_name="$2"
-
-  case "$action_name" in
-  "docker-build" | "docker-publish")
-    [[ "$input_name" != "image-name" ]] && unset INPUT_IMAGE_NAME
-    [[ "$input_name" != "tag" ]] && unset INPUT_TAG
-    [[ "$action_name" == "docker-publish" && "$input_name" != "registry" ]] && unset INPUT_REGISTRY
-    ;;
-  "npm-publish" | "npm-semantic-release")
-    [[ "$input_name" != "npm_token" ]] && unset INPUT_NPM_TOKEN
-    ;;
-  "csharp-publish")
-    [[ "$input_name" != "token" ]] && unset INPUT_TOKEN
-    [[ "$input_name" != "version" ]] && unset INPUT_VERSION
-    [[ "$input_name" != "namespace" ]] && unset INPUT_NAMESPACE
-    ;;
-  "php-tests")
-    [[ "$input_name" != "php-version" ]] && unset INPUT_PHP_VERSION
-    ;;
-  "go-build" | "go-lint")
-    [[ "$input_name" != "go-version" ]] && unset INPUT_GO_VERSION
-    ;;
-  "codeql-analysis")
-    [[ "$input_name" != "language" ]] && unset INPUT_LANGUAGE
-    [[ "$input_name" != "token" ]] && unset INPUT_TOKEN
-    ;;
-  "release-monthly")
-    [[ "$input_name" != "token" ]] && unset INPUT_TOKEN
-    ;;
-  "language-version-detect")
-    [ "$input_name" != "language" ] && unset INPUT_LANGUAGE
     ;;
   esac
 }
@@ -271,105 +231,33 @@ validate_action_yml_quiet() {
 # Note: These helpers return validation results but cannot use ShellSpec commands
 # They must be called from within ShellSpec It blocks
 
-# Modern Python-based validation function for direct testing
+# Run an action's generated validate.py with one input set, and return its exit code. Only the
+# code matters here, so the ::error:: lines are discarded: ShellSpec warns about output no example
+# expects.
 validate_input_python() {
-  local action_type="$1"
+  local action="$1"
   local input_name="$2"
   local input_value="$3"
+  local validator="${PROJECT_ROOT}/${action}/validate.py"
 
-  # Save INPUT_ACTION_TYPE set-vs-unset state so we can restore it exactly.
-  local _saved_action_type_set=false
-  local _saved_action_type=""
-  if [ -n "${INPUT_ACTION_TYPE+x}" ]; then
-    _saved_action_type_set=true
-    _saved_action_type="$INPUT_ACTION_TYPE"
+  # The validator never reads an input it has no check for, so it would accept any value. exit ends
+  # the example, which fails it whichever status it expects.
+  if ! grep -qF "    \"${input_name}\": check_" "$validator"; then
+    echo "validate_input_python: ${action}/validate.py checks no input named ${input_name}" >&2
+    exit 1
   fi
 
-  # When the `action` input itself is being tested, don't pre-set
-  # INPUT_ACTION_TYPE — the test simulates a caller that passes only `action:`
-  # and expects its value to be validated on its own.
-  if [[ "$input_name" != "action" ]]; then
-    export INPUT_ACTION_TYPE="$action_type"
-  fi
-  export VALIDATOR_QUIET="1" # Suppress success messages for tests
-
-  # Set default values for commonly required inputs to avoid validation failures
-  # when testing only one input at a time
-  setup_default_inputs "$action_type" "$input_name"
-
-  # When testing the `action` input with a value that names a real action,
-  # also apply that action's default inputs so downstream validation has
-  # the required fields populated (e.g. INPUT_IMAGE_NAME for docker-build).
-  # Normalize underscores → dashes so e.g. npm_publish resolves to the
-  # npm-publish case branch in setup_default_inputs.
-  if [[ "$input_name" == "action" && -n "$input_value" ]]; then
-    local normalized_action="${input_value//_/-}"
-    setup_default_inputs "$normalized_action" "_action_test_sentinel"
-  fi
-
-  # Set the target input
-  local input_var_name="INPUT_${input_name//-/_}"
-  input_var_name="$(echo "$input_var_name" | tr '[:lower:]' '[:upper:]')"
-  export "$input_var_name"="$input_value"
-
-  # T-M3: save caller's GITHUB_OUTPUT (set vs unset) so we can restore it exactly.
-  local _saved_github_output_set=false
-  local _saved_github_output=""
-  if [ -n "${GITHUB_OUTPUT+x}" ]; then
-    _saved_github_output_set=true
-    _saved_github_output="$GITHUB_OUTPUT"
-  fi
-
-  # Set up GitHub output file
-  local temp_output
-  temp_output=$(mktemp)
-  export GITHUB_OUTPUT="$temp_output"
-
-  # Call Python validator directly
-
-  if [[ "${SHELLSPEC_DEBUG:-}" == "1" ]]; then
-    echo "DEBUG: Testing $action_type $input_name=$input_value"
-    echo "DEBUG: Environment variables:"
-    env | grep "^INPUT_" | sort
-  fi
-
-  # Run the action's own self-contained validator (generated from the
-  # canonical _validation/ kit). It is pure stdlib, and runs on the harness's
-  # Python, as every helper here does. Only the exit code matters here (no spec asserts the
-  # validator's text), and the generated validate.py prints ::error:: lines on
-  # failure, so its output is discarded to keep ShellSpec from warning about
-  # unexpected stdout. Use || to capture non-zero exit without tripping set -e.
-  local exit_code=0
-  _harness_python "${PROJECT_ROOT}/${action_type}/validate.py" >/dev/null 2>&1 || exit_code=$?
-
-  # Clean up target input
-  unset "$input_var_name" VALIDATOR_QUIET
-  rm -f "$temp_output" 2>/dev/null || true
-
-  # T-M3: restore GITHUB_OUTPUT exactly (handles set-to-empty vs unset)
-  if [ "$_saved_github_output_set" = "true" ]; then
-    export GITHUB_OUTPUT="$_saved_github_output"
-  else
-    unset GITHUB_OUTPUT
-  fi
-
-  # Restore INPUT_ACTION_TYPE exactly (handles set-to-empty vs unset)
-  if [ "$_saved_action_type_set" = "true" ]; then
-    export INPUT_ACTION_TYPE="$_saved_action_type"
-  else
-    unset INPUT_ACTION_TYPE
-  fi
-
-  # Clean up default inputs
-  cleanup_default_inputs "$action_type" "$input_name"
-  if [ "$input_name" = "action" ] && [ -n "$input_value" ]; then
-    local normalized_action
-    normalized_action=$(echo "$input_value" | tr '_' '-')
-    cleanup_default_inputs "$normalized_action" "_action_test_sentinel"
-  fi
-
-  # Return the exit code for ShellSpec to check
-  return $exit_code
+  # A subshell, so no variable set here outlives the call.
+  (
+    setup_default_inputs "$action" "$input_name"
+    local variable="INPUT_${input_name//-/_}"
+    export "${variable^^}=${input_value}"
+    if [[ "${SHELLSPEC_DEBUG:-}" == "1" ]]; then
+      echo "DEBUG: ${action} is given:"
+      env | grep "^INPUT_" | sort
+    fi
+    _harness_python "$validator" >/dev/null 2>&1
+  )
 }
 
 # Version pinned as `NAME: 'x.y.z'` in an action's action.yml. Specs read the pin
@@ -488,7 +376,7 @@ print(hashlib.sha256(data).hexdigest())' "$@"
 }
 
 # Export the helpers above, so a bash an example starts can call them too.
-export -f validate_action_yml_quiet validate_input_python pinned_version lines use_package_manager \
+export -f validate_action_yml_quiet setup_default_inputs validate_input_python pinned_version lines use_package_manager \
   stand_in_install_tool recorded_calls path_dir_listing pinned_archives malformed_pins sha256_hex
 
 # Quiet logging during ShellSpec runs

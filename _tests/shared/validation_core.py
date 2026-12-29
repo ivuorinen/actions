@@ -174,25 +174,14 @@ def validate_input(action_dir: str, input_name: str, input_value: str) -> tuple[
 
     Looks up the action's spec (``_validation/spec.py``) to find the check type for
     ``input_name``, then runs the matching ``kit.CHECKS`` function. Returns
-    ``(is_valid, error_message)``; ``error_message`` is empty on success. Inputs with
-    no spec entry, or no check for the given name, are treated as valid — the kit only
-    governs inputs it knows about.
+    ``(is_valid, error_message)``; ``error_message`` is empty on success. A name the spec
+    does not list ends the run: no check would read the value, so any would pass.
     """
     action = Path(action_dir).name
-    spec = SPECS.get(action)
-    if spec is None:
-        return True, ""
-
-    checks = spec["checks"]
-    # action.yml input names use hyphens; spec keys mirror them, but be tolerant of
-    # the hyphen/underscore swap that env-var derivation introduces.
-    check_type = (
-        checks.get(input_name)
-        or checks.get(input_name.replace("-", "_"))
-        or checks.get(input_name.replace("_", "-"))
-    )
+    spec = SPECS.get(action, {"required": [], "checks": {}})
+    check_type = spec["checks"].get(input_name)
     if check_type is None:
-        return True, ""
+        sys.exit(f"_validation/spec.py has no check for {action}'s {input_name}")
 
     # Blank means what it means in the generated runner: ASCII whitespace only.
     if input_name in spec["required"] and kit.common.is_blank(input_value):
@@ -203,30 +192,6 @@ def validate_input(action_dir: str, input_name: str, input_value: str) -> tuple[
 
     err = kit.CHECKS[check_type](input_value)
     return err is None, err or ""
-
-
-def _handle_legacy_interface() -> bool:
-    """Handle legacy 4-positional-arg CLI: (action_dir input_name value expected).
-
-    Detects the legacy form by argument count only, so values beginning with
-    '-' (valid semver prereleases, negative numbers) are not mistaken for
-    argparse flags. Returns False (and lets argparse take over) for any
-    other form, including --help explicitly.
-    """
-    if len(sys.argv) != 5:
-        return False
-    # Only sys.argv[1] (the action_dir) must not look like a flag. Later
-    # positionals — especially input_value at sys.argv[3] — MAY start with
-    # `-` (valid semver prereleases, negative numbers).
-    if sys.argv[1].startswith("-"):
-        return False
-    action_dir, input_name, input_value, expected_result = sys.argv[1:5]
-    is_valid, error_msg = validate_input(action_dir, input_name, input_value)
-    actual_result = "success" if is_valid else "failure"
-    if actual_result == expected_result:
-        raise SystemExit(0)
-    print(f"Expected {expected_result}, got {actual_result}: {error_msg}", file=sys.stderr)
-    raise SystemExit(1)
 
 
 def _create_argument_parser():
@@ -358,10 +323,6 @@ def _execute_command(args):
 
 def main():
     """Command-line interface for validation core."""
-    # Handle legacy interface first
-    _handle_legacy_interface()
-
-    # Parse arguments and execute command
     parser = _create_argument_parser()
     args = parser.parse_args()
 

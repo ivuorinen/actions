@@ -12,14 +12,6 @@ export GITHUB_SHA="${GITHUB_SHA:-fake-sha}"
 export GITHUB_REF="${GITHUB_REF:-refs/heads/main}"
 export GITHUB_TOKEN="${GITHUB_TOKEN:-ghp_fake_token_for_testing}"
 
-# Test framework directories
-TEST_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FRAMEWORK_DIR="${TEST_ROOT}/framework"
-FIXTURES_DIR="${FRAMEWORK_DIR}/fixtures"
-MOCKS_DIR="${FRAMEWORK_DIR}/mocks"
-
-# Export directories for use by other scripts
-export FIXTURES_DIR MOCKS_DIR
 # Only create TEMP_DIR if not already set
 if [ -z "${TEMP_DIR:-}" ]; then
   TEMP_DIR=$(mktemp -d) || exit 1

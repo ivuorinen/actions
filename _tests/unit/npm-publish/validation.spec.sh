@@ -68,40 +68,40 @@ The status should be failure
 End
 End
 
-Context "when validating npm_token input"
+Context "when validating npm-token input"
 It "accepts valid GitHub token format (exact length)"
-When call validate_input_python "npm-publish" "npm_token" "ghp_123456789012345678901234567890123456"
+When call validate_input_python "npm-publish" "npm-token" "ghp_123456789012345678901234567890123456"
 The status should be success
 End
 
 It "accepts an npm_ token"
-When call validate_input_python "npm-publish" "npm_token" "npm_1234567890123456789012345678901234567890"
+When call validate_input_python "npm-publish" "npm-token" "npm_1234567890123456789012345678901234567890"
 The status should be success
 End
 
 It "accepts GitHub fine-grained token (exact length)"
-When call validate_input_python "npm-publish" "npm_token" "github_pat_1234567890123456789012345678901234567890123456789012345678901234567890a"
+When call validate_input_python "npm-publish" "npm-token" "github_pat_1234567890123456789012345678901234567890123456789012345678901234567890a"
 The status should be success
 End
 
 It "accepts a token format it does not recognise"
 # The registry owns its token format, so the check only refuses what breaks a sink.
-When call validate_input_python "npm-publish" "npm_token" "some-registry-token-format"
+When call validate_input_python "npm-publish" "npm-token" "some-registry-token-format"
 The status should be success
 End
 
 It "rejects empty token"
-When call validate_input_python "npm-publish" "npm_token" ""
+When call validate_input_python "npm-publish" "npm-token" ""
 The status should be failure
 End
 
 It "rejects token with command injection"
-When call validate_input_python "npm-publish" "npm_token" "ghp_123456789012345678901234567890123456; rm -rf /"
+When call validate_input_python "npm-publish" "npm-token" "ghp_123456789012345678901234567890123456; rm -rf /"
 The status should be failure
 End
 
 It "rejects a token containing a line break"
-When call validate_input_python "npm-publish" "npm_token" "$(printf 'npm_abc\nsecond-line')"
+When call validate_input_python "npm-publish" "npm-token" "$(printf 'npm_abc\nsecond-line')"
 The status should be failure
 End
 End
@@ -137,6 +137,23 @@ It "rejects a value that is not a version"
 When call validate_input_python "npm-publish" "package-version" "not.a.version"
 The status should be failure
 End
+
+# The publish step passes the prerelease's first identifier to npm as the dist-tag. npm reads
+# --dry-run and -beta as options and then fails, but publishes under - and latest.
+Describe "a prerelease that cannot name a dist-tag"
+Parameters
+"1.0.0---dry-run"
+"1.0.0--beta.1"
+"1.0.0--"
+"v1.0.0-latest"
+"1.0.0-latest.1+build"
+End
+
+It "rejects $1"
+When call validate_input_python "npm-publish" "package-version" "$1"
+The status should be failure
+End
+End
 End
 
 Context "when validating scope input"
@@ -171,62 +188,6 @@ The status should be failure
 End
 End
 
-Context "when validating access input"
-It "accepts public access"
-When call validate_input_python "npm-publish" "access" "public"
-The status should be success
-End
-
-It "accepts restricted access"
-When call validate_input_python "npm-publish" "access" "restricted"
-The status should be success
-End
-
-It "accepts private access (no specific validation)"
-When call validate_input_python "npm-publish" "access" "private"
-The status should be success
-End
-
-It "accepts empty access"
-When call validate_input_python "npm-publish" "access" ""
-The status should be success
-End
-End
-
-Context "when validating provenance input"
-It "accepts true for provenance"
-When call validate_input_python "npm-publish" "provenance" "true"
-The status should be success
-End
-
-It "accepts false for provenance"
-When call validate_input_python "npm-publish" "provenance" "false"
-The status should be success
-End
-
-It "accepts any value for provenance (no specific validation)"
-When call validate_input_python "npm-publish" "provenance" "maybe"
-The status should be success
-End
-End
-
-Context "when validating dry-run input"
-It "accepts true for dry-run"
-When call validate_input_python "npm-publish" "dry-run" "true"
-The status should be success
-End
-
-It "accepts false for dry-run"
-When call validate_input_python "npm-publish" "dry-run" "false"
-The status should be success
-End
-
-It "accepts any value for dry-run (no specific validation)"
-When call validate_input_python "npm-publish" "dry-run" "yes"
-The status should be success
-End
-End
-
 Context "when checking action.yml structure"
 It "has valid YAML syntax"
 When call validate_action_yml_quiet "$ACTION_FILE"
@@ -241,7 +202,7 @@ End
 
 It "defines expected inputs"
 When call get_action_inputs "$ACTION_FILE"
-The output should include "npm_token"
+The output should include "npm-token"
 The output should include "registry-url"
 End
 
@@ -254,10 +215,10 @@ End
 End
 
 Context "when testing input requirements"
-It "requires npm_token input"
+It "requires npm-token input"
 inputs=$(get_action_inputs "$ACTION_FILE")
 When call echo "$inputs"
-The output should include "npm_token"
+The output should include "npm-token"
 End
 
 It "has registry-url as optional with default"

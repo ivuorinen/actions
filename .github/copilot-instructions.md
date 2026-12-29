@@ -50,7 +50,7 @@ branding:
   color: green # Choose appropriate color
 
 inputs:
-  # Required inputs first, then optional with defaults
+  # Required inputs first, then optional with defaults. Names are kebab-case
   some-input:
     description: 'Clear description'
     required: false

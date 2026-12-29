@@ -16,6 +16,8 @@ Rules for editing:
 
 *   ``checks`` keys are the action's input names *exactly* as declared in its
     ``action.yml`` (the runner derives the ``INPUT_<UPPER_SNAKE>`` env var from them).
+    Input names are kebab-case. A deprecated snake_case name is left out: it shares its
+    successor's env var, which ``action.yml`` sets from whichever of the two the caller gave.
 *   each check value must be a type defined in the ``kit`` package (``kit.CHECKS``);
     ``tests/test_spec.py`` fails if a value is unknown or an action's inputs and its
     spec drift apart.
@@ -237,22 +239,22 @@ SPECS: dict[str, ActionSpec] = {
         "detected_version": "is_detected_version",
     },
     "npm-publish": {
-        "required": ["npm_token"],
+        "required": ["npm-token"],
         "checks": {
-            "npm_token": OPAQUE_CREDENTIAL,
-            "package-version": "strict_semantic_version",
+            "npm-token": OPAQUE_CREDENTIAL,
+            "package-version": "npm_version",
             "registry-url": "registry_url",
             "scope": "scope",
             "token": GITHUB_CREDENTIAL,
         },
     },
     "npm-semantic-release": {
-        "required": ["npm_token"],
+        "required": ["npm-token"],
         "checks": {
-            "extra_plugins": "npm_spec_list",
-            "github_token": GITHUB_CREDENTIAL,
+            "extra-plugins": "npm_spec_list",
+            "github-token": GITHUB_CREDENTIAL,
             "node-version": "node_version",
-            "npm_token": OPAQUE_CREDENTIAL,
+            "npm-token": OPAQUE_CREDENTIAL,
             "registry-url": "registry_url",
             "scope": "scope",
         },
@@ -283,8 +285,8 @@ SPECS: dict[str, ActionSpec] = {
         "required": [],
         "checks": {
             "base-branch": "branch_name",
-            "commit_email": "email",
-            "commit_user": "git_author_name",
+            "commit-email": "email",
+            "commit-user": "git_author_name",
             "pre-commit-config": "file_path",
             "token": GITHUB_CREDENTIAL,
         },

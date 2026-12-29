@@ -138,8 +138,8 @@ ACTION = "pre-commit"
 
 CHECKS = {
     "base-branch": check_branch_name,
-    "commit_email": check_email,
-    "commit_user": check_git_author_name,
+    "commit-email": check_email,
+    "commit-user": check_git_author_name,
     "pre-commit-config": check_file_path,
     "token": check_github_token,
 }

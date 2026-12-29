@@ -402,7 +402,9 @@ def _inputs_from_env() -> dict[str, str]:
         out[name] = value
         if "_" in name:
             out[name.replace("_", "-")] = value
-    return out
+    # INPUT_NPM_TOKEN sets both npm-token and npm_token. A spec that needs one without the other,
+    # as for an input and its deprecated name, sets them by their exact names here.
+    return out | json.loads(os.environ.get("HARNESS_INPUTS") or "{}")
 
 
 def _event_payload() -> dict:

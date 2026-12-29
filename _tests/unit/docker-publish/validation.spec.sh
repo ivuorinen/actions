@@ -25,10 +25,6 @@ It "accepts empty registry input (optional)"
 When call validate_input_python "docker-publish" "registry" ""
 The status should be success
 End
-It "accepts boolean values for nightly"
-When call validate_input_python "docker-publish" "nightly" "true"
-The status should be success
-End
 It "accepts valid platforms format"
 When call validate_input_python "docker-publish" "platforms" "linux/amd64,linux/arm64"
 The status should be success

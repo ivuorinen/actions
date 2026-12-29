@@ -233,11 +233,13 @@ def package_names(path):
 
 
 def plain_version(value):
-    """X.Y.Z with an optional pre-release and build, as npm locks a registry package: the
-    kit's checks, one of which refuses a v prefix or "latest", the other a partial version or
-    any character outside a version's, such as one of a path."""
-    return not is_blank(value) and all(
-        CHECKS[check](value) is None for check in ("no_prefix_version", "strict_semantic_version")
+    """X.Y.Z with an optional pre-release and build, as npm locks a registry package. The kit's
+    check refuses a v prefix, "latest" and any character outside a version's, such as one of a
+    path. It takes X and X.Y too, which have fewer dots."""
+    return (
+        not is_blank(value)
+        and CHECKS["no_prefix_version"](value) is None
+        and value.count(".") >= 2
     )
 
 

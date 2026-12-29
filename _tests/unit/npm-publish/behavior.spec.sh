@@ -112,6 +112,9 @@ Parameters
 "1.0.0+build" "1.0.0+build" "latest"
 "2025.4.5+sha.abc1234" "2025.4.5+sha.abc1234" "latest"
 "1.0.0-rc.1+build" "1.0.0-rc.1+build" "rc"
+"1.0.0+build-beta.1" "1.0.0+build-beta.1" "latest"
+"1.0.0-beta+sha.1" "1.0.0-beta+sha.1" "beta"
+"1.0.0-beta-2.1+build-x" "1.0.0-beta-2.1+build-x" "beta-2"
 End
 
 It "publishes $1 under dist-tag $3"
@@ -201,7 +204,7 @@ with open(sys.argv[1], encoding="utf-8") as f:
     action = yaml.safe_load(f)
 for step in action["runs"]["steps"]:
     for key, value in (step.get("env") or {}).items():
-        if "inputs.npm_token" in str(value):
+        if "inputs.npm-token" in str(value):
             print(f"{step['name']}: {key}")
 PY
 }

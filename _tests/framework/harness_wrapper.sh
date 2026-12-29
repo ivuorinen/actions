@@ -7,7 +7,7 @@
 #   run_retry_step <action-dir> <step-name> -- execute a nick-fields/retry step's command once
 #   list_unguarded_retry_commands <root>    -- name multi-line retry commands lacking set -eu
 #   list_retry_steps_without_bash <root>    -- name retry steps whose with: shell is not bash
-#   mock_command <cmd> <argv-glob> <stdout> [exit-code]
+#   mock_command <cmd> <argv-glob> <stdout> [exit-code] [writes] -- stand in for an external command
 #   expect_output <key> <value>        -- the value GitHub stores for <key> in $GITHUB_OUTPUT is <value>
 #   expect_argv <cmd> <arg>...         -- exact, consecutive argv entries of a mocked call
 #   step_value <action-dir> <step> <path> -- print a field of a step, by name or id, such as its run: script
@@ -66,7 +66,7 @@ harness_reset() {
   if [ -n "${HARNESS_SESSION:-}" ] && [ -d "${HARNESS_SESSION}" ]; then
     rm -rf "${HARNESS_SESSION}"
   fi
-  unset HARNESS_SESSION HARNESS_STEP_OUTPUTS HARNESS_MOCK_WRITES_OPTION HARNESS_MOCK_WRITES_CONTENT
+  unset HARNESS_SESSION HARNESS_INPUTS HARNESS_STEP_OUTPUTS HARNESS_MOCK_WRITES_OPTION HARNESS_MOCK_WRITES_CONTENT
 }
 
 mock_command() {

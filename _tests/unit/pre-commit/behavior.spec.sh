@@ -141,6 +141,18 @@ When call step_value "${ACTION_DIR}" push-fixes if
 The output should equal "always() && steps.pre-commit.outputs.finished == 'true'"
 End
 
+# commit-user and commit-email declare no default, which would hide a value given under the old
+# name, so the step holds the author their descriptions promise.
+It "commits fixes as commit-user, else commit_user, else GitHub Actions"
+When call step_value "${ACTION_DIR}" push-fixes with.commit_user_name
+The output should equal "\${{ inputs.commit-user || inputs.commit_user || 'GitHub Actions' }}"
+End
+
+It "commits fixes from commit-email, else commit_email, else github-actions@github.com"
+When call step_value "${ACTION_DIR}" push-fixes with.commit_user_email
+The output should equal "\${{ inputs.commit-email || inputs.commit_email || 'github-actions@github.com' }}"
+End
+
 It "does not expand glob characters against the workspace"
 # Discriminating fixture: an unquoted expansion would replace the pattern with
 # these file names, and [*] in the glob only matches a literal asterisk.

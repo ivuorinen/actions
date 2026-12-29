@@ -1,7 +1,7 @@
 #!/usr/bin/env shellspec
 # Behavior-level tests for npm-semantic-release's shell steps: which package manager installs
 # the repository's dependencies, whether a .nvmrc pins the Node version, how semantic-release and
-# the plugins extra_plugins names install, and how the release step runs semantic_release.mjs,
+# the plugins extra-plugins names install, and how the release step runs semantic_release.mjs,
 # which semantic-release-script.spec.sh tests.
 #
 # The detection steps read the filesystem, so the workspace is the fixture; the install and
@@ -51,7 +51,7 @@ End
 
 # The validator splits the list at spaces, tabs, carriage returns and line feeds. A spec can
 # hold *, which here must not match the file foo@x.
-It "installs each plugin extra_plugins names after the lock, unlocked and without scripts, split where the validator splits"
+It "installs each plugin extra-plugins names after the lock, unlocked and without scripts, split where the validator splits"
 mock_locked_install
 mock_command npm "install --prefix ${RUNNER_TEMP}/${TOOLS_DIR_NAME} --no-save --ignore-scripts --no-audit --no-fund -- *" ""
 : >"foo@x"
@@ -157,8 +157,8 @@ End
 
 It "gives the script both tokens and the prefix the install step named"
 When call yq -r '.runs.steps[] | select(.id == "semantic-release") | .env | (.GITHUB_TOKEN, .NPM_TOKEN, .TOOLS)' "${ACTION_DIR}/action.yml"
-The line 1 of output should equal "\${{ inputs.github_token || github.token }}"
-The line 2 of output should equal "\${{ inputs.npm_token }}"
+The line 1 of output should equal "\${{ inputs.github-token || inputs.github_token || github.token }}"
+The line 2 of output should equal "\${{ inputs.npm-token || inputs.npm_token }}"
 The line 3 of output should equal "\${{ steps.install-semantic-release.outputs.tools }}"
 End
 

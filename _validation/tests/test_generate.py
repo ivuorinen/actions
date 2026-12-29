@@ -243,9 +243,9 @@ def test_real_world_values_pass_the_generated_validator(action, env):
 @pytest.mark.parametrize(
     ("action", "env", "input_name"),
     [
-        ("npm-publish", {"INPUT_NPM_TOKEN": NPM_TOKEN + "\nsecond-line"}, "npm_token"),
-        ("npm-publish", {"INPUT_NPM_TOKEN": NPM_TOKEN + " x"}, "npm_token"),
-        ("npm-semantic-release", {"INPUT_NPM_TOKEN": NPM_TOKEN + "\n"}, "npm_token"),
+        ("npm-publish", {"INPUT_NPM_TOKEN": NPM_TOKEN + "\nsecond-line"}, "npm-token"),
+        ("npm-publish", {"INPUT_NPM_TOKEN": NPM_TOKEN + " x"}, "npm-token"),
+        ("npm-semantic-release", {"INPUT_NPM_TOKEN": NPM_TOKEN + "\n"}, "npm-token"),
         ("docker-publish", {"INPUT_DOCKERHUB_TOKEN": DOCKERHUB_PAT + "\n"}, "dockerhub-token"),
         ("docker-publish", {"INPUT_TAGS": "latest, v1.0.0"}, "tags"),
         ("docker-publish", {"INPUT_TAGS": "1.0.0+build"}, "tags"),
@@ -267,7 +267,7 @@ def test_unsafe_values_fail_the_generated_validator(action, env, input_name):
 def test_blank_required_token_is_reported_as_missing(action):
     result = _run(action, {"INPUT_NPM_TOKEN": " \n"})
     assert result.returncode == 1
-    assert "npm_token: required input is missing" in result.stdout
+    assert "npm-token: required input is missing" in result.stdout
 
 
 # The runner and the checks share _skip, so a value of only Unicode spaces is not blank in
@@ -275,8 +275,8 @@ def test_blank_required_token_is_reported_as_missing(action):
 def test_required_input_of_unicode_spaces_is_checked_not_missing():
     result = _run("npm-publish", {"INPUT_NPM_TOKEN": "\N{NO-BREAK SPACE}"})
     assert result.returncode == 1
-    assert "npm_token: required input is missing" not in result.stdout
-    assert "npm_token: " in result.stdout
+    assert "npm-token: required input is missing" not in result.stdout
+    assert "npm-token: " in result.stdout
 
 
 def _optional_inputs(action: str) -> list[str]:

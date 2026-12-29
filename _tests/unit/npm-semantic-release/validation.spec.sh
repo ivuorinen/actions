@@ -6,35 +6,35 @@ Describe "npm-semantic-release action"
 ACTION_DIR="npm-semantic-release"
 ACTION_FILE="$ACTION_DIR/action.yml"
 
-Context "when validating npm_token input"
+Context "when validating npm-token input"
 It "accepts valid GitHub package token format"
-When call validate_input_python "npm-semantic-release" "npm_token" "ghp_123456789012345678901234567890123456"
+When call validate_input_python "npm-semantic-release" "npm-token" "ghp_123456789012345678901234567890123456"
 The status should be success
 End
 
 It "accepts an npm_ token"
-When call validate_input_python "npm-semantic-release" "npm_token" "npm_1234567890123456789012345678901234567890"
+When call validate_input_python "npm-semantic-release" "npm-token" "npm_1234567890123456789012345678901234567890"
 The status should be success
 End
 
 It "accepts a token format it does not recognise"
 # The registry owns its token format, so the check only refuses what breaks a sink.
-When call validate_input_python "npm-semantic-release" "npm_token" "some-registry-token-format"
+When call validate_input_python "npm-semantic-release" "npm-token" "some-registry-token-format"
 The status should be success
 End
 
 It "rejects empty token"
-When call validate_input_python "npm-semantic-release" "npm_token" ""
+When call validate_input_python "npm-semantic-release" "npm-token" ""
 The status should be failure
 End
 
 It "rejects token with command injection"
-When call validate_input_python "npm-semantic-release" "npm_token" "ghp_123456789012345678901234567890123456; rm -rf /"
+When call validate_input_python "npm-semantic-release" "npm-token" "ghp_123456789012345678901234567890123456; rm -rf /"
 The status should be failure
 End
 
 It "rejects a token containing a line break"
-When call validate_input_python "npm-semantic-release" "npm_token" "$(printf 'npm_abc\nsecond-line')"
+When call validate_input_python "npm-semantic-release" "npm-token" "$(printf 'npm_abc\nsecond-line')"
 The status should be failure
 End
 End
@@ -123,7 +123,7 @@ The status should be failure
 End
 End
 
-Context "when validating extra_plugins input with accepted specs"
+Context "when validating extra-plugins input with accepted specs"
 Parameters
 "conventional-changelog-conventionalcommits@^9.3.1" "the default value"
 "@semantic-release/git@10.0.1" "a scoped package with a version"
@@ -134,53 +134,53 @@ Parameters
 End
 
 It "accepts $2"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "$1"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "$1"
 The status should be success
 End
 End
 
-Context "when validating extra_plugins input"
+Context "when validating extra-plugins input"
 It "accepts a multi-line YAML block value, including its trailing newline"
 block_value="@semantic-release/changelog@6.0.0
 @semantic-release/git
 "
-When call validate_input_python "npm-semantic-release" "extra_plugins" "$block_value"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "$block_value"
 The status should be success
 End
 
 It "rejects pipe-separated plugins"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver@7|ms@2"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver@7|ms@2"
 The status should be failure
 End
 
 It "rejects comma-separated plugins"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver@7,ms@2"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver@7,ms@2"
 The status should be failure
 End
 
 It "rejects an npm option"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver --force"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver --force"
 The status should be failure
 End
 
 It "rejects a comparator range, which is a redirect to a shell"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver@>=7.0.0"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver@>=7.0.0"
 The status should be failure
 End
 
 It "rejects shell syntax"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver;ms"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver;ms"
 The status should be failure
 End
 
 It "rejects a value that is not a package from the registry"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "github:user/repo"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "github:user/repo"
 The status should be failure
 End
 
 # npm reads a spec ending in .tgz, .tar.gz or .tar as a tarball on disk.
 It "rejects a spec npm would read as a tarball file"
-When call validate_input_python "npm-semantic-release" "extra_plugins" "semver evil.tgz"
+When call validate_input_python "npm-semantic-release" "extra-plugins" "semver evil.tgz"
 The status should be failure
 End
 End
@@ -217,7 +217,7 @@ End
 
 It "defines expected inputs"
 When call get_action_inputs "$ACTION_FILE"
-The output should include "npm_token"
+The output should include "npm-token"
 The output should include "registry-url"
 The output should include "scope"
 End
@@ -230,10 +230,10 @@ End
 End
 
 Context "when testing input requirements"
-It "requires npm_token input"
+It "requires npm-token input"
 inputs=$(get_action_inputs "$ACTION_FILE")
 When call echo "$inputs"
-The output should include "npm_token"
+The output should include "npm-token"
 End
 
 It "has registry-url as optional with default"

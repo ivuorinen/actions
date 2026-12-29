@@ -120,7 +120,7 @@ action needs and why, one line per permission, such as `#   - contents: write  #
   from their install directory with a script of their own. eslint-lint and prettier-lint run the repository's own copy
   of their tool when it has one, and a version named in their `eslint-version` or `prettier-version` input installs
   from the registry without the lock, as the inputs' descriptions say. The plugins named in npm-semantic-release's
-  `extra_plugins` install from the registry without the lock or their install scripts, into its install directory, as
+  `extra-plugins` install from the registry without the lock or their install scripts, into its install directory, as
   that input's description says.
 - terraform-lint-fix checks the archives of its pinned Terraform and TFLint against the digests in its `mise.lock`. Any
   other version named in its `terraform-version` or `tflint-version` input is checked against no digest, as the inputs'

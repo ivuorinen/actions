@@ -121,9 +121,42 @@ CASES: dict[str, dict[str, list[str]]] = {
             "1.2.3+",
         ],
     },
-    "strict_semantic_version": {
-        "valid": ["1.2.3", "v1.2.3", "V1.2.3", "1.2.3-rc.1", "1.2.3+build.7", "latest"],
-        "invalid": ["1.2", "1", "v1.2", "v1", "vv1.2.3", "abc"],
+    "npm_version": {
+        "valid": [
+            "1.2.3",
+            "v1.2.3",
+            "V1.2.3",
+            "1.2.3-rc.1",
+            "1.2.3-rc-1.-x+a-b.7",
+            "1.2.3-latest-1.latest",
+            "1.2.3-rc.latest",
+            "1.2.3+build.7",
+            "1.2.3+-latest",
+            "1.2.3+latest",
+        ],
+        "invalid": [
+            "1.2",
+            "1",
+            "v1.2",
+            "v1",
+            "vv1.2.3",
+            "1.2.3.4",
+            "1.2.3-",
+            "1.2.3-.1",
+            "1.2.3-rc..1",
+            "1.2.3-rc.",
+            "1.2.3+",
+            "1.2.3+.1",
+            "1.2.3+build..7",
+            "1.2.3+a+b",
+            "1.2.3--",
+            "1.2.3--rc.1",
+            "1.2.3---dry-run",
+            "1.2.3-latest",
+            "v1.2.3-latest.1+build",
+            "latest",
+            "abc",
+        ],
     },
     "no_prefix_version": {
         "valid": ["1.2.3", "1.2", "1"],
@@ -1405,11 +1438,11 @@ SCALAR_CHECKS = [
     "no_prefix_version",
     "node_version",
     "npm_package_name",
+    "npm_version",
     "numeric_range_1_10",
     "positive_integer",
     "python_version",
     "semantic_version",
-    "strict_semantic_version",
     "terraform_version",
     "tflint_version",
 ]
@@ -1602,8 +1635,8 @@ def test_brace_expansions_keep_unbalanced_braces_literal(item, expansions):
     [
         ("semantic_version", "1.0.0-rc.1", True),
         ("semantic_version", "1.0.0+build", True),
-        ("strict_semantic_version", "1.0.0-rc.1", True),
-        ("strict_semantic_version", "1.0.0+build", True),
+        ("npm_version", "1.0.0-rc.1", True),
+        ("npm_version", "1.0.0+build", True),
         ("no_prefix_version", "1.0.0-rc.1", True),
         ("no_prefix_version", "1.0.0+build", True),
         ("terraform_version", "1.0.0-rc.1", True),
@@ -1662,8 +1695,8 @@ def test_semver_prerelease_and_build_metadata():
         "v1.0.0-rc.1+build.7",
     ],
 )
-def test_strict_semver_prerelease_and_build_metadata(value):
-    assert kit.versions.check_strict_semantic_version(value) is None
+def test_npm_version_prerelease_and_build_metadata(value):
+    assert kit.versions.check_npm_version(value) is None
 
 
 def test_docker_tag_list_prerelease_and_build_metadata():

@@ -24,6 +24,20 @@ The status should be success
 The file "$GITHUB_OUTPUT" should be exist
 Assert expect_output echoed hello
 End
+
+It "takes an input's value from HARNESS_INPUTS over INPUT_FOO"
+export INPUT_FOO="hello"
+export HARNESS_INPUTS='{"foo":"exact"}'
+When call run_step "${FIXTURES}/echo-inputs" "emit"
+The status should be success
+Assert expect_output echoed exact
+End
+
+It "forgets HARNESS_INPUTS on harness_reset"
+export HARNESS_INPUTS='{"foo":"exact"}'
+When call harness_reset
+The variable HARNESS_INPUTS should be undefined
+End
 End
 
 Describe "expect_output"
@@ -337,7 +351,7 @@ End
 # validation_core.py --validate answers as a generated validate.py does.
 Describe "validation_core.py --validate"
 validate_core() {
-  uv run --locked "${PROJECT_ROOT}/_tests/shared/validation_core.py" --validate "${PROJECT_ROOT}/go-lint" token "$1"
+  uv run --locked "${PROJECT_ROOT}/_tests/shared/validation_core.py" --validate "${PROJECT_ROOT}/go-lint" "${2:-token}" "$1"
 }
 
 It "refuses a value of only whitespace, as the generated runner does"
@@ -349,6 +363,33 @@ End
 It "takes an empty value as unset"
 When call validate_core ""
 The status should be success
+End
+
+It "refuses an input the spec has no check for"
+When call validate_core "v1" no-such-input
+The status should be failure
+The stderr should equal "_validation/spec.py has no check for go-lint's no-such-input"
+End
+End
+
+Describe "validate_input_python"
+# Going on would let an example that expects a failure pass, so the helper ends the example.
+validate_then_report() {
+  validate_input_python "$@" || echo "went on after status $?"
+}
+
+It "ends the example for an input the validator has no check for"
+When run validate_then_report go-lint no-such-input "v1"
+The status should be failure
+The stdout should equal ""
+The stderr should equal "validate_input_python: go-lint/validate.py checks no input named no-such-input"
+End
+
+It "leaves no input set for the next call"
+When call validate_input_python npm-publish scope "@acme"
+The status should be success
+The variable INPUT_SCOPE should be undefined
+The variable INPUT_NPM_TOKEN should be undefined
 End
 End
 
