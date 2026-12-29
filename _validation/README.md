@@ -70,6 +70,15 @@ encoded because the runner decodes command data. This is the only masking mechan
 `action.yml` never masks an input itself, and `tests/test_spec.py` fails if one does, or if
 an input named like a credential uses another check type.
 
+## Input names
+
+Input names are kebab-case. An input once named in snake_case keeps that name as a deprecated
+input, which applies when the new one is left out or empty. The two names make one `INPUT_*`
+variable, so `action.yml` sets it to `${{ inputs.npm-token || inputs.npm_token }}` and reads
+them that way everywhere else, and `spec.py` lists the new name alone. Neither may declare a
+default, which would hide a value given under the other name or the fallback after both.
+`tests/test_spec.py` fails on any other snake_case input.
+
 ## Changing what an action validates
 
 1. Edit `spec.py` (to change an input→check mapping or required list) or the check's module
@@ -90,7 +99,7 @@ CodeRabbit skips every such file as generated, so that check stands in for its r
   working-directory: ${{ github.action_path }}
   env:
     INPUT_TOKEN: ${{ inputs.token }}
-    # … one INPUT_<UPPER_SNAKE> per input …
+    # … one INPUT_<UPPER_SNAKE> per input in spec.py …
   run: |
     set -eu
     if ! command -v python3 >/dev/null 2>&1; then

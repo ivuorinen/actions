@@ -22,13 +22,20 @@ Sourced automatically by `_tests/unit/spec_helper.sh`.
   stub for an external command. Glob is `fnmatch` against the joined argv. First
   registered glob that matches wins. `writes`, when given, is the content this
   mock writes in place of `HARNESS_MOCK_WRITES_CONTENT` (see below).
-- `expect_output <key> <value>` — assert `key=value` is present as a whole
-  line in `$GITHUB_OUTPUT`.
+- `expect_output <key> <value>` — assert the value GitHub would store for the key
+  from `$GITHUB_OUTPUT`: the last one written, in either form.
 - `expect_argv <cmd> <arg>...` — assert a mocked `<cmd>` received these exact
   argv entries next to each other in one call. Use it where word splitting
   matters: `mock_command` globs match the space-joined argv and cannot see it.
+- `step_value <action-dir> <step> <path>` — print one field of a step, found by its
+  name or else its id, as `action.yml` has it: `step_value "$ACTION_DIR" push with.token`.
 - `harness_reset` — clear per-test session state. Call this from `BeforeEach`
   and `AfterEach`.
+- `HARNESS_INPUTS` — environment variable holding inputs as JSON, by their exact
+  names: `export HARNESS_INPUTS='{"npm-token":"","npm_token":"abc"}'`. Each one
+  replaces the value an `INPUT_*` variable sets for that name. A specification needs
+  it only for an input and its deprecated name, because `INPUT_NPM_TOKEN` sets both
+  `npm-token` and `npm_token`. `harness_reset` clears it.
 - `HARNESS_STEP_OUTPUTS` — environment variable holding earlier steps' outputs as
   JSON, for `run_step`, which runs one step without its predecessors:
   `export HARNESS_STEP_OUTPUTS='{"build":{"outputs":{"digest":"sha256:abc"}}}'`.

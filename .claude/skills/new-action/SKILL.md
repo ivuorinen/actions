@@ -13,7 +13,7 @@ Ask the user for:
 - **Action name** (kebab-case, e.g. `my-new-action`)
 - **Description** (one line)
 - **Category** (setup, linting, testing, build, publishing, repository, utility)
-- **Inputs** (name, description, required, default for each)
+- **Inputs** (kebab-case name, description, required, default for each)
 - **What it does** (shell commands, composite steps, etc.)
 
 ## 2. Create directory and action.yml

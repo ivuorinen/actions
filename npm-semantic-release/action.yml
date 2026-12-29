@@ -14,17 +14,27 @@ branding:
   color: blue
 
 inputs:
-  npm_token:
+  npm-token:
     description: >-
       NPM token for publishing, in any format the registry issues. Must not contain whitespace or control characters.
       The repository's code, such as the plugins and config semantic-release loads, runs in the step that holds the
       token, so run the action only on refs whose code you trust.
     required: true
-  github_token:
+  npm_token:
+    description: 'Deprecated: the old name of npm-token. It applies when npm-token is left out or empty.'
+    deprecationMessage: 'Use npm-token. npm_token is its old name.'
+    required: false
+    default: ''
+  github-token:
     description: >-
       GitHub token for the checkout and for creating releases, tags, and PR comments. The repository's code, such as the
       plugins and config semantic-release loads, runs in the step that holds the token, so run the action only on refs
       whose code you trust. Defaults to the workflow token.
+    required: false
+    default: ''
+  github_token:
+    description: 'Deprecated: the old name of github-token. It applies when github-token is left out or empty.'
+    deprecationMessage: 'Use github-token. github_token is its old name.'
     required: false
     default: ''
   scope:
@@ -42,7 +52,7 @@ inputs:
       before any release on a version outside semantic-release's engines range.
     required: false
     default: ''
-  extra_plugins:
+  extra-plugins:
     description: >-
       Extra semantic-release plugins: npm package specs (name or name@version) separated by whitespace or newlines.
       Version ranges can use ^ or ~, but not > or <. semantic-release, its default plugins, @semantic-release/changelog,
@@ -53,6 +63,11 @@ inputs:
       locked package, can replace a locked package's. semantic-release loads plugins from that directory before the
       repository's own, in the step that holds both tokens. With id-token: write, any step of the job can request an
       OIDC token, these two included.
+    required: false
+    default: ''
+  extra_plugins:
+    description: 'Deprecated: the old name of extra-plugins. It applies when extra-plugins is left out or empty.'
+    deprecationMessage: 'Use extra-plugins. extra_plugins is its old name.'
     required: false
     default: ''
 
@@ -71,10 +86,10 @@ runs:
       shell: sh
       working-directory: ${{ github.action_path }}
       env:
-        INPUT_EXTRA_PLUGINS: ${{ inputs.extra_plugins }}
-        INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
+        INPUT_EXTRA_PLUGINS: ${{ inputs.extra-plugins || inputs.extra_plugins }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token || inputs.github_token }}
         INPUT_NODE_VERSION: ${{ inputs.node-version }}
-        INPUT_NPM_TOKEN: ${{ inputs.npm_token }}
+        INPUT_NPM_TOKEN: ${{ inputs.npm-token || inputs.npm_token }}
         INPUT_REGISTRY_URL: ${{ inputs.registry-url }}
         INPUT_SCOPE: ${{ inputs.scope }}
       run: |
@@ -88,7 +103,7 @@ runs:
     - name: Checkout Repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        token: ${{ inputs.github_token || github.token }}
+        token: ${{ inputs.github-token || inputs.github_token || github.token }}
         fetch-depth: 0
         persist-credentials: false
 
@@ -301,7 +316,7 @@ runs:
     # compress-images runs its script from the action instead, but @actions/core, which has only
     # an import entry, resolves from a module's own directory and from no path. package.json keeps
     # conventional-changelog-conventionalcommits at 9: 10 needs conventional-changelog-writer 9, and
-    # semantic-release 25's notes generator uses 8. The plugins extra_plugins names install after
+    # semantic-release 25's notes generator uses 8. The plugins extra-plugins names install after
     # it into the same prefix, where semantic-release looks for a plugin before the checkout:
     # unlocked, also with no lifecycle scripts. The validator splits that list at the white space
     # it trims, which tr turns into spaces here, and passes no spec npm could read as an option.
@@ -312,7 +327,7 @@ runs:
       shell: sh
       env:
         ACTION_PATH: ${{ github.action_path }}
-        EXTRA_PLUGINS: ${{ inputs.extra_plugins }}
+        EXTRA_PLUGINS: ${{ inputs.extra-plugins || inputs.extra_plugins }}
       run: |
         set -eu
         command -v npm >/dev/null 2>&1 || { echo "::error::npm is required to install semantic-release"; exit 1; }
@@ -346,8 +361,8 @@ runs:
       shell: sh
       env:
         TOOLS: ${{ steps.install-semantic-release.outputs.tools }}
-        GITHUB_TOKEN: ${{ inputs.github_token || github.token }}
-        NPM_TOKEN: ${{ inputs.npm_token }}
+        GITHUB_TOKEN: ${{ inputs.github-token || inputs.github_token || github.token }}
+        NPM_TOKEN: ${{ inputs.npm-token || inputs.npm_token }}
       run: |
         set -eu
         command -v node >/dev/null 2>&1 || { echo "::error::node is required to run semantic-release"; exit 1; }

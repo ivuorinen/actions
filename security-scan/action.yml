@@ -70,7 +70,7 @@ inputs:
   jactionlint-profile:
     description: >-
       Deprecated: the name of arbitre-profile from when security-scan ran jactionlint, arbitre's name before v3. It
-      takes the same values and applies when arbitre-profile is left out.
+      takes the same values and applies when arbitre-profile is left out or empty.
     deprecationMessage: 'Use arbitre-profile. security-scan runs arbitre, the name of jactionlint since v3.'
     required: false
     default: ''

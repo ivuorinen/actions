@@ -2,7 +2,6 @@
 
 If someone adds an input to an action.yml but forgets the spec (or vice versa), or forgets
 to forward an INPUT_* env var, these fail loudly — there is no silent "unvalidated input".
-Parsing is regex-based on purpose: the system is stdlib-only, so the tests are too.
 """
 
 from __future__ import annotations
@@ -19,25 +18,31 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = sorted(SPECS)
 
 
-def _inputs_body(action: str) -> str:
-    text = (REPO_ROOT / action / "action.yml").read_text(encoding="utf-8")
-    block = re.search(r"^inputs:\s*$(.*?)^(?:[A-Za-z])", text, re.DOTALL | re.MULTILINE)
-    return block.group(1) if block else ""
+def declared_inputs(action: str) -> dict[str, dict]:
+    return yaml.safe_load((REPO_ROOT / action / "action.yml").read_text(encoding="utf-8"))["inputs"]
 
 
-def declared_inputs(action: str) -> set[str]:
-    return set(re.findall(r"^  ([a-zA-Z0-9][\w.-]*):\s*$", _inputs_body(action), re.MULTILINE))
+def old_names(action: str) -> dict[str, str]:
+    """Map each snake_case input to the kebab-case one whose deprecated name it is.
+
+    Both names make one INPUT_* variable, which carries the value of the new name, or else of the
+    old one. So the spec and the validator know the input by its new name alone.
+    """
+    return {name: name.replace("_", "-") for name in declared_inputs(action) if "_" in name}
+
+
+def reading(action: str, name: str) -> str:
+    """Return the expression that reads an input: its own value, or else its old name's."""
+    old = [old for old, new in old_names(action).items() if new == name]
+    return " || ".join(f"inputs.{each}" for each in [name, *old])
 
 
 def required_inputs(action: str) -> set[str]:
-    required, current = set(), None
-    for line in _inputs_body(action).splitlines():
-        name = re.match(r"^  ([a-zA-Z0-9][\w.-]*):\s*$", line)
-        if name:
-            current = name.group(1)
-        elif current and re.match(r"^    required:\s*['\"]?true['\"]?\s*$", line):
-            required.add(current)
-    return required
+    return {
+        name
+        for name, declared in declared_inputs(action).items()
+        if str(declared.get("required")).lower() == "true"
+    }
 
 
 def env_keys(action: str) -> set[str]:
@@ -71,9 +76,7 @@ def test_all_check_types_exist_in_kit(action):
 @pytest.mark.parametrize("action", ACTIONS)
 def test_github_token_check_is_only_used_for_github_tokens(action):
     """The check knows GitHub's token prefixes, so any other issuer's real token fails it."""
-    inputs = yaml.safe_load((REPO_ROOT / action / "action.yml").read_text(encoding="utf-8"))[
-        "inputs"
-    ]
+    inputs = declared_inputs(action)
     wrong = [
         name
         for name, check_type in SPECS[action]["checks"].items()
@@ -86,7 +89,7 @@ def test_github_token_check_is_only_used_for_github_tokens(action):
 def test_github_token_inputs_fall_back_to_the_workflow_token(action):
     """An empty token takes the job token, so `token: ''` works and the description says so."""
     text = (REPO_ROOT / action / "action.yml").read_text(encoding="utf-8")
-    inputs = yaml.safe_load(text)["inputs"]
+    inputs = declared_inputs(action)
     for name, check_type in SPECS[action]["checks"].items():
         if check_type != "github_token":
             continue
@@ -100,14 +103,36 @@ def test_github_token_inputs_fall_back_to_the_workflow_token(action):
             for line in text.splitlines()
             if f"inputs.{name}" in line
             and not line.strip().startswith("INPUT_")
-            and f"inputs.{name} || github.token" not in line
+            and f"{reading(action, name)} || github.token" not in line
         ]
         assert not direct, f"{action}.{name}: read without `|| github.token`: {direct}"
 
 
 @pytest.mark.parametrize("action", ACTIONS)
 def test_spec_covers_exactly_the_declared_inputs(action):
-    assert set(SPECS[action]["checks"]) == declared_inputs(action)
+    assert set(SPECS[action]["checks"]) == set(declared_inputs(action)) - set(old_names(action))
+
+
+@pytest.mark.parametrize("action", [action for action in ACTIONS if old_names(action)])
+def test_snake_case_input_is_a_deprecated_name(action):
+    """Input names are kebab-case. An older snake_case one still works and names its successor."""
+    text = (REPO_ROOT / action / "action.yml").read_text(encoding="utf-8")
+    inputs = declared_inputs(action)
+    for old, new in old_names(action).items():
+        assert new in inputs, f"{action}.{old}: input names are kebab-case, so name it {new}"
+        assert inputs[old]["description"].startswith("Deprecated: "), f"{action}.{old}"
+        assert f"Use {new}." in inputs[old].get("deprecationMessage", ""), f"{action}.{old}"
+        # A default of the new name would hide a value given under the old one, and a default of
+        # the old name would hide the fallback after both.
+        assert not inputs[new].get("default"), f"{action}.{new}: declares a default"
+        assert not inputs[old].get("default"), f"{action}.{old}: declares a default"
+        both = reading(action, new)
+        apart = [
+            line.strip()
+            for line in text.splitlines()
+            if re.search(rf"inputs(?:\.|\[')(?:{new}|{old})(?![\w-])", line.replace(both, ""))
+        ]
+        assert not apart, f"{action}: read {both} together: {apart}"
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -152,9 +177,7 @@ def test_env_forwarding_matches_spec(action):
 @pytest.mark.parametrize("action", ACTIONS)
 def test_input_whose_check_refuses_blank_declares_a_default(action):
     # Without a default, a caller leaving the input out reaches the validator as blank and fails.
-    inputs = yaml.safe_load((REPO_ROOT / action / "action.yml").read_text(encoding="utf-8"))[
-        "inputs"
-    ]
+    inputs = declared_inputs(action)
     refusing = [n for n, check in SPECS[action]["checks"].items() if kit.CHECKS[check]("")]
     assert [n for n in refusing if not inputs[n].get("default")] == []
 

@@ -21,21 +21,23 @@ jobs:
         uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
         with:
           base-branch: 'main'
-          commit_email: 'github-actions@github.com'
-          commit_user: 'GitHub Actions'
+          commit-email: 'github-actions@users.noreply.github.com'
+          commit-user: 'github-actions[bot]'
           pre-commit-config: '.pre-commit-config.yaml'
           token: '${{ github.token }}'
 ```
 
 ## 📥 Inputs
 
-| Parameter           | Description                                                                                                                                                                                                                                                                                       | Required | Default                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------- |
-| `base-branch`       | Base branch name (for example main); only files changed since it diverged from HEAD are checked, and the full history is fetched                                                                                                                                                                  | ❌       | -                           |
-| `commit_email`      | Commit email                                                                                                                                                                                                                                                                                      | ❌       | `github-actions@github.com` |
-| `commit_user`       | Commit user                                                                                                                                                                                                                                                                                       | ❌       | `GitHub Actions`            |
-| `pre-commit-config` | pre-commit configuration file                                                                                                                                                                                                                                                                     | ❌       | `.pre-commit-config.yaml`   |
-| `token`             | GitHub token for the checkout and the step that pushes fixes, not left in git config after the checkout. The repository's code, such as the hooks its pre-commit config names, runs earlier in the same job, so run the action only on refs whose code you trust. Defaults to the workflow token. | ❌       | -                           |
+| Parameter           | Description                                                                                                                                                                                                                                                                                       | Required | Default                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------- |
+| `base-branch`       | Base branch name (for example main); only files changed since it diverged from HEAD are checked, and the full history is fetched                                                                                                                                                                  | ❌       | -                         |
+| `commit-email`      | Commit email. Defaults to `github-actions@github.com`.                                                                                                                                                                                                                                            | ❌       | -                         |
+| `commit-user`       | Commit user. Defaults to `GitHub Actions`.                                                                                                                                                                                                                                                        | ❌       | -                         |
+| `commit_email`      | Deprecated: the old name of commit-email. It applies when commit-email is left out or empty.                                                                                                                                                                                                      | ❌       | -                         |
+| `commit_user`       | Deprecated: the old name of commit-user. It applies when commit-user is left out or empty.                                                                                                                                                                                                        | ❌       | -                         |
+| `pre-commit-config` | pre-commit configuration file                                                                                                                                                                                                                                                                     | ❌       | `.pre-commit-config.yaml` |
+| `token`             | GitHub token for the checkout and the step that pushes fixes, not left in git config after the checkout. The repository's code, such as the hooks its pre-commit config names, runs earlier in the same job, so run the action only on refs whose code you trust. Defaults to the workflow token. | ❌       | -                         |
 
 ## 📤 Outputs
 
@@ -69,8 +71,8 @@ permissions:
   uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
   with:
     base-branch: 'main'
-    commit_email: 'github-actions@github.com'
-    commit_user: 'GitHub Actions'
+    commit-email: 'github-actions@users.noreply.github.com'
+    commit-user: 'github-actions[bot]'
     pre-commit-config: '.pre-commit-config.yaml'
     token: '${{ github.token }}'
 ```
@@ -85,8 +87,8 @@ permissions:
   uses: ivuorinen/actions/pre-commit@<40-char-sha> # vYYYY.MM.DD
   with:
     base-branch: 'main'
-    commit_email: 'github-actions@github.com'
-    commit_user: 'GitHub Actions'
+    commit-email: 'github-actions@users.noreply.github.com'
+    commit-user: 'github-actions[bot]'
     pre-commit-config: '.pre-commit-config.yaml'
     token: '${{ github.token }}'
 ```

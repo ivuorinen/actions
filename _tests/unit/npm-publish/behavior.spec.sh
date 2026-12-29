@@ -112,6 +112,9 @@ Parameters
 "1.0.0+build" "1.0.0+build" "latest"
 "2025.4.5+sha.abc1234" "2025.4.5+sha.abc1234" "latest"
 "1.0.0-rc.1+build" "1.0.0-rc.1+build" "rc"
+"1.0.0+build-beta.1" "1.0.0+build-beta.1" "latest"
+"1.0.0-beta+sha.1" "1.0.0-beta+sha.1" "beta"
+"1.0.0-beta-2.1+build-x" "1.0.0-beta-2.1+build-x" "beta-2"
 End
 
 It "publishes $1 under dist-tag $3"
@@ -121,6 +124,28 @@ expect_publish_tag "$3"
 
 When call run_step "${ACTION_DIR}" "publish"
 The status should be success
+End
+End
+
+# The npm mock accepts any call, so only the step's own check can stop the publish. npm itself
+# reads --dry-run and -beta as options and then fails, but publishes under - and latest.
+Describe "a prerelease that cannot name a dist-tag"
+Parameters
+"1.0.0---dry-run"
+"1.0.0--"
+"1.0.0--beta.1"
+"1.0.0-latest"
+"1.0.0-latest.1+build"
+End
+
+It "refuses to publish $1"
+setup_inputs "$1"
+mock_manifest_version "$1"
+mock_command npm "*" "npm ran"
+
+When call run_step "${ACTION_DIR}" "publish"
+The status should be failure
+The stdout should equal "::error::The prerelease of $1 names the npm dist-tag, so it cannot be latest or start with a hyphen"
 End
 End
 
@@ -201,7 +226,7 @@ with open(sys.argv[1], encoding="utf-8") as f:
     action = yaml.safe_load(f)
 for step in action["runs"]["steps"]:
     for key, value in (step.get("env") or {}).items():
-        if "inputs.npm_token" in str(value):
+        if "inputs.npm-token" in str(value):
             print(f"{step['name']}: {key}")
 PY
 }

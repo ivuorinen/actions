@@ -174,7 +174,7 @@ Report each finding with severity, file, line, and remediation:
   Fix: Pass via env variable, not direct interpolation
 
 [HIGH] missing-mask — _validation/spec.py:236
-  Found: npm-publish input 'npm_token' uses check type 'boolean', which validate.py does not mask
+  Found: npm-publish input 'npm-token' uses check type 'boolean', which validate.py does not mask
   Fix: Use a check type in kit.MASKED_CHECKS (opaque_token), then run make update-validators
 
 [MEDIUM] unquoted-var — go-build/action.yml:30

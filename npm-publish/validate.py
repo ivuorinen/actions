@@ -121,10 +121,15 @@ def check_scope(value: str) -> str | None:
 
 
 def check_strict_semantic_version(value: str) -> str | None:
-    """Strict SemVer: ``[v]X.Y.Z`` with optional ``-prerelease`` / ``+build`` (no partials)."""
+    """Strict SemVer: ``[v]X.Y.Z`` with optional ``-prerelease`` / ``+build`` (no partials).
+
+    Leading zeros pass, as CalVer tags have them and npm drops them. An empty identifier, as in
+    1.0.0-.1, does not: npm refuses the version or publishes another one, 1.0.0--.1.
+    """
     if _skip(value) or value.lower() == "latest":
         return None
-    if re.fullmatch(r"[vV]?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?", value):
+    identifiers = r"[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*"
+    if re.fullmatch(rf"[vV]?[0-9]+(\.[0-9]+){{2}}(-{identifiers})?(\+{identifiers})?", value):
         return None
     return "must be a strict semantic version X.Y.Z or vX.Y.Z (optionally -prerelease / +build)"
 
@@ -132,7 +137,7 @@ def check_strict_semantic_version(value: str) -> str | None:
 ACTION = "npm-publish"
 
 CHECKS = {
-    "npm_token": check_opaque_token,
+    "npm-token": check_opaque_token,
     "package-version": check_strict_semantic_version,
     "registry-url": check_registry_url,
     "scope": check_scope,
@@ -140,10 +145,10 @@ CHECKS = {
 }
 
 
-REQUIRED = {"npm_token"}
+REQUIRED = {"npm-token"}
 
 
-MASKED_INPUTS: list[str] = ["npm_token", "token"]
+MASKED_INPUTS: list[str] = ["npm-token", "token"]
 
 
 def _input(name: str) -> str:

@@ -23,7 +23,7 @@ jobs:
       - name: Publish to NPM
         uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
         with:
-          npm_token: '${{ secrets.NPM_TOKEN }}'
+          npm-token: '${{ secrets.NPM_TOKEN }}'
           package-version: '${{ github.event.release.tag_name }}'
           registry-url: 'https://registry.npmjs.org/'
           scope: '@ivuorinen'
@@ -34,8 +34,9 @@ jobs:
 
 | Parameter         | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Required | Default                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------- |
-| `npm_token`       | NPM token, in any format the registry issues. Must not contain whitespace or control characters. Publish commands read it from NODE_AUTH_TOKEN; it is not written to disk or left for later steps. A committed .npmrc gets it from ${NODE_AUTH_TOKEN}, not ${NPM_TOKEN}. The repository's code, such as the scripts its package.json runs on install and publish, runs in the same job, and its publish scripts in the step that holds the token, so run the action only on refs whose code you trust. | ✅       | -                                      |
-| `package-version` | The version to publish: X.Y.Z or vX.Y.Z, optionally with -prerelease and +build. Must match package.json.                                                                                                                                                                                                                                                                                                                                                                                              | ❌       | `${{ github.event.release.tag_name }}` |
+| `npm-token`       | NPM token, in any format the registry issues. Must not contain whitespace or control characters. Publish commands read it from NODE_AUTH_TOKEN; it is not written to disk or left for later steps. A committed .npmrc gets it from ${NODE_AUTH_TOKEN}, not ${NPM_TOKEN}. The repository's code, such as the scripts its package.json runs on install and publish, runs in the same job, and its publish scripts in the step that holds the token, so run the action only on refs whose code you trust. | ✅       | -                                      |
+| `npm_token`       | Deprecated: the old name of npm-token. It applies when npm-token is left out or empty.                                                                                                                                                                                                                                                                                                                                                                                                                 | ❌       | -                                      |
+| `package-version` | The version to publish: X.Y.Z or vX.Y.Z, optionally with -prerelease and +build. Must match package.json. A prerelease publishes under the dist-tag its first identifier names, such as beta for 1.0.0-beta.1, which cannot be latest or start with a hyphen. Any other version publishes under latest.                                                                                                                                                                                                | ❌       | `${{ github.event.release.tag_name }}` |
 | `registry-url`    | Registry URL for publishing. Must be https:// (http:// only for localhost or 127.0.0.1), with no credentials, query, or fragment.                                                                                                                                                                                                                                                                                                                                                                      | ❌       | `https://registry.npmjs.org/`          |
 | `scope`           | Package scope to use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | ❌       | `@ivuorinen`                           |
 | `token`           | GitHub token for authentication. Defaults to the workflow token.                                                                                                                                                                                                                                                                                                                                                                                                                                       | ❌       | -                                      |
@@ -74,7 +75,7 @@ permissions:
 - name: Publish to NPM
   uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
   with:
-    npm_token: '${{ secrets.NPM_TOKEN }}'
+    npm-token: '${{ secrets.NPM_TOKEN }}'
     package-version: '${{ github.event.release.tag_name }}'
     registry-url: 'https://registry.npmjs.org/'
     scope: '@ivuorinen'
@@ -90,7 +91,7 @@ permissions:
 - name: Publish to NPM with custom settings
   uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
   with:
-    npm_token: '${{ secrets.NPM_TOKEN }}'
+    npm-token: '${{ secrets.NPM_TOKEN }}'
     package-version: '${{ github.event.release.tag_name }}'
     registry-url: 'https://registry.npmjs.org/'
     scope: '@ivuorinen'

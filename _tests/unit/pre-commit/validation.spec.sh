@@ -85,30 +85,37 @@ The status should be failure
 End
 End
 
-Context "when validating commit_user input"
-It "accepts valid user"
-# The kit's username check allows letters, digits, and internal - or _ (no spaces),
-# matching GitHub login rules — e.g. the "github-actions" bot login.
-When call validate_input_python "pre-commit" "commit_user" "github-actions"
+Context "when validating commit-user input"
+# A git author name, not a GitHub login: it can hold spaces, as the default does, and brackets.
+It "accepts a login"
+When call validate_input_python "pre-commit" "commit-user" "github-actions"
+The status should be success
+End
+It "accepts the default, a name with a space"
+When call validate_input_python "pre-commit" "commit-user" "GitHub Actions"
+The status should be success
+End
+It "accepts a bot's name"
+When call validate_input_python "pre-commit" "commit-user" "github-actions[bot]"
 The status should be success
 End
 It "rejects injection in user"
-When call validate_input_python "pre-commit" "commit_user" "user; rm -rf /"
+When call validate_input_python "pre-commit" "commit-user" "user; rm -rf /"
 The status should be failure
 End
 End
 
-Context "when validating commit_email input"
+Context "when validating commit-email input"
 It "accepts valid email"
-When call validate_input_python "pre-commit" "commit_email" "test@example.com"
+When call validate_input_python "pre-commit" "commit-email" "test@example.com"
 The status should be success
 End
 It "accepts github-actions email"
-When call validate_input_python "pre-commit" "commit_email" "github-actions@github.com"
+When call validate_input_python "pre-commit" "commit-email" "github-actions@github.com"
 The status should be success
 End
 It "rejects invalid email format"
-When call validate_input_python "pre-commit" "commit_email" "invalid-email"
+When call validate_input_python "pre-commit" "commit-email" "invalid-email"
 The status should be failure
 End
 End
@@ -131,8 +138,8 @@ When call echo "$inputs"
 The output should include "pre-commit-config"
 The output should include "base-branch"
 The output should include "token"
-The output should include "commit_user"
-The output should include "commit_email"
+The output should include "commit-user"
+The output should include "commit-email"
 End
 
 It "has all inputs as optional"
@@ -160,14 +167,14 @@ The status should be failure
 End
 
 It "validates email format"
-When call validate_input_python "pre-commit" "commit_email" "invalid@email"
+When call validate_input_python "pre-commit" "commit-email" "invalid@email"
 The status should be failure
 End
 End
 
 Context "when testing outputs"
 It "produces all expected outputs"
-When call test_action_outputs "$ACTION_DIR" "pre-commit-config" ".pre-commit-config.yaml" "token" "ghp_test" "commit_user" "test" "commit_email" "test@example.com"
+When call test_action_outputs "$ACTION_DIR" "pre-commit-config" ".pre-commit-config.yaml" "token" "ghp_test" "commit-user" "test" "commit-email" "test@example.com"
 The status should be success
 The stderr should include "Testing action outputs for: pre-commit"
 The stderr should include "Output test passed for: pre-commit"

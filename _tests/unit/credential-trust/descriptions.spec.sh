@@ -17,9 +17,9 @@ prettier-lint token
 python-lint-fix token
 terraform-lint-fix token
 csharp-publish token
-npm-publish npm_token
-npm-semantic-release npm_token
-npm-semantic-release github_token
+npm-publish npm-token
+npm-semantic-release npm-token
+npm-semantic-release github-token
 End
 
 It "$1 $2 says to run it only on refs whose code you trust"

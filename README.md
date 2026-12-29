@@ -260,7 +260,7 @@ steps:
   - name: Publish npm Package
     uses: ivuorinen/actions/npm-publish@<40-char-sha> # vYYYY.MM.DD
     with:
-      npm_token: ${{ secrets.NPM_TOKEN }}
+      npm-token: ${{ secrets.NPM_TOKEN }}
 ```
 
 ## Development
