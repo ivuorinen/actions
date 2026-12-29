@@ -985,8 +985,15 @@ CASES: dict[str, dict[str, list[str]]] = {
             "my-org/my.repo_1",
             "a/b",
             "o1/repo-1.0.0-rc.1",
+            # a name may start with dots, as .github does, but not be only one or two
+            "owner/.github",
+            "owner/..repo",
+            "owner/...",
         ],
         "invalid": [
+            "owner/.",
+            "owner/..",
+            "owner/repo\nowner/..",
             "not-a-repo",
             "owner//repo",
             "owner/repo\nbad target",

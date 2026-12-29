@@ -116,14 +116,12 @@ def check_repository_list(value: str) -> str | None:
     """Newline-separated ``owner/repo`` targets for cross-repo label sync."""
     if _skip(value):
         return None
-    # Owner: alphanumeric or hyphen, neither first nor last a hyphen (GitHub's rule).
+    # Owner: alphanumeric or hyphen, neither first nor last a hyphen (GitHub's rule). Repository:
+    # not . or .., which a URL's path reads as a directory, not a name.
     # sync-labels/sync.py calls this check through its generated validate.py.
-    bad = [
-        line.strip()
-        for line in value.splitlines()
-        if line.strip()
-        and not re.fullmatch(r"(?!-)[A-Za-z0-9-]+(?<!-)/[A-Za-z0-9._-]+", line.strip())
-    ]
+    target = r"(?!-)[A-Za-z0-9-]+(?<!-)/(?!\.{1,2}\Z)[A-Za-z0-9._-]+"
+    lines = [line.strip() for line in value.splitlines()]
+    bad = [line for line in lines if line and not re.fullmatch(target, line)]
     if bad:
         return "invalid repository(s) (expected owner/repo): " + ", ".join(bad)
     return None

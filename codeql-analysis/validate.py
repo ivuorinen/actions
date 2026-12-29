@@ -119,6 +119,23 @@ def _codeql_list_items(value: str) -> list[str]:
     return _split_items(stripped[1:] if stripped.startswith("+") else value)
 
 
+def _codeql_pack_error(item: str) -> str | None:
+    """Return why ``check_codeql_packs`` refuses one pack reference, or None."""
+    part = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+    match = re.fullmatch(f"{part}/{part}" + r"(?:@[~^]?[a-zA-Z0-9._+-]+)?(?::(.+))?", item)
+    if not match:
+        return f"invalid pack reference: {item}"
+    path = match.group(1)
+    if not path:
+        return None
+    if error := _file_path_error(path):
+        return f"invalid pack path, {error}: {item}"
+    segments = path.removesuffix("/").split("/")
+    if "" in segments or ("." in segments and path not in (".", "./")):
+        return f"invalid pack path, a . segment or doubled / codeql-action refuses: {item}"
+    return None
+
+
 def _int_in_range(value: str, low: int, high: int) -> str | None:
     """Accept ``value`` iff it is plain digits within ``[low, high]``.
 
@@ -217,20 +234,12 @@ def check_codeql_packs(value: str) -> str | None:
     """
     if _skip(value):
         return None
-    part = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
     items = _codeql_list_items(value)
     if error := _empty_entry_error(items, "pack"):
         return error
     for item in items:
-        match = re.fullmatch(f"{part}/{part}" + r"(?:@[~^]?[a-zA-Z0-9._+-]+)?(?::(.+))?", item)
-        if not match:
-            return f"invalid pack reference: {item}"
-        path = match.group(1)
-        if path and (error := _file_path_error(path)):
-            return f"invalid pack path, {error}: {item}"
-        segments = (path or "").removesuffix("/").split("/")
-        if path and ("" in segments or ("." in segments and path not in (".", "./"))):
-            return f"invalid pack path, a . segment or doubled / codeql-action refuses: {item}"
+        if error := _codeql_pack_error(item):
+            return error
     return None
 
 
