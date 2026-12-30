@@ -21,7 +21,7 @@
   "devDependencies": {
     "js-yaml": "^5",
     "markdown-table": "^3",
-    "markdownlint-cli2": "^0.24",
+    "markdownlint-cli2": "^0.25.0",
     "prettier": "^3",
     "yaml-lint": "^1"
   },
