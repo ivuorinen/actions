@@ -82,6 +82,66 @@ The status should be failure
 The line 1 of output should equal "sample/action.yml: Renovate does not read: SHFMT_SHA256: '${upper}'"
 End
 
+# Renovate takes such a tag for a range, and offers no update for one.
+Describe "whose tag Renovate does not take for a version,"
+Parameters
+"for its prefix" "digestVersion=shfmt-v3.0.0"
+"under the comment's own versioning" "versioning=regex:^v(?<major>2)\\. digestVersion=v3.0.0"
+End
+
+It "finds a digest $1"
+write_action 3.0.0 "# renovate: datasource=github-release-attachments depName=mvdan/sh $2"
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should equal "sample/action.yml: Renovate does not read: SHFMT_SHA256: '${digest}'"
+The line 2 of output should equal "digests: 0"
+End
+End
+
+# write_bun_sums NAME: an action that pins Bun 1.0.0 and the digest of the zip NAME.
+write_bun_sums() {
+  printf '%s\n' \
+    "        # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)\$" \
+    "        BUN_VERSION: '1.0.0'" >"${TREE}/sample/action.yml"
+  printf '%s\n' "${digest}  $1" >"${TREE}/sample/tools.sha256"
+}
+
+It "accepts a tag with a prefix where the manager's versioning reads it"
+write_bun_sums bun-v1.0.0-linux-x64.zip
+When call check_digests "$TREE"
+The status should be success
+The output should equal "digests: 1"
+End
+
+It "finds a tag the manager's versioning does not read"
+write_bun_sums bun-v1.0-linux-x64.zip
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should equal \
+  "sample/tools.sha256: Renovate does not read: ${digest}  bun-v1.0-linux-x64.zip"
+End
+
+# bun_releases TAG...: the tags the Bun manager's versioning takes for a version.
+bun_releases() {
+  _harness_python - "$PROJECT_ROOT" "$@" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "_tests" / "shared"))
+from renovate_managers import managers_of, takes_for_version
+
+managers = managers_of(root / ".github" / "renovate.json", "eslint-lint/tools.sha256")
+bun = next(m for m in managers if m["depNameTemplate"] == "oven-sh/bun")
+print(*(tag for tag in sys.argv[2:] if takes_for_version(bun["versioningTemplate"], tag)))
+PY
+}
+
+It "has Renovate take Bun's releases for versions, and no pre-release or build"
+When call bun_releases bun-v1.0.0 bun-v1.10.12 bun-v1.0.0-rc.1 bun-v1.0.0-canary.1 bun-v1.0.0+build v1.0.0
+The output should equal "bun-v1.0.0 bun-v1.10.12"
+End
+
 Describe "with the extension .yaml,"
 Parameters
 "an action" sample/action.yaml
@@ -113,6 +173,15 @@ printf '%s\n' "${digest}  othertool_3.0.0_linux.tar.gz" >"${TREE}/sample/tools.s
 When call check_digests "$TREE"
 The status should be failure
 The output should include "sample/tools.sha256: Renovate does not read: ${digest}  othertool_3.0.0_linux.tar.gz"
+End
+
+It "finds a tools.sha256 line whose digest is not 64 characters long"
+write_action 3.0.0
+printf '%s\n' "# A comment." "${digest}a  trivy_3.0.0_Linux-64bit.tar.gz" >"${TREE}/sample/tools.sha256"
+When call check_digests "$TREE"
+The status should be failure
+The line 1 of output should equal "sample/tools.sha256: no SHA-256: ${digest}a  trivy_3.0.0_Linux-64bit.tar.gz"
+The line 2 of output should equal "digests: 1"
 End
 
 It "finds a tools.sha256 line of another release than the version pinned"
@@ -159,14 +228,6 @@ The status should be failure
 The line 1 of output should equal \
   "no asset of mvdan/sh v3.0.0 has this digest: sample/action.yml: SHFMT_SHA256: '${digest}'"
 End
-
-# write_bun_sums NAME: an action that pins Bun 1.0.0 and the digest of the zip NAME.
-write_bun_sums() {
-  printf '%s\n' \
-    "        # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)\$" \
-    "        BUN_VERSION: '1.0.0'" >"${TREE}/sample/action.yml"
-  printf '%s\n' "${digest}  $1" >"${TREE}/sample/tools.sha256"
-}
 
 It "accepts the digest of the asset a tools.sha256 names, without the version Bun's names leave out"
 write_bun_sums bun-v1.0.0-linux-x64.zip

@@ -39,9 +39,24 @@ def managers_of(config: Path, path: str, index: int | None = None) -> list[dict[
     return found
 
 
+def compiled(regex: str) -> re.Pattern[str]:
+    """Return a regular expression of Renovate's, compiled."""
+    return re.compile(regex.replace("(?<", "(?P<"))
+
+
 def patterns_of(manager: dict[str, Any]) -> list[re.Pattern[str]]:
     """Return a manager's compiled matchStrings."""
-    return [re.compile(s.replace("(?<", "(?P<")) for s in manager.get("matchStrings", [])]
+    return [compiled(s) for s in manager.get("matchStrings", [])]
+
+
+def takes_for_version(versioning: str, value: str) -> bool:
+    """Say whether Renovate takes VALUE for one version, under a regex VERSIONING or its default.
+
+    The default, semver-coerced, takes a value that starts with v or a digit. Renovate takes any
+    other, such as bun-v1.2.3, for a range, and offers no update for it.
+    """
+    kind, _, regex = versioning.partition(":")
+    return bool(compiled(regex if kind == "regex" else r"^v?\d").search(value))
 
 
 def match_strings(config: Path, path: str, index: int | None = None) -> list[re.Pattern[str]]:
