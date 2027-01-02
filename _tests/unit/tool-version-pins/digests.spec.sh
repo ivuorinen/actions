@@ -121,6 +121,27 @@ The line 1 of output should equal \
   "sample/tools.sha256: Renovate does not read: ${digest}  bun-v1.0-linux-x64.zip"
 End
 
+# bun_releases TAG...: the tags the Bun manager's versioning takes for a version.
+bun_releases() {
+  _harness_python - "$PROJECT_ROOT" "$@" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "_tests" / "shared"))
+from renovate_managers import managers_of, takes_for_version
+
+managers = managers_of(root / ".github" / "renovate.json", "eslint-lint/tools.sha256")
+bun = next(m for m in managers if m["depNameTemplate"] == "oven-sh/bun")
+print(*(tag for tag in sys.argv[2:] if takes_for_version(bun["versioningTemplate"], tag)))
+PY
+}
+
+It "has Renovate take Bun's releases for versions, and no pre-release or build"
+When call bun_releases bun-v1.0.0 bun-v1.10.12 bun-v1.0.0-rc.1 bun-v1.0.0-canary.1 bun-v1.0.0+build v1.0.0
+The output should equal "bun-v1.0.0 bun-v1.10.12"
+End
+
 Describe "with the extension .yaml,"
 Parameters
 "an action" sample/action.yaml
