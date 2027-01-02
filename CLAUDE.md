@@ -199,8 +199,10 @@ printf '%s\n' "status=$status" >> "$GITHUB_OUTPUT"
 - Renovate moves each digest with its version, in the same pull request: a `tools.sha256` line and a digest under a
   `# renovate: datasource=github-release-attachments … digestVersion=<tag>` comment through the regex managers in
   `.github/renovate.json`, and `mise.lock` through its mise manager. A new pin needs one of these forms, and a new tool
-  in a `tools.sha256` a manager of its own; `_tests/unit/tool-version-pins/digests.spec.sh` fails on a digest Renovate
-  does not read. `make check-digests`, which CI runs, fails on one GitHub does not have for an asset of that release. It
+  in a `tools.sha256` a manager of its own. A tag that starts with neither `v` nor a digit, such as Bun's `bun-v1.2.3`,
+  also needs a regex versioning that reads it, or Renovate never updates it.
+  `_tests/unit/tool-version-pins/digests.spec.sh` fails on a digest Renovate does not read or would not update for its
+  tag. `make check-digests`, which CI runs, fails on one GitHub does not have for an asset of that release. It
   does not read `mise.lock`, so a wrong digest there shows only when terraform-lint-fix installs the tool.
   ShellSpec's digest is the exception, updated by hand in setup-test-environment's `SHELLSPEC_SHA256`, which
   `_tests/run-tests.sh` reads too: it is of an archive GitHub generates, not of a release asset

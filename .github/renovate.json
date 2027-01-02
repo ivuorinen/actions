@@ -85,7 +85,7 @@
     },
     {
       "customType": "regex",
-      "description": "The digest of each Bun zip in a tools.sha256, whose name there starts with the release's tag.",
+      "description": "The digest of each Bun zip in a tools.sha256, whose name there starts with the release's tag. Without this versioning, Renovate takes the tag for a range.",
       "managerFilePatterns": [
         "/^[^/]+/tools\\.sha256$/"
       ],
@@ -93,7 +93,8 @@
         "(?<currentDigest>[a-f0-9]{64}) {2}(?<currentValue>bun-v[0-9.]+)-"
       ],
       "datasourceTemplate": "github-release-attachments",
-      "depNameTemplate": "oven-sh/bun"
+      "depNameTemplate": "oven-sh/bun",
+      "versioningTemplate": "regex:^bun-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ],
   "pinDigests": true,
@@ -117,7 +118,6 @@
         "minor",
         "patch"
       ],
-      "matchCurrentVersion": "!/^0/",
       "automerge": true,
       "minimumReleaseAge": "7 days"
     },

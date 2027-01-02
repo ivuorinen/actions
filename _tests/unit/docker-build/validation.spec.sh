@@ -395,7 +395,7 @@ import sys
 
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "_tests" / "shared"))
-from renovate_managers import match_strings
+from renovate_managers import match_strings, takes_for_version
 
 action = (root / sys.argv[2]).read_text(encoding="utf-8")
 found = [
@@ -409,9 +409,7 @@ assert all(dep["datasource"] == "docker" for dep in found), found
 assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", dep["currentDigest"]) for dep in found), found
 assert deps["moby/buildkit"]["currentValue"].startswith("v"), found
 binfmt = deps["tonistiigi/binfmt"]
-assert binfmt["versioning"].startswith("regex:"), found
-versioning = re.compile(binfmt["versioning"][len("regex:") :].replace("(?<", "(?P<"))
-assert versioning.fullmatch(binfmt["currentValue"]), found
+assert takes_for_version(binfmt["versioning"] or "", binfmt["currentValue"]), found
 PY
 }
 

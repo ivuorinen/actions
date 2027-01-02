@@ -1,8 +1,8 @@
 """Check every SHA-256 pinned for a release asset: python3 check_digests.py ROOT [--published].
 
-Renovate moves a digest only when a manager in .github/renovate.json reads it, and the comment or
-file name beside it has to name the release its file pins the version of. Both are checked in the
-files alone.
+Renovate moves a digest only when a manager in .github/renovate.json reads it and its release's tag
+is a version to Renovate, and the comment or file name beside it has to name the release its file
+pins the version of. All of it is checked in the files alone.
 
 With --published it also asks GitHub, through gh, whether an asset of that release has the digest:
 the asset the line names, in a tools.sha256, and any of them where the line names none.
@@ -25,7 +25,7 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
-from renovate_managers import managers_of, patterns_of
+from renovate_managers import managers_of, patterns_of, takes_for_version
 
 DIGEST = re.compile(r"(?<![0-9a-f])(?<!@sha256:)[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
 VERSION = re.compile(
@@ -81,7 +81,9 @@ def managed_digests(config: Path, name: str, text: str) -> dict[int, tuple[str, 
                     "{{{version}}}", groups["version"]
                 )
                 repo = groups.get("depName") or manager["depNameTemplate"]
-                found[match.start("currentDigest")] = (repo, groups.get("versioning") or "", tag)
+                versioning = groups.get("versioning") or ""
+                if takes_for_version(manager.get("versioningTemplate", versioning), tag):
+                    found[match.start("currentDigest")] = (repo, versioning, tag)
     return found
 
 
@@ -108,6 +110,9 @@ def read_pins(root: Path) -> tuple[list[Pin], list[str]]:
             pinned = versions.get((repo, versioning), set())
             asset = asset_name(line, tag) if path.name == "tools.sha256" else ""
             pins.append(Pin(f"{name}: {line}", found.group(0), asset, repo, tag, pinned))
+        if path.name == "tools.sha256":
+            listed = [line for line in text.splitlines() if line and not line.startswith("#")]
+            problems += [f"{name}: no SHA-256: {x}" for x in listed if not DIGEST.search(x)]
     return pins, problems
 
 
